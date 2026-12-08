@@ -4,6 +4,7 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 public static class Capturas
 {
@@ -20,6 +21,7 @@ public static class Capturas
         cam.backgroundColor = new Color(0.05f, 0.06f, 0.12f);
         cam.fieldOfView = 70f;
         cam.nearClipPlane = 0.05f;
+        cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
 
         Foto(cam, carpeta, "1-llegada", new Vector3(13.4f, 1.7f, -1f), new Vector3(10f, 1.4f, 6f));
         Foto(cam, carpeta, "2-sentado-con-ella", new Vector3(7.6f, 1.2f, 2.6f), new Vector3(5.6f, 1.5f, 2.6f));

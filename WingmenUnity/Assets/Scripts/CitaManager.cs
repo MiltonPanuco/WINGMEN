@@ -86,6 +86,7 @@ public class CitaManager : MonoBehaviour
         exp = Datos.GenerarExpediente(id, rng);
         pasos = Datos.GenerarPasos(id, exp, rng);
         q = 30; p = pj.paciencia; rf = 0; s = 0;
+        ella.tonoVoz = id == 'R' ? 0.85f : id == 'M' ? 1.25f : 1f;
         estado = Estado.Explorando;
         Wingman($"Ya llegó {pj.nombre}. Entra al restaurante y siéntate en la mesa de la vela.", 8f);
     }
@@ -145,6 +146,9 @@ public class CitaManager : MonoBehaviour
                     cachadoEstaVez = true;
                     acumCelular = 0;
                     Aplicar(new Efecto { p = -10 }, "¡Te cachó viendo el celular!");
+                    ella.Expresar(Expresion.Molesta, 3f);
+                    Efectos.Estallido(ella.cabeza.position + Vector3.up * 0.35f, TipoEfecto.Nube, 5);
+                    Temblor.Temblar(0.03f, 0.3f);
                 }
                 acumCelular += Time.deltaTime;
                 if (acumCelular >= 1f) { acumCelular -= 1f; Aplicar(new Efecto { p = -3 }, "Sigues en el celular..."); }
@@ -171,6 +175,7 @@ public class CitaManager : MonoBehaviour
                         {
                             alertaActiva = false;
                             Aplicar(new Efecto { dinero = alertaPago }, $"¡Chamba hecha! +${alertaPago}");
+                            Sonidos.I?.Ding();
                         }
                     }
                     else secIdx = 0;
@@ -230,6 +235,7 @@ public class CitaManager : MonoBehaviour
         if (elegida < 0)
         {
             Aplicar(new Efecto { p = -10 }, "Se acabó el tiempo");
+            ella.Expresar(Expresion.Molesta, 2.5f);
             if (estado != Estado.Cita) yield break;
             yield return Decir(pj.nombre, "...¿Hola? ¿Sigues aquí?", 2.5f);
             yield break;
@@ -243,6 +249,7 @@ public class CitaManager : MonoBehaviour
         var ef = Datos.EfectoBase(tipo, pj.id);
         ef.s += o.sospecha;
         Aplicar(ef, NombreTipo(tipo));
+        ella.Reaccionar(tipo, pj.id);
         if (estado != Estado.Cita) yield break;
         yield return Decir(pj.nombre, Datos.Reaccion(tipo, pj.id, rng), 2.5f);
     }
@@ -264,8 +271,8 @@ public class CitaManager : MonoBehaviour
         if (estado != Estado.Cita) yield break;
 
         asintio[paso.clave] = asintioAhora;
-        if (asintioAhora) Aplicar(new Efecto { q = 4 }, "La escuchaste");
-        else Aplicar(new Efecto { p = -5 }, "No la escuchaste");
+        if (asintioAhora) { Aplicar(new Efecto { q = 4 }, "La escuchaste"); ella.Expresar(Expresion.Feliz, 1.5f); }
+        else { Aplicar(new Efecto { p = -5 }, "No la escuchaste"); ella.Expresar(Expresion.Confundida, 2f); }
     }
 
     void Despedida()
@@ -295,6 +302,9 @@ public class CitaManager : MonoBehaviour
         ellaMirando = false;
         ella.hablando = false;
         subQuien = pj.nombre; subTexto = frase;
+        Vector3 sobre = ella.cabeza.position + Vector3.up * 0.35f;
+        if (gane) { ella.Expresar(q >= 90 ? Expresion.Enamorada : Expresion.Feliz, 0); Efectos.Estallido(sobre, TipoEfecto.Corazones, 20); Sonidos.I?.Ding(); }
+        else { ella.Expresar(Expresion.Molesta, 0); Efectos.Estallido(sobre, TipoEfecto.Nube, 8); Sonidos.I?.Buzzer(); }
     }
 
     // ================= CELULAR =================
@@ -323,6 +333,8 @@ public class CitaManager : MonoBehaviour
             alertaActiva = true;
             alertaHasta = Time.time + 15f;
             Aviso("*Bzzz* Te vibró el celular (mantén TAB para verlo)", new Color(1f, 0.85f, 0.4f));
+            Sonidos.I?.Vibra();
+            Temblor.Temblar(0.008f, 0.5f);
 
             while (alertaActiva && Time.time < alertaHasta && estado == Estado.Cita) yield return null;
             if (alertaActiva) { alertaActiva = false; Aviso("La alerta del celular expiró", Color.gray); }
@@ -339,6 +351,11 @@ public class CitaManager : MonoBehaviour
         else if (ef.rf > 0) motivo += ". Ella odia eso...";
         else if (ef.p < 0 || ef.q < 0) motivo += ". No le gustó.";
         Aplicar(ef, motivo);
+        Sonidos.I?.Pop();
+        if (estado != Estado.Cita) return;
+        Vector3 sobre = ella.cabeza.position + Vector3.up * 0.35f;
+        if (ef.q > 0) { ella.Expresar(Expresion.Feliz); Efectos.Estallido(sobre, TipoEfecto.Corazones, 6); }
+        else if (ef.rf > 0) { ella.Expresar(Expresion.Molesta); Efectos.Estallido(sobre, TipoEfecto.Nube, 5); }
     }
 
     // ================= MEDIDORES =================
@@ -358,6 +375,8 @@ public class CitaManager : MonoBehaviour
         if (ef.rf != 0) partes.Add($"+{ef.rf} red flag");
         if (sos != 0) partes.Add($"+{sos} sospecha");
         bool malo = ef.rf > 0 || ef.p < 0 || ef.q < 0 || sos > 0;
+        if (ef.rf > 0) { Destello(new Color(1f, 0.1f, 0.1f, 0.35f)); Temblor.Temblar(0.05f, 0.4f); }
+        else if (ef.q >= 8) Destello(new Color(1f, 0.4f, 0.7f, 0.18f));
         Aviso(motivo + (partes.Count > 0 ? "  (" + string.Join(", ", partes) + ")" : ""),
               malo ? new Color(1f, 0.5f, 0.5f) : new Color(0.6f, 1f, 0.6f));
 
@@ -386,6 +405,9 @@ public class CitaManager : MonoBehaviour
         wingmanHasta = Time.time + duracion;
     }
 
+    Color destelloColor; float destelloHasta;
+    void Destello(Color c) { destelloColor = c; destelloHasta = Time.time + 0.4f; }
+
     void Aviso(string texto, Color color)
     {
         avisos.Add((texto, color, Time.time + 4f));
@@ -407,6 +429,13 @@ public class CitaManager : MonoBehaviour
         float W = Screen.width / escala, H = AltoVirtual;
 
         if (estado == Estado.Eligiendo) { PintarEleccion(W, H); return; }
+
+        if (Time.time < destelloHasta)
+        {
+            var c = destelloColor;
+            c.a *= (destelloHasta - Time.time) / 0.4f;
+            GUI.color = c; GUI.DrawTexture(new Rect(0, 0, W, H), blanco); GUI.color = Color.white;
+        }
 
         PintarMedidores();
         PintarAvisos(W);
