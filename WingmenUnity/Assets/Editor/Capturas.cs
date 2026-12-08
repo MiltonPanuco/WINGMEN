@@ -23,8 +23,26 @@ public static class Capturas
         cam.nearClipPlane = 0.05f;
         cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
 
+        // El Galán no se ve a sí mismo: escondemos su cuerpo para las fotos en primera persona.
+        var avatar = GameObject.Find("GalanAvatar");
+        if (avatar) avatar.SetActive(false);
+        var ella = Object.FindFirstObjectByType<Ella>();
+
         Foto(cam, carpeta, "1-llegada", new Vector3(13.4f, 1.7f, -1f), new Vector3(10f, 1.4f, 6f));
-        Foto(cam, carpeta, "2-sentado-con-ella", new Vector3(7.6f, 1.2f, 2.6f), new Vector3(5.6f, 1.5f, 2.6f));
+        Foto(cam, carpeta, "2-sentado-con-ella", new Vector3(7.6f, 1.25f, 2.6f), new Vector3(5.6f, 1.45f, 2.6f));
+        if (ella)
+        {
+            var mirar = new Vector3(5.6f, 1.3f, 2.6f);
+            ella.VistaPrevia('V', Expresion.Molesta);
+            Foto(cam, carpeta, "6-valeria-molesta", new Vector3(6.9f, 1.4f, 2.75f), mirar + Vector3.up * 0.2f);
+            ella.VistaPrevia('R', Expresion.Risa, true);
+            Foto(cam, carpeta, "7-renata-risa", new Vector3(6.9f, 1.3f, 2.75f), mirar + Vector3.up * 0.08f);
+            ella.VistaPrevia('M', Expresion.Enamorada);
+            Foto(cam, carpeta, "8-mariana-enamorada", new Vector3(6.9f, 1.38f, 2.75f), mirar + Vector3.up * 0.15f);
+            ella.VistaPrevia('V', Expresion.Neutral);
+        }
+        if (avatar) avatar.SetActive(true);
+        Foto(cam, carpeta, "9-camara-del-wingman", new Vector3(6.6f, 2.0f, 0.45f), new Vector3(6.6f, 1.15f, 2.6f));
         Foto(cam, carpeta, "3-comedor", new Vector3(13.5f, 1.7f, 8.5f), new Vector3(3f, 0.8f, 2f));
         Foto(cam, carpeta, "4-desde-arriba", new Vector3(10.4f, 24f, 2f), new Vector3(10.4f, 0f, 4.2f), sinTecho: true);
         Foto(cam, carpeta, "5-van", new Vector3(2f, 2.2f, -0.6f), new Vector3(6f, 1f, -2.3f));

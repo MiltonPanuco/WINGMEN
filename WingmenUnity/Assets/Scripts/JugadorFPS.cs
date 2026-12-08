@@ -15,7 +15,26 @@ public class JugadorFPS : MonoBehaviour
     float yawSentado, pitchSentado;
     Quaternion rotacionSentado;
 
-    void Awake() { cc = GetComponent<CharacterController>(); }
+    Vector3 inicioPos; Quaternion inicioRot;
+
+    void Awake()
+    {
+        cc = GetComponent<CharacterController>();
+        inicioPos = transform.position;
+        inicioRot = transform.rotation;
+    }
+
+    // Regresa a la entrada, de pie (para jugar otra vez sin recargar la escena).
+    public void Reiniciar()
+    {
+        Sentado = false;
+        cc.enabled = false;
+        transform.SetPositionAndRotation(inicioPos, inicioRot);
+        camara.localPosition = new Vector3(0, 1.6f, 0);
+        camara.localRotation = Quaternion.identity;
+        pitch = velY = 0;
+        cc.enabled = true;
+    }
 
     void Start() { BloquearCursor(true); }
 

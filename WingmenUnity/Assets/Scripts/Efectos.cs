@@ -9,8 +9,12 @@ public static class Efectos
 {
     static readonly Dictionary<TipoEfecto, Material> materiales = new Dictionary<TipoEfecto, Material>();
 
+    // Avisa cada estallido para que la red pueda repetirlo en la pantalla del Wingman.
+    public static System.Action<Vector3, TipoEfecto, int> AlEstallar;
+
     public static void Estallido(Vector3 posicion, TipoEfecto tipo, int cantidad = 8)
     {
+        AlEstallar?.Invoke(posicion, tipo, cantidad);
         var go = new GameObject("Efecto " + tipo);
         go.transform.position = posicion;
         var ps = go.AddComponent<ParticleSystem>();

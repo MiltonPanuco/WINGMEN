@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-public static class ConstructorEscena
+public static partial class ConstructorEscena
 {
     const string RutaEscena = "Assets/Scenes/Restaurante.unity";
     const string RutaMateriales = "Assets/Materiales";
@@ -40,6 +40,7 @@ public static class ConstructorEscena
         if (!AssetDatabase.IsValidFolder("Assets/Scenes")) AssetDatabase.CreateFolder("Assets", "Scenes");
         AssetDatabase.DeleteAsset(RutaMateriales); // se regeneran todos
         AssetDatabase.CreateFolder("Assets", "Materiales");
+        PrepararArte();
         if (GraphicsSettings.defaultRenderPipeline == null) ConfigurarGraficos.Configurar();
 
         var escena = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -52,6 +53,7 @@ public static class ConstructorEscena
         Banios(raiz);
         Cocina(raiz);
         Van(raiz);
+        Chistes(raiz);
 
         var (jugador, camara) = CrearJugador();
         var (ella, cabeza) = CrearElla(camara.transform);
@@ -66,6 +68,20 @@ public static class ConstructorEscena
         cita.cabezaElla = cabeza;
 
         new GameObject("Sonidos").AddComponent<Sonidos>();
+
+        // ---- Multijugador ----
+        // Cuerpo del Galán sentado: solo lo ve el Wingman por las cámaras.
+        var avatar = GalanAvatar(raiz, asiento.position, ella.transform.position);
+        var van = new GameObject("Van del Wingman").AddComponent<Van>();
+        van.camaraMesa = CamaraOculta("Camara oculta mesa", new Vector3(6.6f, 2.0f, 0.45f), new Vector3(6.6f, 1.15f, 2.6f), 62f);
+        van.camaraComedor = CamaraOculta("Camara oculta comedor", new Vector3(0.6f, 3.1f, 0.5f), new Vector3(7.5f, 0.6f, 5.5f), 75f);
+
+        var red = new GameObject("Red").AddComponent<Red>();
+        red.cita = cita;
+        red.jugador = jugador;
+        red.ella = ella;
+        red.galanAvatar = avatar;
+        red.van = van;
 
         EditorSceneManager.SaveScene(escena, RutaEscena);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(RutaEscena, true) };
@@ -106,7 +122,7 @@ public static class ConstructorEscena
         Luz("Luz baño H", new Vector3(19.3f, 3.1f, 8.6f), new Color(0.7f, 0.9f, 1f), 1.6f, 4f);
         Luz("Luz pasillo", new Vector3(18f, 3.1f, 5.9f), new Color(0.8f, 0.45f, 1f), 1.8f, 4.5f);
         Luz("Farol", new Vector3(10f, 4.2f, -0.4f), new Color(1f, 0.8f, 0.45f), 2.5f, 11f);
-        Luz("Vela", new Vector3(6.6f, 1f, 2.6f), new Color(1f, 0.55f, 0.2f), 2.2f, 2.8f);
+        Luz("Vela", new Vector3(6.6f, 1.05f, 2.6f), new Color(1f, 0.55f, 0.2f), 0.8f, 2.2f);
         Luz("Neon corazon", new Vector3(0.6f, 2.4f, 2.6f), new Color(1f, 0.25f, 0.6f), 1f, 3f);
         Luz("Neon barra", new Vector3(8.4f, 0.6f, 8.2f), new Color(0.2f, 0.9f, 1f), 1.4f, 3.5f);
         Luz("Letrero", new Vector3(13.4f, 3f, -0.8f), new Color(1f, 0.3f, 0.6f), 2.5f, 6f);
@@ -157,14 +173,12 @@ public static class ConstructorEscena
         var muroInt = Mat("Muro interior", new Color(1f, 0.86f, 0.74f), contorno: 0);
         var lambrin = Mat("Lambrin", new Color(0.55f, 0.12f, 0.2f), contorno: 0);
 
-        Caja("Piso comedor", new Vector3(7.5f, 0.02f, 5f), new Vector3(15f, 0.04f, 10f), Mat("Piso madera", new Color(0.72f, 0.4f, 0.22f), contorno: 0), t);
+        Caja("Piso comedor", new Vector3(7.5f, 0.02f, 5f), new Vector3(15f, 0.04f, 10f), Mat("Piso ajedrez", Color.white, contorno: 0, tex: Tex("piso_ajedrez"), repetir: new Vector2(7.5f, 5f)), t);
         Caja("Techo", new Vector3(10.4f, AltoMuro + 0.05f, 5f), new Vector3(21f, 0.1f, 10.2f), Mat("Techo", new Color(0.22f, 0.16f, 0.2f), contorno: 0), t);
 
         // Letrero de neón sobre la puerta
         var neonRosa = Mat("Neon rosa", new Color(1f, 0.25f, 0.6f), emision: 2.2f, contorno: 0);
         Caja("Letrero fondo", new Vector3(13.4f, 3.0f, -0.12f), new Vector3(3.4f, 0.8f, 0.08f), Mat("Letrero fondo", new Color(0.12f, 0.05f, 0.12f)), t, false);
-        Caja("Letrero neon", new Vector3(13.4f, 3.0f, -0.18f), new Vector3(3f, 0.12f, 0.04f), neonRosa, t, false);
-        Caja("Letrero neon 2", new Vector3(13.4f, 2.78f, -0.18f), new Vector3(2.2f, 0.06f, 0.04f), neonRosa, t, false);
         Caja("Toldo", new Vector3(13.4f, 2.55f, -0.45f), new Vector3(2f, 0.08f, 0.9f), Mat("Toldo", new Color(0.85f, 0.15f, 0.3f)), t, false);
 
         // Muro sur (calle): ventana de x=1 a x=11.4, puerta de x=12.8 a x=14
@@ -184,8 +198,8 @@ public static class ConstructorEscena
         MuroZ(t, 20.8f, 1.6f, 10f, 0f, AltoMuro, muro);
 
         // Por dentro, el comedor tiene pared clara con lambrín rojo
-        Caja("Pared int oeste", new Vector3(0.12f, AltoMuro / 2, 5f), new Vector3(0.04f, AltoMuro, 9.8f), muroInt, t, false);
-        Caja("Pared int norte", new Vector3(7.5f, AltoMuro / 2, 9.88f), new Vector3(14.8f, AltoMuro, 0.04f), muroInt, t, false);
+        Caja("Pared int oeste", new Vector3(0.12f, AltoMuro / 2, 5f), new Vector3(0.04f, AltoMuro, 9.8f), Mat("Papel tapiz oeste", Color.white, contorno: 0, tex: Tex("papel_tapiz"), repetir: new Vector2(9.8f, 3.5f)), t, false);
+        Caja("Pared int norte", new Vector3(7.5f, AltoMuro / 2, 9.88f), new Vector3(14.8f, AltoMuro, 0.04f), Mat("Papel tapiz norte", Color.white, contorno: 0, tex: Tex("papel_tapiz"), repetir: new Vector2(14.8f, 3.5f)), t, false);
         Caja("Lambrin oeste", new Vector3(0.15f, 0.5f, 5f), new Vector3(0.06f, 1f, 9.8f), lambrin, t, false);
         Caja("Lambrin norte", new Vector3(7.5f, 0.5f, 9.85f), new Vector3(14.8f, 1f, 0.06f), lambrin, t, false);
         Caja("Lambrin sur 1", new Vector3(0.5f, 0.5f, 0.13f), new Vector3(1f, 1f, 0.06f), lambrin, t, false);
@@ -223,15 +237,33 @@ public static class ConstructorEscena
     static void Comedor(Transform raiz)
     {
         var t = Grupo("Comedor", raiz);
-        var mantel = Mat("Mantel", new Color(1f, 0.97f, 0.92f));
+        var mantel = Mat("Mantel", Color.white, tex: Tex("mantel_cuadros"), repetir: new Vector2(2f, 2f));
+        var platos = Mat("Plato", new Color(1f, 0.97f, 0.92f));
         var silla = Mat("Silla", new Color(0.62f, 0.16f, 0.18f));
 
         // Mesas normales (con NPCs o libres)
-        Mesa(t, new Vector3(2.2f, 0, 6.4f), mantel, silla, true);
-        Mesa(t, new Vector3(6.4f, 0, 6.2f), mantel, silla, true);
-        Mesa(t, new Vector3(11f, 0, 6.2f), mantel, silla, false);
-        Mesa(t, new Vector3(2f, 0, 2.8f), mantel, silla, true);
-        Mesa(t, new Vector3(11.2f, 0, 2.8f), mantel, silla, false);
+        // La pareja que se pelea
+        var (a, b) = Mesa(t, new Vector3(2.2f, 0, 6.4f), mantel, silla, ("enojado", 1), ("nervioso", 6));
+        GloboSobre(a.Item1, a.Item2, "karen", 3.5f, 4f);
+        // La influencer y su novio aburrido
+        (a, b) = Mesa(t, new Vector3(6.4f, 0, 6.2f), mantel, silla, ("selfie", 4), ("aburrido", 3));
+        GloboSobre(a.Item1, a.Item2, "blessed", 4f, 6f);
+        GloboSobre(b.Item1, b.Item2, "aburrido", 3f, 9f);
+        Cubo("Brazo selfie", a.Item1.transform, new Vector3(0.22f, 1.55f, 0.18f), new Vector3(0.1f, 0.5f, 0.1f), Mat("Cliente " + "selfie", new Color(0.75f, 0.4f, 0.9f)), new Vector3(-20, 0, 15));
+        var cel = Cubo("Celular", a.Item1.transform, new Vector3(0.28f, 1.86f, 0.26f), new Vector3(0.1f, 0.18f, 0.02f), Mat("Celular", new Color(0.1f, 0.1f, 0.12f)), new Vector3(-10, 180, 0));
+        Cubo("Pantalla", cel, new Vector3(0, 0, 0.6f), new Vector3(0.8f, 0.85f, 0.2f), Mat("Pantalla", new Color(0.6f, 0.85f, 1f), emision: 2f, contorno: 0));
+        // El señor dormido en su sopa y el chismoso que no deja de ver tu cita
+        (a, b) = Mesa(t, new Vector3(2f, 0, 2.8f), mantel, silla, ("dormido", 2), ("chismoso", 5));
+        a.Item2.localRotation = Quaternion.Euler(48f, 0, 0);
+        a.Item2.localPosition += new Vector3(0, -0.2f, 0.18f);
+        a.Item1.GetComponent<Bamboleo>().voltea = false;
+        Cilindro("Sopa", a.Item1.transform.position + a.Item1.transform.forward * 0.42f + Vector3.up * 0.79f, 0.3f, 0.1f, Mat("Sopa", new Color(0.95f, 0.65f, 0.2f)), t, false);
+        GloboSobre(a.Item1, a.Item2, "zzz", 5f, 3f);
+        b.Item1.transform.rotation = Quaternion.LookRotation(new Vector3(6.6f - 2.85f, 0, 2.6f - 2.8f));
+        b.Item1.GetComponent<Bamboleo>().voltea = false;
+        GloboSobre(b.Item1, b.Item2, "chisme", 4f, 7f);
+        Mesa(t, new Vector3(11f, 0, 6.2f), mantel, silla);
+        Mesa(t, new Vector3(11.2f, 0, 2.8f), mantel, silla);
 
         // Mesa de la cita
         var mantelRosa = Mat("Mantel cita", new Color(1f, 0.45f, 0.65f));
@@ -241,8 +273,8 @@ public static class ConstructorEscena
         Caja("Silla Galan", new Vector3(7.55f, 0.25f, 2.6f), new Vector3(0.5f, 0.5f, 0.5f), silla, t);
         Caja("Silla Ella", new Vector3(5.65f, 0.25f, 2.6f), new Vector3(0.5f, 0.5f, 0.5f), silla, t);
         Caja("Respaldo Ella", new Vector3(5.35f, 0.75f, 2.6f), new Vector3(0.08f, 0.6f, 0.5f), silla, t);
-        Cilindro("Plato Galan", new Vector3(7.05f, 0.75f, 2.6f), 0.34f, 0.02f, mantel, t, false);
-        Cilindro("Plato Ella", new Vector3(6.15f, 0.75f, 2.6f), 0.34f, 0.02f, mantel, t, false);
+        Cilindro("Plato Galan", new Vector3(7.05f, 0.75f, 2.6f), 0.34f, 0.02f, platos, t, false);
+        Cilindro("Plato Ella", new Vector3(6.15f, 0.75f, 2.6f), 0.34f, 0.02f, platos, t, false);
         Cilindro("Copa Ella", new Vector3(6.2f, 0.84f, 2.95f), 0.07f, 0.18f, Mat("Vino", new Color(0.6f, 0.05f, 0.2f)), t, false);
         Cilindro("Copa Galan", new Vector3(7.0f, 0.84f, 2.25f), 0.07f, 0.18f, Mat("Vino", new Color(0.6f, 0.05f, 0.2f)), t, false);
 
@@ -256,12 +288,14 @@ public static class ConstructorEscena
         for (float x = 5.6f; x < 11.2f; x += 0.45f, k++)
             Cilindro("Botella", new Vector3(x, 2.1f, 9.75f), 0.12f, 0.34f, Mat("Botella " + k % 3, colores[k % 3], emision: 0.5f), t, false);
         for (float x = 5.6f; x <= 10.7f; x += 1f) Cilindro("Banco", new Vector3(x, 0.35f, 8.2f), 0.4f, 0.7f, silla, t);
-        Persona(t, "Cantinero", new Vector3(8f, 0, 9.6f), Mat("Cantinero", new Color(0.15f, 0.15f, 0.22f)), true, new Vector3(8f, 1.5f, 5f));
+        var (cantinero, _) = Persona(t, "Cantinero", new Vector3(8f, 0, 9.6f), Mat("Cantinero", new Color(0.15f, 0.15f, 0.22f)), true, new Vector3(8f, 1.5f, 5f), "presumido", 6);
+        Cubo("Trapo", cantinero.transform, new Vector3(0.32f, 1.05f, 0.08f), new Vector3(0.06f, 0.4f, 0.16f), Mat("Trapo", Color.white));
 
         // Rocola y recepción
         Caja("Rocola", new Vector3(0.6f, 0.8f, 9.3f), new Vector3(0.9f, 1.6f, 0.7f), Mat("Rocola", new Color(0.55f, 0.2f, 0.95f), emision: 1.8f), t);
         Caja("Recepcion", new Vector3(14.3f, 0.55f, 1.3f), new Vector3(1.0f, 1.1f, 0.6f), madera, t);
-        Persona(t, "Hostess", new Vector3(14.4f, 0, 1.9f), Mat("Hostess", new Color(0.12f, 0.1f, 0.14f)), true, new Vector3(13.4f, 1.5f, 0f));
+        var (hostess, cabHostess) = Persona(t, "Hostess", new Vector3(14.4f, 0, 1.9f), Mat("Hostess", new Color(0.12f, 0.1f, 0.14f)), true, new Vector3(13.4f, 1.5f, 0f), "feliz", 4);
+        GloboSobre(hostess, cabHostess, "hostess", 3f, 7f);
 
         // Plantas
         var maceta = Mat("Maceta", new Color(0.75f, 0.4f, 0.25f));
@@ -273,19 +307,24 @@ public static class ConstructorEscena
         }
     }
 
-    static void Mesa(Transform t, Vector3 c, Material mantel, Material silla, bool conNPCs)
+    // Mesa con dos sillas; si le pasas (cara, peinado) sienta a alguien. Regresa (persona, cabeza) de cada lado.
+    static ((GameObject, Transform), (GameObject, Transform)) Mesa(Transform t, Vector3 c, Material mantel, Material silla,
+        (string cara, int pelo)? izq = null, (string cara, int pelo)? der = null)
     {
         Cilindro("Mesa", c + new Vector3(0, 0.37f, 0), 1.1f, 0.74f, mantel, t);
         var pos = new[] { new Vector3(-0.85f, 0, 0), new Vector3(0.85f, 0, 0) };
+        var quien = new[] { izq, der };
+        var res = new (GameObject, Transform)[2];
         for (int i = 0; i < 2; i++)
         {
             Caja("Silla", c + pos[i] + new Vector3(0, 0.25f, 0), new Vector3(0.45f, 0.5f, 0.45f), silla, t);
-            if (conNPCs)
+            if (quien[i].HasValue)
             {
-                var col = Paleta[siguienteColor++ % Paleta.Length];
-                Persona(t, "Cliente", c + pos[i], Mat("Cliente " + ColorUtility.ToHtmlStringRGB(col), col), false, c + new Vector3(0, 1.2f, 0));
+                var col = Paleta[siguienteColor % Paleta.Length];
+                res[i] = Persona(t, "Cliente", c + pos[i], Mat("Cliente " + ColorUtility.ToHtmlStringRGB(col), col), false, c + new Vector3(0, 1.2f, 0), quien[i].Value.cara, quien[i].Value.pelo);
             }
         }
+        return (res[0], res[1]);
     }
 
     // ================= BAÑOS Y PASILLO =================
@@ -305,7 +344,8 @@ public static class ConstructorEscena
         Caja("Letrero H", new Vector3(19.5f, 2.6f, 7.08f), new Vector3(0.35f, 0.35f, 0.04f), Mat("Senal H", new Color(0.3f, 0.6f, 1f), emision: 1.5f, contorno: 0), t, false);
 
         // Fila del baño
-        Persona(t, "Cliente en la fila", new Vector3(16.5f, 0, 6.3f), Mat("Fila", new Color(0.95f, 0.6f, 0.2f)), true, new Vector3(16.5f, 1.5f, 8f));
+        var (fila, cabFila) = Persona(t, "Cliente en la fila", new Vector3(16.5f, 0, 6.3f), Mat("Fila", new Color(0.95f, 0.6f, 0.2f)), true, new Vector3(16.5f, 1.5f, 8f), "desesperado", 0);
+        GloboSobre(fila, cabFila, "fila", 3f, 5f);
     }
 
     // ================= COCINA =================
@@ -319,8 +359,10 @@ public static class ConstructorEscena
         Caja("Mesa de trabajo", new Vector3(17.6f, 0.5f, 1.6f), new Vector3(2.4f, 1f, 1f), acero, t);
         Caja("Uniformes", new Vector3(15.4f, 1.1f, 0.4f), new Vector3(0.6f, 1.6f, 0.4f), Mat("Uniformes", new Color(0.12f, 0.12f, 0.16f)), t);
         Caja("Fusibles", new Vector3(20.6f, 1.6f, 4.2f), new Vector3(0.2f, 0.6f, 0.5f), Mat("Fusibles", new Color(1f, 0.85f, 0.3f), emision: 0.5f), t);
-        Persona(t, "Chef", new Vector3(19.4f, 0, 2.6f), Mat("Chef", new Color(0.97f, 0.97f, 1f)), true, new Vector3(20.3f, 1.5f, 3.3f));
-        Cilindro("Gorro chef", new Vector3(19.4f, 2.3f, 2.6f), 0.36f, 0.3f, Mat("Chef", Color.white), t, false);
+        var (chef, cabChef) = Persona(t, "Chef", new Vector3(19.4f, 0, 2.6f), Mat("Chef", new Color(0.97f, 0.97f, 1f)), true, new Vector3(17.5f, 1.5f, 3.5f), "enojado", 2);
+        var gorro = Cilindro("Gorro chef", Vector3.zero, 0.38f, 0.32f, Mat("Chef", Color.white), cabChef, false);
+        gorro.transform.localPosition = new Vector3(0, 0.36f, 0);
+        GloboSobre(chef, cabChef, "chef", 4f, 6f);
     }
 
     // ================= LA VAN =================
@@ -370,92 +412,19 @@ public static class ConstructorEscena
         return (j, cam);
     }
 
-    static (Ella, Transform) CrearElla(Transform camara)
-    {
-        var go = new GameObject("Ella");
-        go.transform.position = new Vector3(5.6f, 0, 2.6f);
-        go.transform.rotation = Quaternion.LookRotation(Vector3.right); // mira hacia el Galán (y hacia la puerta)
-
-        var vestido = Mat("Vestido", new Color(0.95f, 0.2f, 0.45f), contorno: ContornoPersonaje);
-        var piel = Mat("Piel", TonosPiel[1], contorno: ContornoPersonaje);
-        var pelo = Mat("Pelo", new Color(0.22f, 0.1f, 0.08f), contorno: ContornoPersonaje);
-        var negro = Mat("Ojos", new Color(0.05f, 0.04f, 0.06f), contorno: 0);
-        var blanco = Mat("Blanco ojos", Color.white, contorno: 0);
-        var labios = Mat("Boca", new Color(0.55f, 0.08f, 0.15f), contorno: 0);
-        var rubor = Mat("Rubor", new Color(1f, 0.45f, 0.55f), emision: 0.3f, contorno: 0);
-
-        var ella = go.AddComponent<Ella>();
-
-        // Cuerpo tipo "frijol" y brazos sobre la mesa
-        var cuerpo = Primitiva(PrimitiveType.Capsule, "Cuerpo", go.transform, new Vector3(0, 0.78f, 0), new Vector3(0.62f, 0.5f, 0.55f), vestido);
-        foreach (var x in new[] { -0.3f, 0.3f })
-        {
-            var brazo = Primitiva(PrimitiveType.Capsule, "Brazo", go.transform, new Vector3(x, 0.86f, 0.22f), new Vector3(0.15f, 0.22f, 0.15f), piel, false);
-            brazo.localRotation = Quaternion.Euler(70f, 0, 0);
-        }
-
-        // Cabeza grande, estilo caricatura
-        var cabeza = new GameObject("Cabeza").transform;
-        cabeza.SetParent(go.transform, false);
-        cabeza.localPosition = new Vector3(0, 1.42f, 0);
-        Primitiva(PrimitiveType.Sphere, "Cara", cabeza, Vector3.zero, Vector3.one * 0.46f, piel, false);
-        Primitiva(PrimitiveType.Sphere, "Cabello", cabeza, new Vector3(0, 0.04f, -0.05f), new Vector3(0.5f, 0.5f, 0.48f), pelo, false);
-        Primitiva(PrimitiveType.Sphere, "Fleco", cabeza, new Vector3(0, 0.17f, 0.07f), new Vector3(0.44f, 0.14f, 0.3f), pelo, false);
-        Primitiva(PrimitiveType.Sphere, "Chongo", cabeza, new Vector3(0, 0.27f, -0.12f), Vector3.one * 0.2f, pelo, false);
-
-        Transform ojoIzq = null, ojoDer = null, cejaIzq = null, cejaDer = null;
-        Renderer mejIzq = null, mejDer = null;
-        foreach (var lado in new[] { -1f, 1f })
-        {
-            var ojo = new GameObject(lado < 0 ? "Ojo izq" : "Ojo der").transform;
-            ojo.SetParent(cabeza, false);
-            ojo.localPosition = new Vector3(0.085f * lado, 0.03f, 0.19f);
-            Primitiva(PrimitiveType.Sphere, "Blanco", ojo, Vector3.zero, new Vector3(0.1f, 0.12f, 0.08f), blanco, false);
-            Primitiva(PrimitiveType.Sphere, "Pupila", ojo, new Vector3(0, -0.005f, 0.035f), new Vector3(0.065f, 0.08f, 0.04f), negro, false);
-            Primitiva(PrimitiveType.Sphere, "Brillo", ojo, new Vector3(0.015f, 0.02f, 0.055f), Vector3.one * 0.02f, Mat("Brillo ojo", Color.white, emision: 1.5f, contorno: 0), false);
-
-            var ceja = Primitiva(PrimitiveType.Cube, lado < 0 ? "Ceja izq" : "Ceja der", cabeza, new Vector3(0.085f * lado, 0.12f, 0.2f), new Vector3(0.09f, 0.02f, 0.02f), pelo, false);
-            var mejilla = Primitiva(PrimitiveType.Sphere, "Mejilla", cabeza, new Vector3(0.13f * lado, -0.04f, 0.185f), new Vector3(0.07f, 0.035f, 0.02f), rubor, false);
-            mejilla.GetComponent<Renderer>().enabled = false;
-
-            if (lado < 0) { ojoIzq = ojo; cejaIzq = ceja; mejIzq = mejilla.GetComponent<Renderer>(); }
-            else { ojoDer = ojo; cejaDer = ceja; mejDer = mejilla.GetComponent<Renderer>(); }
-        }
-        var boca = Primitiva(PrimitiveType.Sphere, "Boca", cabeza, new Vector3(0, -0.085f, 0.205f), new Vector3(0.09f, 0.03f, 0.03f), labios, false);
-
-        ella.cabeza = cabeza;
-        ella.cuerpo = cuerpo;
-        ella.ojoIzq = ojoIzq; ella.ojoDer = ojoDer;
-        ella.cejaIzq = cejaIzq; ella.cejaDer = cejaDer;
-        ella.boca = boca;
-        ella.mejillaIzq = mejIzq; ella.mejillaDer = mejDer;
-        ella.mirarA = camara;
-        return (ella, cabeza);
-    }
-
-    static void Persona(Transform t, string nombre, Vector3 pies, Material ropa, bool parado, Vector3? mirarA = null)
+    static Camera CamaraOculta(string nombre, Vector3 pos, Vector3 mirarA, float fov)
     {
         var go = new GameObject(nombre);
-        go.transform.SetParent(t, false);
-        go.transform.position = pies;
-        if (mirarA.HasValue)
-        {
-            var d = mirarA.Value - pies; d.y = 0;
-            if (d.sqrMagnitude > 0.01f) go.transform.rotation = Quaternion.LookRotation(d);
-        }
-
-        var cuerpo = Primitiva(PrimitiveType.Capsule, "Cuerpo", go.transform,
-            new Vector3(0, parado ? 0.9f : 0.78f, 0), parado ? new Vector3(0.6f, 0.9f, 0.52f) : new Vector3(0.6f, 0.5f, 0.52f), ropa);
-
-        var piel = Mat("Piel " + (siguienteColor % TonosPiel.Length), TonosPiel[siguienteColor % TonosPiel.Length], contorno: ContornoPersonaje);
-        var cabeza = Primitiva(PrimitiveType.Sphere, "Cabeza", go.transform, new Vector3(0, parado ? 2.0f : 1.42f, 0), Vector3.one * 0.44f, piel, false);
-        var negro = Mat("Ojos", new Color(0.05f, 0.04f, 0.06f), contorno: 0);
-        foreach (var lado in new[] { -1f, 1f })
-            Primitiva(PrimitiveType.Sphere, "Ojo", cabeza, new Vector3(0.18f * lado, 0.06f, 0.44f), new Vector3(0.13f, 0.17f, 0.08f), negro, false);
-
-        var vida = go.AddComponent<Bamboleo>();
-        vida.cuerpo = cuerpo;
-        vida.cabeza = cabeza;
+        go.transform.position = pos;
+        go.transform.rotation = Quaternion.LookRotation(mirarA - pos);
+        var cam = go.AddComponent<Camera>();
+        cam.fieldOfView = fov;
+        cam.nearClipPlane = 0.05f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.08f, 0.06f, 0.16f);
+        cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+        cam.enabled = false; // la Van la prende solo en la pantalla del Wingman
+        return cam;
     }
 
     // ================= AYUDANTES =================
@@ -521,7 +490,8 @@ public static class ConstructorEscena
     }
 
     // Material caricatura (o transparente para vidrios). Se guarda como asset en Assets/Materiales.
-    static Material Mat(string nombre, Color c, bool transparente = false, float emision = 0f, float contorno = ContornoNormal)
+    static Material Mat(string nombre, Color c, bool transparente = false, float emision = 0f, float contorno = ContornoNormal,
+                        Texture2D tex = null, Vector2? repetir = null)
     {
         if (materiales.TryGetValue(nombre, out var existente)) return existente;
 
@@ -538,6 +508,11 @@ public static class ConstructorEscena
             m.SetColor("_EmissionColor", c * emision);
             m.SetFloat("_OutlineWidth", contorno);
             m.SetColor("_ShadowTint", Color.Lerp(new Color(0.45f, 0.35f, 0.75f), c, 0.25f));
+            if (tex)
+            {
+                m.SetTexture("_BaseMap", tex);
+                m.SetTextureScale("_BaseMap", repetir ?? Vector2.one);
+            }
         }
 
         string archivo = nombre;

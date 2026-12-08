@@ -1,4 +1,4 @@
-// Instala los paquetes que necesita el proyecto (URP). Se corre una vez desde la línea de comandos:
+// Instala los paquetes que necesita el proyecto. Se corre desde la línea de comandos (sin -quit):
 // Unity -batchmode -projectPath ... -executeMethod InstalarPaquetes.Instalar
 using UnityEditor;
 using UnityEditor.PackageManager;
@@ -7,11 +7,18 @@ using UnityEngine;
 
 public static class InstalarPaquetes
 {
-    static AddRequest solicitud;
+    static readonly string[] Paquetes =
+    {
+        "com.unity.render-pipelines.universal",
+        "com.unity.netcode.gameobjects",   // multijugador
+        "com.unity.multiplayer.playmode",  // probar varios jugadores dentro del editor
+    };
+
+    static AddAndRemoveRequest solicitud;
 
     public static void Instalar()
     {
-        solicitud = Client.Add("com.unity.render-pipelines.universal");
+        solicitud = Client.AddAndRemove(Paquetes, null);
         EditorApplication.update += Revisar;
     }
 
@@ -21,7 +28,8 @@ public static class InstalarPaquetes
         EditorApplication.update -= Revisar;
         if (solicitud.Status == StatusCode.Success)
         {
-            Debug.Log("WINGMEN: instalado " + solicitud.Result.packageId);
+            foreach (var p in solicitud.Result)
+                if (System.Array.IndexOf(Paquetes, p.name) >= 0) Debug.Log("WINGMEN: instalado " + p.packageId);
             EditorApplication.Exit(0);
         }
         else

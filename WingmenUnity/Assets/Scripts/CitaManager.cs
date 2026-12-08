@@ -3,7 +3,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 public class CitaManager : MonoBehaviour
 {
@@ -12,8 +11,15 @@ public class CitaManager : MonoBehaviour
     public Transform asientoGalan;   // dónde se sienta el Galán (a nivel del piso)
     public Transform cabezaElla;
 
-    enum Estado { Eligiendo, Explorando, Cita, Fin }
-    Estado estado = Estado.Eligiendo;
+    enum Estado { Lobby, Eligiendo, Explorando, Cita, Fin }
+    Estado estado = Estado.Lobby;
+
+    // Red
+    [HideInInspector] public bool enLinea;      // hay un Wingman de verdad: no se dan pistas simuladas
+    [HideInInspector] public bool autoPrueba;   // responde solo (para pruebas automáticas)
+    public System.Action AlEmpezar;
+    public Dictionary<string, string> Expediente => exp;
+    public Personaje Pj => pj;
 
     readonly System.Random rng = new System.Random();
     Personaje pj;
@@ -75,20 +81,43 @@ public class CitaManager : MonoBehaviour
                 break;
 
             case Estado.Fin:
-                if (Input.GetKeyDown(KeyCode.R)) SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+                if (Input.GetKeyDown(KeyCode.R)) Reiniciar();
                 break;
         }
     }
 
-    void Empezar(char id)
+    public void Iniciar(bool linea)
+    {
+        enLinea = linea;
+        estado = Estado.Eligiendo;
+    }
+
+    // Vuelve a la pantalla de elegir cita sin recargar la escena (así no se cae la conexión).
+    void Reiniciar()
+    {
+        StopAllCoroutines();
+        q = p = rf = s = cuenta = 0; dinero = 800;
+        asintio.Clear(); avisos.Clear();
+        subQuien = subTexto = wingman = ""; wingmanHasta = 0;
+        pasoActual = null; mostrarOpciones = ventanaAsentir = asintioAhora = ellaMirando = false;
+        menuAbierto = celularAbierto = alertaActiva = false;
+        ella.hablando = false;
+        ella.Expresar(Expresion.Neutral, 0);
+        jugador.Reiniciar();
+        estado = Estado.Eligiendo;
+    }
+
+    public void Empezar(char id)
     {
         pj = Datos.Personajes[id];
         exp = Datos.GenerarExpediente(id, rng);
         pasos = Datos.GenerarPasos(id, exp, rng);
         q = 30; p = pj.paciencia; rf = 0; s = 0;
         ella.tonoVoz = id == 'R' ? 0.85f : id == 'M' ? 1.25f : 1f;
+        ella.SetPersonaje(id);
         estado = Estado.Explorando;
         Wingman($"Ya llegó {pj.nombre}. Entra al restaurante y siéntate en la mesa de la vela.", 8f);
+        AlEmpezar?.Invoke();
     }
 
     bool CercaDelAsiento()
@@ -98,8 +127,9 @@ public class CitaManager : MonoBehaviour
         return Vector3.Distance(a, b) < 1.4f;
     }
 
-    void Sentarse()
+    public void Sentarse()
     {
+        if (estado != Estado.Explorando) return;
         estado = Estado.Cita;
         jugador.Sentar(asientoGalan.position + Vector3.up * 1.2f, cabezaElla.position);
         StartCoroutine(Cita());
@@ -221,12 +251,13 @@ public class CitaManager : MonoBehaviour
         mostrarOpciones = true;
         tiempo = pj.tiempo;
         float t = 0, pistaEn = Random.Range(1f, 3f);
-        bool darPista = Random.value < 0.75f;
+        bool darPista = !enLinea && Random.value < 0.75f;
         while (elegida < 0 && tiempo > 0 && estado == Estado.Cita)
         {
             tiempo -= Time.deltaTime;
             t += Time.deltaTime;
             if (darPista && t >= pistaEn) { darPista = false; Wingman(paso.pista, 6f); }
+            if (autoPrueba && t > 3f) elegida = Random.Range(0, paso.opciones.Count);
             yield return null;
         }
         mostrarOpciones = false;
@@ -257,7 +288,7 @@ public class CitaManager : MonoBehaviour
     IEnumerator Platica(Paso paso)
     {
         yield return Decir(pj.nombre, paso.texto, Mathf.Clamp(paso.texto.Length * 0.045f, 3f, 5.5f));
-        if (Random.value < 0.6f) Wingman(paso.pista, 5f);
+        if (!enLinea && Random.value < 0.6f) Wingman(paso.pista, 5f);
 
         asintioAhora = false;
         ventanaAsentir = true;
@@ -265,6 +296,7 @@ public class CitaManager : MonoBehaviour
         while (ventanaRestante > 0 && !asintioAhora && estado == Estado.Cita)
         {
             ventanaRestante -= Time.deltaTime;
+            if (autoPrueba && ventanaRestante < 2.5f) asintioAhora = true;
             yield return null;
         }
         ventanaAsentir = false;
@@ -398,6 +430,40 @@ public class CitaManager : MonoBehaviour
         }
     }
 
+    // ================= RED =================
+    // Lo que el Wingman ve desde la Van.
+    public Instantanea Foto()
+    {
+        var f = new Instantanea
+        {
+            fase = estado == Estado.Explorando ? 1 : estado == Estado.Cita ? 2 : estado == Estado.Fin ? 3 : 0,
+            pj = pj != null ? pj.id.ToString() : "",
+            q = q, p = p, rf = rf, s = s, dinero = dinero, cuenta = cuenta,
+            subQuien = subQuien, subTexto = subTexto,
+            tiempo = Mathf.Round(tiempo * 10f) / 10f, tiempoMax = pj != null ? pj.tiempo : 0,
+            asentir = ventanaAsentir, celular = celularAbierto, mirando = ellaMirando, alerta = alertaActiva,
+            sentado = estado == Estado.Cita || (estado == Estado.Fin && jugador.Sentado),
+            hablando = ella.hablando, expresion = (int)ella.Actual,
+            finTitulo = finTitulo, finFrase = finFrase, gano = gano,
+        };
+        if (mostrarOpciones && pasoActual != null)
+        {
+            f.opciones = new string[pasoActual.opciones.Count];
+            for (int i = 0; i < f.opciones.Length; i++) f.opciones[i] = pasoActual.opciones[i].texto;
+        }
+        f.avisos = new string[avisos.Count];
+        for (int i = 0; i < avisos.Count; i++) f.avisos[i] = avisos[i].texto;
+        return f;
+    }
+
+    public void RecibirSenal(string texto)
+    {
+        Wingman(texto, 5f);
+        Sonidos.I?.Blip(1.8f);
+    }
+
+    public void AvisoRed(string texto) => Aviso(texto, new Color(0.5f, 0.85f, 1f));
+
     void Wingman(string texto, float duracion)
     {
         if (string.IsNullOrEmpty(texto)) return;
@@ -428,6 +494,7 @@ public class CitaManager : MonoBehaviour
         GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
         float W = Screen.width / escala, H = AltoVirtual;
 
+        if (estado == Estado.Lobby) return;
         if (estado == Estado.Eligiendo) { PintarEleccion(W, H); return; }
 
         if (Time.time < destelloHasta)
@@ -497,7 +564,8 @@ public class CitaManager : MonoBehaviour
         }
         Texto(new Rect(0, 510, W, 120),
             "WASD caminar · Mouse mirar · Shift correr\nEn la mesa: 1-4 responder · C comodín · ESPACIO asentir · M menú · TAB celular\n" +
-            "Llegas con $800. Te ayuda un Wingman por el audífono, pero no siempre alcanza a oír.",
+            (enLinea ? "Llegas con $800. Tu Wingman está en la Van con el expediente de ella: escúchalo." :
+                       "Llegas con $800. Te ayuda un Wingman por el audífono, pero no siempre alcanza a oír."),
             15, new Color(1, 1, 1, .75f), TextAnchor.MiddleCenter);
     }
 

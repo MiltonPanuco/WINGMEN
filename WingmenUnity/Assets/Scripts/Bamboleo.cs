@@ -7,6 +7,7 @@ public class Bamboleo : MonoBehaviour
     public Transform cabeza;
     public float velocidad = 1.6f;
     public float amplitud = 0.025f;
+    public bool voltea = true;   // si te voltea a ver cuando pasas cerca
 
     float fase;
     Vector3 escalaCuerpo, posCabeza;
@@ -33,7 +34,7 @@ public class Bamboleo : MonoBehaviour
 
         // Si pasas cerca, te voltean a ver (es lo que en el juego sube la sospecha).
         Quaternion objetivo = rotCabeza * Quaternion.Euler(0, Mathf.Sin(t * 0.37f) * 25f, Mathf.Sin(t * 0.5f) * 5f);
-        if (camara && Vector3.Distance(camara.position, cabeza.position) < 3f)
+        if (voltea && camara && Vector3.Distance(camara.position, cabeza.position) < 3f)
         {
             Vector3 d = camara.position - cabeza.position;
             if (d.sqrMagnitude > 0.01f) objetivo = Quaternion.LookRotation(d);

@@ -1,4 +1,5 @@
 // La cita: voltea a verte, parpadea, habla con blips y cambia de cara según lo que le dices.
+// La cara es dibujada (texturas en capas: ojos, boca y detalles del personaje) sobre una cabeza cuadrada.
 using System.Collections;
 using UnityEngine;
 
@@ -6,56 +7,87 @@ public enum Expresion { Neutral, Feliz, Risa, Enamorada, Confundida, Molesta, So
 
 public class Ella : MonoBehaviour
 {
-    [Header("Partes")]
+    [Header("Cabeza y cara")]
     public Transform cabeza;
-    public Transform cuerpo;
-    public Transform ojoIzq, ojoDer;
-    public Transform cejaIzq, cejaDer;
-    public Transform boca;
-    public Renderer mejillaIzq, mejillaDer;
+    public Renderer caraOjos, caraBoca, caraRostro;
     public Transform mirarA;
+
+    [Header("Cada personaje (0 Valeria, 1 Renata, 2 Mariana)")]
+    public GameObject[] looks;        // cuerpo, ropa y brazos
+    public GameObject[] peinados;     // pelo y accesorios (van dentro de la cabeza)
+    public Transform[] cuerpos;
+    public float[] alturaCabeza;
+    public Texture2D[] rostros;       // delineado, curita, lentes...
+
+    [Header("Caras dibujadas, en el orden de Expresion")]
+    public Texture2D[] ojos, ojosCerrados, bocas, bocasAbiertas;
 
     [Header("Voz")]
     public float tonoVoz = 1f;
     public bool hablando;
 
     public Expresion Actual { get; private set; }
+    public int Personaje { get; private set; } = -1;
 
-    // Pose de cada parte para una expresión
-    struct Pose
-    {
-        public float cejaY, cejaAng, ojoY, bocaX, bocaY, bocaOffY, inclinacion;
-        public bool rubor;
-    }
-
-    Vector3 cejaIzqBase, cejaDerBase, bocaBase, ojoEscala, bocaEscala, cuerpoEscala, cuerpoPos;
+    Transform cuerpo;
+    Vector3 cuerpoEscala, cuerpoPos, cabezaEscala;
     Quaternion cuerpoRot;
-    Pose actual, objetivo;
-    float volverEn, siguienteParpadeo, parpadeo, siguienteBlip, risaHasta, t;
+    MaterialPropertyBlock mpb;
+    Texture ojosPuestos, bocaPuesta;
+    float inclinacion, inclinacionObj, volverEn = float.MaxValue, siguienteParpadeo, parpadeo, siguienteBlip, risaHasta, t, golpe;
+
+    void Awake()
+    {
+        mpb = new MaterialPropertyBlock();
+        cabezaEscala = cabeza.localScale;
+        if (Personaje < 0) SetPersonaje('V');
+    }
 
     void Start()
     {
         if (!mirarA && Camera.main) mirarA = Camera.main.transform;
-        cejaIzqBase = cejaIzq.localPosition; cejaDerBase = cejaDer.localPosition;
-        bocaBase = boca.localPosition; bocaEscala = boca.localScale;
-        ojoEscala = ojoIzq.localScale;
-        cuerpoEscala = cuerpo.localScale; cuerpoPos = cuerpo.localPosition; cuerpoRot = cuerpo.localRotation;
-        actual = objetivo = PoseDe(Expresion.Neutral);
         siguienteParpadeo = Time.time + Random.Range(1.5f, 4f);
+        Expresar(Expresion.Neutral, 0);
+    }
+
+    // Cambia el cuerpo, peinado y detalles de la cara según la cita elegida.
+    public void SetPersonaje(char id)
+    {
+        int i = id == 'R' ? 1 : id == 'M' ? 2 : 0;
+        if (i == Personaje) return;
+        Personaje = i;
+        for (int k = 0; k < looks.Length; k++)
+        {
+            looks[k].SetActive(k == i);
+            peinados[k].SetActive(k == i);
+        }
+        cuerpo = cuerpos[i];
+        cuerpoEscala = cuerpo.localScale; cuerpoPos = cuerpo.localPosition; cuerpoRot = cuerpo.localRotation;
+        cabeza.localPosition = new Vector3(0, alturaCabeza[i], 0);
+        Poner(caraRostro, rostros[i]);
     }
 
     public void Expresar(Expresion e, float duracion = 2.5f)
     {
+        if (e != Actual) golpe = 1f; // la cabeza "rebota" al cambiar de cara
         Actual = e;
-        objetivo = PoseDe(e);
         volverEn = duracion > 0 ? Time.time + duracion : float.MaxValue;
         if (e == Expresion.Risa) risaHasta = Time.time + 1.2f;
+        switch (e)
+        {
+            case Expresion.Feliz: inclinacionObj = 6f; break;
+            case Expresion.Risa: inclinacionObj = -8f; break;
+            case Expresion.Enamorada: inclinacionObj = 12f; break;   // se acerca a ti
+            case Expresion.Molesta: inclinacionObj = -10f; break;    // se echa para atrás
+            case Expresion.Sorprendida: inclinacionObj = -5f; break;
+            default: inclinacionObj = 2f; break;
+        }
     }
 
     // Reacción completa a una respuesta: cara, partículas y sonido.
     public void Reaccionar(TipoResp tipo, char personaje)
     {
-        Vector3 sobreCabeza = cabeza.position + Vector3.up * 0.35f;
+        Vector3 sobreCabeza = cabeza.position + Vector3.up * 0.4f;
         switch (tipo)
         {
             case TipoResp.Acertada:
@@ -97,36 +129,23 @@ public class Ella : MonoBehaviour
         }
     }
 
-    static Pose PoseDe(Expresion e)
-    {
-        switch (e)
-        {
-            case Expresion.Feliz: return new Pose { cejaY = 0.012f, cejaAng = -8f, ojoY = 0.85f, bocaX = 1.35f, bocaY = 1.4f, bocaOffY = 0f, inclinacion = 6f, rubor = true };
-            case Expresion.Risa: return new Pose { cejaY = 0.018f, cejaAng = -10f, ojoY = 0.25f, bocaX = 1.4f, bocaY = 2.6f, bocaOffY = -0.008f, inclinacion = -6f, rubor = true };
-            case Expresion.Enamorada: return new Pose { cejaY = 0.02f, cejaAng = -14f, ojoY = 1.15f, bocaX = 0.9f, bocaY = 1.3f, bocaOffY = 0f, inclinacion = 10f, rubor = true };
-            case Expresion.Confundida: return new Pose { cejaY = 0.01f, cejaAng = 14f, ojoY = 0.9f, bocaX = 0.55f, bocaY = 0.8f, bocaOffY = 0f, inclinacion = 0f, rubor = false };
-            case Expresion.Molesta: return new Pose { cejaY = -0.012f, cejaAng = 22f, ojoY = 0.6f, bocaX = 1.2f, bocaY = 0.35f, bocaOffY = -0.004f, inclinacion = -9f, rubor = false };
-            case Expresion.Sorprendida: return new Pose { cejaY = 0.03f, cejaAng = -4f, ojoY = 1.25f, bocaX = 0.6f, bocaY = 1.9f, bocaOffY = -0.006f, inclinacion = -3f, rubor = false };
-            default: return new Pose { cejaY = 0f, cejaAng = 0f, ojoY = 1f, bocaX = 1f, bocaY = 1f, bocaOffY = 0f, inclinacion = 2f, rubor = false };
-        }
-    }
-
     void Update()
     {
         t += Time.deltaTime;
-        if (Time.time > volverEn) { objetivo = PoseDe(Expresion.Neutral); Actual = Expresion.Neutral; volverEn = float.MaxValue; }
+        if (Time.time > volverEn) { Expresar(Expresion.Neutral, 0); }
 
-        // Suavizar hacia la pose objetivo
-        float k = Time.deltaTime * 10f;
-        actual.cejaY = Mathf.Lerp(actual.cejaY, objetivo.cejaY, k);
-        actual.cejaAng = Mathf.Lerp(actual.cejaAng, objetivo.cejaAng, k);
-        actual.ojoY = Mathf.Lerp(actual.ojoY, objetivo.ojoY, k);
-        actual.bocaX = Mathf.Lerp(actual.bocaX, objetivo.bocaX, k);
-        actual.bocaY = Mathf.Lerp(actual.bocaY, objetivo.bocaY, k);
-        actual.bocaOffY = Mathf.Lerp(actual.bocaOffY, objetivo.bocaOffY, k);
-        actual.inclinacion = Mathf.Lerp(actual.inclinacion, objetivo.inclinacion, Time.deltaTime * 4f);
+        // ---- Cara ----
+        int e = (int)Actual;
+        if (Time.time > siguienteParpadeo) { parpadeo = 0.12f; siguienteParpadeo = Time.time + Random.Range(2f, 5f); }
+        parpadeo -= Time.deltaTime;
+        var ojosAhora = parpadeo > 0 ? ojosCerrados[e] : ojos[e];
+        if (ojosAhora != ojosPuestos) { Poner(caraOjos, ojosAhora); ojosPuestos = ojosAhora; }
 
-        // Mirar al jugador
+        bool abierta = (hablando && Mathf.Sin(t * 19f) > -0.3f) || Time.time < risaHasta;
+        var bocaAhora = abierta ? bocasAbiertas[e] : bocas[e];
+        if (bocaAhora != bocaPuesta) { Poner(caraBoca, bocaAhora); bocaPuesta = bocaAhora; }
+
+        // ---- Cabeza: te ve, ladea la cabeza y rebota al cambiar de cara ----
         if (mirarA)
         {
             Vector3 d = mirarA.position - cabeza.position;
@@ -134,46 +153,49 @@ public class Ella : MonoBehaviour
             if (d.sqrMagnitude > 0.01f)
             {
                 Quaternion mirar = Quaternion.LookRotation(d);
-                if (Actual == Expresion.Confundida) mirar *= Quaternion.Euler(0, 0, 12f);
-                if (Actual == Expresion.Molesta) mirar *= Quaternion.Euler(-6f, 18f, 0);
-                cabeza.rotation = Quaternion.Slerp(cabeza.rotation, mirar, Time.deltaTime * 4f);
+                if (Actual == Expresion.Confundida) mirar *= Quaternion.Euler(0, 0, 14f);
+                if (Actual == Expresion.Molesta) mirar *= Quaternion.Euler(-6f, 22f, 0);  // te voltea la cara
+                if (Actual == Expresion.Enamorada) mirar *= Quaternion.Euler(0, 0, -8f);
+                cabeza.rotation = Quaternion.Slerp(cabeza.rotation, mirar, Time.deltaTime * 5f);
             }
         }
+        golpe = Mathf.MoveTowards(golpe, 0, Time.deltaTime * 3f);
+        float rebote = Mathf.Sin((1f - golpe) * Mathf.PI * 4f) * golpe * 0.14f;
+        cabeza.localScale = new Vector3(cabezaEscala.x * (1f + rebote), cabezaEscala.y * (1f - rebote), cabezaEscala.z * (1f + rebote));
 
-        // Cejas
-        cejaIzq.localPosition = cejaIzqBase + Vector3.up * actual.cejaY;
-        cejaDer.localPosition = cejaDerBase + Vector3.up * actual.cejaY;
-        cejaIzq.localRotation = Quaternion.Euler(0, 0, actual.cejaAng);
-        cejaDer.localRotation = Quaternion.Euler(0, 0, -actual.cejaAng);
-
-        // Ojos y parpadeo
-        if (Time.time > siguienteParpadeo) { parpadeo = 0.13f; siguienteParpadeo = Time.time + Random.Range(2f, 5f); }
-        parpadeo -= Time.deltaTime;
-        float ojo = parpadeo > 0 ? 0.1f : actual.ojoY;
-        ojoIzq.localScale = new Vector3(ojoEscala.x, ojoEscala.y * ojo, ojoEscala.z);
-        ojoDer.localScale = ojoIzq.localScale;
-
-        // Boca (y hablar)
-        float hablar = hablando ? 1f + Mathf.Abs(Mathf.Sin(t * 18f)) * 1.2f : 1f;
-        boca.localScale = new Vector3(bocaEscala.x * actual.bocaX, bocaEscala.y * actual.bocaY * hablar, bocaEscala.z);
-        boca.localPosition = bocaBase + Vector3.up * actual.bocaOffY;
-
-        // Rubor
-        if (mejillaIzq) mejillaIzq.enabled = actual.bocaX > 1.1f && objetivo.rubor || Actual == Expresion.Enamorada;
-        if (mejillaDer) mejillaDer.enabled = mejillaIzq && mejillaIzq.enabled;
-
-        // Cuerpo: respira, se inclina hacia ti si le interesas, y rebota al reír
+        // ---- Cuerpo: respira, se inclina hacia ti si le interesas, y rebota al reír ----
+        inclinacion = Mathf.Lerp(inclinacion, inclinacionObj, Time.deltaTime * 4f);
         float respira = Mathf.Sin(t * 2f) * 0.015f;
-        float rebote = Time.time < risaHasta ? Mathf.Abs(Mathf.Sin(t * 22f)) * 0.04f : 0f;
+        float brinco = Time.time < risaHasta ? Mathf.Abs(Mathf.Sin(t * 22f)) * 0.04f : 0f;
         cuerpo.localScale = new Vector3(cuerpoEscala.x * (1f - respira * 0.5f), cuerpoEscala.y * (1f + respira), cuerpoEscala.z);
-        cuerpo.localPosition = cuerpoPos + Vector3.up * rebote;
-        cuerpo.localRotation = cuerpoRot * Quaternion.Euler(actual.inclinacion, 0, 0);
+        cuerpo.localPosition = cuerpoPos + Vector3.up * brinco;
+        cuerpo.localRotation = cuerpoRot * Quaternion.Euler(inclinacion, 0, 0);
 
-        // Voz con blips mientras habla
+        // ---- Voz con blips mientras habla ----
         if (hablando && Time.time > siguienteBlip)
         {
             Sonidos.I?.Blip(tonoVoz);
             siguienteBlip = Time.time + Random.Range(0.07f, 0.11f);
         }
+    }
+
+    // Para fotos desde el editor (sin darle Play): pone personaje y cara de una vez.
+    public void VistaPrevia(char id, Expresion e, bool bocaAbierta = false)
+    {
+        if (mpb == null) mpb = new MaterialPropertyBlock();
+        Personaje = -1;
+        SetPersonaje(id);
+        Actual = e;
+        Poner(caraOjos, ojos[(int)e]);
+        Poner(caraBoca, bocaAbierta ? bocasAbiertas[(int)e] : bocas[(int)e]);
+    }
+
+    void Poner(Renderer r, Texture tex)
+    {
+        if (!r) return;
+        r.GetPropertyBlock(mpb);
+        if (tex) mpb.SetTexture("_BaseMap", tex);
+        r.SetPropertyBlock(mpb);
+        r.enabled = tex;
     }
 }

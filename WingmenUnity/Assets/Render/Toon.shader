@@ -6,6 +6,7 @@ Shader "WINGMEN/Toon"
     Properties
     {
         _BaseColor ("Color", Color) = (1, 1, 1, 1)
+        _BaseMap ("Textura (patrón)", 2D) = "white" {}
         _ShadowTint ("Color de la sombra", Color) = (0.55, 0.5, 0.7, 1)
         _ShadowEdge ("Dureza de la sombra", Range(0.001, 0.5)) = 0.04
         _RimColor ("Color del brillo de contorno", Color) = (1, 0.9, 0.8, 1)
@@ -24,6 +25,7 @@ Shader "WINGMEN/Toon"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
             half4 _BaseColor;
             half4 _ShadowTint;
             half _ShadowEdge;
@@ -53,11 +55,14 @@ Shader "WINGMEN/Toon"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             half4 _AmbienteToon;
+            TEXTURE2D(_BaseMap);
+            SAMPLER(sampler_BaseMap);
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
             };
 
             struct Varyings
@@ -66,6 +71,7 @@ Shader "WINGMEN/Toon"
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 float fogCoord : TEXCOORD2;
+                float2 uv : TEXCOORD3;
             };
 
             Varyings vert(Attributes v)
@@ -76,6 +82,7 @@ Shader "WINGMEN/Toon"
                 o.positionWS = p.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.fogCoord = ComputeFogFactor(p.positionCS.z);
+                o.uv = TRANSFORM_TEX(v.uv, _BaseMap);
                 return o;
             }
 
@@ -88,7 +95,7 @@ Shader "WINGMEN/Toon"
             {
                 float3 n = normalize(i.normalWS);
                 float3 v = normalize(GetWorldSpaceViewDir(i.positionWS));
-                half3 baseColor = _BaseColor.rgb;
+                half3 baseColor = _BaseColor.rgb * SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
 
                 // Luz ambiente (la pone el componente Ambiente de la escena)
                 half3 color = baseColor * _AmbienteToon.rgb * lerp(0.75, 1.0, n.y * 0.5 + 0.5);
