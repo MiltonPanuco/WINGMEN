@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WINGMEN · Kit de prueba en papel</title>
+<style>
+  :root { --rosa:#c2185b; --rosa-claro:#ffe3ec; --azul:#1565c0; --gris:#666; --borde:#ddd; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; color: #222; background: #faf7f4; }
+  header { background: #2b2b33; color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; }
+  nav button { background: transparent; color: #ccc; border: 0; font-size: 15px; padding: 8px 12px; cursor: pointer; border-radius: 6px; }
+  nav button.activo { background: #fff; color: #2b2b33; font-weight: 600; }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
+  .pestana { display: none; }
+  .pestana.activa { display: block; }
+  h2 { margin-top: 28px; }
+  .tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 10px; padding: 16px 18px; margin-bottom: 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid var(--borde); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f3f3; }
+  button.btn { border: 1px solid #bbb; background: #fff; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 13px; margin: 2px; }
+  button.btn:hover { background: #f0f0f0; }
+  button.primario { background: var(--rosa); color: #fff; border-color: var(--rosa); }
+  button.primario:hover { background: #a3134c; }
+  input, select { font-size: 14px; padding: 6px 8px; border: 1px solid #bbb; border-radius: 6px; }
+  .columnas { display: grid; grid-template-columns: 1fr 340px; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .columnas { grid-template-columns: 1fr; } }
+  .medidor { margin-bottom: 10px; }
+  .medidor .nombre { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; }
+  .barra { height: 12px; background: #eee; border-radius: 6px; overflow: hidden; }
+  .barra > div { height: 100%; transition: width .3s; }
+  .flags span { display: inline-block; width: 22px; height: 22px; border-radius: 4px; border: 2px solid #c62828; margin-right: 4px; }
+  .flags span.llena { background: #c62828; }
+  .fase { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--gris); }
+  .dialogo { font-size: 20px; margin: 8px 0 14px; color: var(--rosa); }
+  .opcion { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--borde); border-radius: 8px; margin-bottom: 8px; cursor: pointer; background: #fff; }
+  .opcion:hover { border-color: var(--rosa); background: var(--rosa-claro); }
+  .letra { font-weight: 700; width: 22px; }
+  .etiqueta { font-size: 11px; padding: 2px 6px; border-radius: 10px; white-space: nowrap; }
+  .t-acertada { background: #e8f5e9; color: #2e7d32; }
+  .t-fallida { background: #fff3e0; color: #e65100; }
+  .t-neutral { background: #eceff1; color: #455a64; }
+  .t-graciosa { background: #ede7f6; color: #5e35b1; }
+  .t-trampa { background: #ffebee; color: #c62828; }
+  .t-cursi { background: #fce4ec; color: #ad1457; }
+  .nota { font-size: 12px; color: var(--gris); margin-top: 3px; }
+  .temporizador { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .temporizador.urgente { color: #c62828; }
+  .registro { font-size: 12px; max-height: 220px; overflow-y: auto; color: #444; }
+  .registro div { border-bottom: 1px solid #f0f0f0; padding: 3px 0; }
+  .aviso { background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px; padding: 10px 12px; margin: 10px 0; font-size: 14px; }
+  .final { background: #2b2b33; color: #fff; border-radius: 10px; padding: 20px; margin: 10px 0; }
+  .final h3 { margin-top: 0; }
+  .bloqueado { filter: blur(5px); user-select: none; }
+  .codigo { font-size: 22px; font-weight: 700; letter-spacing: 2px; background: #fff; border: 2px dashed var(--rosa); padding: 4px 12px; border-radius: 8px; }
+  .grupo-botones { margin-bottom: 10px; }
+  .grupo-botones h4 { margin: 8px 0 4px; font-size: 13px; color: var(--gris); }
+  .linea-nota { border-bottom: 1px solid #999; height: 26px; }
+  @media print {
+    header, .no-imprimir { display: none !important; }
+    body { background: #fff; }
+    .pestana { display: none !important; }
+    .pestana.activa { display: block !important; }
+    .bloqueado { filter: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>WINGMEN · Kit de prueba</h1>
+  <nav>
+    <button data-pestana="instrucciones" class="activo">Instrucciones</button>
+    <button data-pestana="narradora">Narradora (ella)</button>
+    <button data-pestana="detective">Detective</button>
+  </nav>
+</header>
+
+<main>
+<!-- ================= INSTRUCCIONES ================= -->
+<section id="instrucciones" class="pestana activa">
+  <div class="tarjeta">
+    <h2 style="margin-top:0">¿Qué es esta prueba?</h2>
+    <p>Una partida de WINGMEN sin videojuego, por Discord, para saber si <b>la cita es divertida</b> antes de programarla. Solo se prueba la conversación, el celular, el dinero y la sospecha. Nada de baño ni movimiento.</p>
+    <p><b>Duración:</b> 15 a 20 minutos. <b>Jugadores:</b> 3 a 6 (una persona hace de narradora).</p>
+  </div>
+
+  <div class="tarjeta">
+    <h2 style="margin-top:0">Papeles</h2>
+    <table>
+      <tr><th>Papel</th><th>Quién</th><th>Qué hace</th></tr>
+      <tr><td><b>Narradora (ella)</b></td><td>1 persona</td><td>Abre la pestaña <i>Narradora</i>, hace la voz de la cita, lee las preguntas, aplica los medidores y lleva el tiempo. No juega para ningún equipo.</td></tr>
+      <tr><td><b>Galán</b></td><td>1 persona</td><td>Habla con ella y elige las respuestas. <b>No ve el expediente.</b> Empieza con $800.</td></tr>
+      <tr><td><b>Detective</b></td><td>1 persona</td><td>Abre la pestaña <i>Detective</i> con el código de la partida y ve el expediente.</td></tr>
+      <tr><td><b>Wingman</b></td><td>1 persona</td><td>Es el único que puede mandarle mensajes al Galán (el "audífono").</td></tr>
+      <tr><td><b>Saboteador</b> (opcional, desde 4 jugadores sin contar a la narradora)</td><td>Secreto</td><td>La narradora se lo asigna por mensaje privado a alguien que no sea el Galán. Gana si la cita fracasa.</td></tr>
+    </table>
+    <p class="nota">Con 3 jugadores (narradora + Galán + 1), esa persona hace de Detective y Wingman a la vez.</p>
+  </div>
+
+  <div class="tarjeta">
+    <h2 style="margin-top:0">Cómo armarlo en Discord</h2>
+    <ol>
+      <li><b>Un canal de voz "Restaurante"</b> donde están todos. <b>Solo hablan la narradora y el Galán.</b> Los demás escuchan con el micrófono apagado: es el audio en vivo de la Van.</li>
+      <li><b>Un chat de texto "Van"</b> donde el equipo se organiza. El Galán no lo puede leer (que lo silencie o no tenga acceso).</li>
+      <li><b>Mensajes directos al Galán</b>: solo el Wingman puede mandarle. Es el audífono.</li>
+      <li><b>Un chat "Señas"</b> donde el Galán solo puede mandar estos emojis:
+        <table style="margin-top:6px">
+          <tr><th>Emoji</th><th>Seña</th><th>Significa</th></tr>
+          <tr><td>👂</td><td>Rascarse la oreja</td><td>"¡Ayuda, no sé qué contestar!"</td></tr>
+          <tr><td>🍷</td><td>Tocar la copa</td><td>"Repítemelo"</td></tr>
+          <tr><td>🧻</td><td>Acomodarse la servilleta</td><td>"Necesito ir al baño a hablar"</td></tr>
+          <tr><td>👍</td><td>Pulgar arriba bajo la mesa</td><td>"Todo va bien"</td></tr>
+          <tr><td>📱</td><td>Saca el celular</td><td>Obligatorio cada vez que use el celular</td></tr>
+        </table>
+      </li>
+    </ol>
+  </div>
+
+  <div class="tarjeta">
+    <h2 style="margin-top:0">Reglas</h2>
+    <ul>
+      <li><b>Cada pregunta:</b> la narradora la lee en voz alta y copia las opciones en el chat del Galán. El Galán tiene el tiempo de la personaje para elegir y <b>dice su respuesta en voz alta</b> (leída o actuada).</li>
+      <li><b>Comodín:</b> el Galán puede decir "jaja, buena pregunta…" para ganar 5 segundos. Le baja la paciencia.</li>
+      <li><b>Momentos de atención:</b> cuando ella cuenta algo importante, el Galán tiene 4 segundos para escribir <b>"mhm"</b> en el chat. Si no, ella nota que no la escuchó.</li>
+      <li><b>Si alguien que no es el Galán habla en el canal de voz</b>, ella lo oye y sube la sospecha.</li>
+      <li><b>Señas:</b> si el Galán manda más de 3 seguidas, sube la sospecha.</li>
+      <li><b>Menú:</b> el Galán puede pedir cosas cuando quiera, diciéndolo en voz alta. Al final se paga la cuenta.</li>
+      <li><b>Celular:</b> cada cierto tiempo la narradora le manda una alerta con una frase. Si el Galán la escribe exacta en el chat, gana el dinero, pero debe mandar 📱 antes. Si lo hace mientras ella está hablando, <b>ella lo ve</b>.</li>
+      <li><b>Saboteador:</b> puede mentir todo lo que quiera y tiene 3 ataques que le pide a la narradora por privado: cambiar la música, mandar una alerta falsa al Galán, o decirle que "se le cayó una copa a alguien".</li>
+      <li><b>Acusación:</b> una vez por fase, el equipo puede votar en el chat "Van". Si aciertan, el Saboteador ya no puede atacar ni escribir. Si fallan, la narradora baja 10 de paciencia (el Galán estuvo distraído).</li>
+      <li><b>Se pierde</b> si la paciencia llega a 0, si se llenan las 5 red flags o si la sospecha llega a 100.</li>
+      <li><b>Se gana</b> en la despedida con química de 60 o más (segunda cita). Con 90 o más es victoria perfecta.</li>
+    </ul>
+  </div>
+
+  <div class="tarjeta">
+    <h2 style="margin-top:0">Para empezar</h2>
+    <ol>
+      <li>La narradora abre la pestaña <b>Narradora</b>, elige personaje y crea la partida.</li>
+      <li>Le pasa el <b>código</b> al Detective por privado. El Detective lo escribe en la pestaña <b>Detective</b>.</li>
+      <li>La narradora asigna al Saboteador en secreto (si hay).</li>
+      <li>¡A cenar! Deja de 40 a 60 segundos entre preguntas para que el equipo se organice.</li>
+    </ol>
+  </div>
+
+  <div class="tarjeta">
+    <h2 style="margin-top:0">Después de jugar: qué anotar</h2>
+    <ul>
+      <li>¿En qué momento se rieron más?</li>
+      <li>¿Alguien se aburrió? ¿Quién y cuándo?</li>
+      <li>¿El tiempo para responder fue muy poco, muy mucho o bien?</li>
+      <li>¿El celular y el dinero agregaron algo o estorbaron?</li>
+      <li>¿Adivinaron quién era el Saboteador? ¿Fue muy fácil?</li>
+      <li>¿Quisieran jugar otra vez?</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================= NARRADORA ================= -->
+<section id="narradora" class="pestana">
+  <div id="n-inicio" class="tarjeta">
+    <h2 style="margin-top:0">Nueva partida</h2>
+    <p>Elige personaje:
+      <select id="n-personaje">
+        <option value="V">Valeria (sarcástica, dificultad media)</option>
+        <option value="R">Renata (chef con prisa, difícil)</option>
+        <option value="M">Mariana (lo nota todo, difícil para el equipo)</option>
+      </select>
+      <button class="btn primario" id="n-crear">Crear partida</button>
+    </p>
+    <p>O carga un código existente: <input id="n-codigo-in" placeholder="V-1234" size="8"> <button class="btn" id="n-cargar">Cargar</button></p>
+  </div>
+
+  <div id="n-juego" style="display:none">
+    <div class="aviso">Código para el Detective: <span class="codigo" id="n-codigo"></span> · Personaje: <b id="n-nombre"></b> · Tiempo por respuesta: <b id="n-tiempo-pj"></b> s</div>
+    <div class="columnas">
+      <div>
+        <div class="tarjeta" id="n-paso"></div>
+        <div id="n-final"></div>
+        <details class="tarjeta">
+          <summary><b>Ficha de la personaje y expediente completo</b> (solo la narradora)</summary>
+          <div id="n-ficha"></div>
+          <div id="n-expediente"></div>
+        </details>
+      </div>
+
+      <div>
+        <div class="tarjeta">
+          <div class="medidor"><div class="nombre"><span>❤️ Química</span><span id="m-q"></span></div><div class="barra"><div id="b-q" style="background:#e91e63"></div></div></div>
+          <div class="medidor"><div class="nombre"><span>⏳ Paciencia</span><span id="m-p"></span></div><div class="barra"><div id="b-p" style="background:#43a047"></div></div></div>
+          <div class="medidor"><div class="nombre"><span>👀 Sospecha</span><span id="m-s"></span></div><div class="barra"><div id="b-s" style="background:#7b1fa2"></div></div></div>
+          <div class="medidor"><div class="nombre"><span>🚩 Red flags</span></div><div class="flags" id="m-rf"></div></div>
+          <div class="medidor"><div class="nombre"><span>💵 Cartera</span><span id="m-dinero"></span></div><div class="nombre"><span>🧾 Cuenta</span><span id="m-cuenta"></span></div></div>
+        </div>
+
+        <div class="tarjeta">
+          <div class="temporizador" id="t-reloj">--</div>
+          <button class="btn" id="t-iniciar">▶ Iniciar tiempo</button>
+          <button class="btn" id="t-comodin">Comodín (+5 s)</button>
+          <button class="btn" id="t-agotado">Se acabó el tiempo</button>
+        </div>
+
+        <div class="tarjeta">
+          <div class="grupo-botones"><h4>Menú (el Galán pide)</h4><div id="menu"></div></div>
+          <div class="grupo-botones"><h4>Celular del Galán</h4>
+            <button class="btn" data-alerta="normal">📳 Mandar alerta</button>
+            <button class="btn" data-alerta="falsa">🕵️ Alerta falsa (Saboteador)</button>
+            <button class="btn" data-alerta="mama">👩 Le marca su mamá</button>
+            <button class="btn" data-alerta="ex">💔 Le escribe su ex</button>
+            <div id="alerta-activa"></div>
+          </div>
+          <div class="grupo-botones"><h4>Sospecha</h4>
+            <button class="btn" data-sos="15">Alguien habló en voz alta (+15)</button>
+            <button class="btn" data-sos="5">Demasiadas señas (+5)</button>
+            <button class="btn" data-sos="10">El mismo "mesero" otra vez (+10)</button>
+          </div>
+          <div class="grupo-botones"><h4>Eventos</h4>
+            <button class="btn" id="ev-musica">🎵 Saboteador cambia la música</button>
+            <button class="btn" id="ev-acusacion">❌ Acusación fallida</button>
+            <button class="btn" id="ev-banio-galan">🚻 El Galán va al baño</button>
+            <button class="btn" id="ev-banio-ella">💄 Ella va al baño (30 s)</button>
+            <button class="btn" id="ev-cel-renata" style="display:none">📞 A Renata le marcan (20 s)</button>
+            <div id="evento-activo"></div>
+          </div>
+        </div>
+
+        <div class="tarjeta">
+          <b>Registro</b>
+          <div class="registro" id="registro"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= DETECTIVE ================= -->
+<section id="detective" class="pestana">
+  <div class="tarjeta no-imprimir">
+    <h2 style="margin-top:0">Expediente</h2>
+    <p>Escribe el código que te pasó la narradora: <input id="d-codigo-in" placeholder="V-1234" size="8"> <button class="btn primario" id="d-abrir">Abrir expediente</button></p>
+  </div>
+  <div id="d-expediente"></div>
+</section>
+</main>
+
+<script>
+// ================= DATOS =================
+const PERSONAJES = {
+  V: { id:'V', nombre:'Valeria', desc:'28 años, diseñadora gráfica freelance. Sarcástica, inteligente y difícil de impresionar.',
+       regla:'Sarcasmo: si el Galán se toma en serio su sarcasmo, pierde. Detecta mentiras. Las respuestas graciosas suman el doble.',
+       paciencia:70, tiempo:10, sospechaMult:1, comodinMult:1, menuMult:1 },
+  R: { id:'R', nombre:'Renata', desc:'33 años, chef y dueña de su fonda. Intensa, directa, viene de un turno de 12 horas.',
+       regla:'Juzga lo que pides (todo el menú vale el doble, para bien y para mal). Odia la indecisión: el comodín cuesta el doble. A ella también le marcan del trabajo.',
+       paciencia:55, tiempo:8, sospechaMult:1, comodinMult:2, menuMult:2 },
+  M: { id:'M', nombre:'Mariana', desc:'25 años, veterinaria y fan del true crime. Dulce, romántica y muy platicadora.',
+       regla:'Lo nota todo: la sospecha sube 1.5 veces más rápido. Ama las cursilerías. Odia que traten mal a los meseros.',
+       paciencia:85, tiempo:12, sospechaMult:1.5, comodinMult:1, menuMult:1 },
+};
+
+const CATEGORIAS = {
+  comida:   { n:'Comida favorita', nivel:'facil', v:['sushi','tacos al pastor','pasta','comida tailandesa','mariscos'] },
+  bebida:   { n:'Bebida', nivel:'facil', v:['vino tinto','mezcal','cerveza artesanal','sin alcohol (no toma)'] },
+  musica:   { n:'Música', nivel:'facil', v:['rock de los 2000','reguetón viejito','jazz','regional mexicano','k-pop'] },
+  mascota:  { n:'Mascota', nivel:'facil', v:['tiene perro','tiene gato','es alérgica','quiere un perro','tiene un ajolote'] },
+  odia:     { n:'Comida que odia', nivel:'medio', v:['cilantro','mariscos','picante','cebolla cruda','queso azul'] },
+  ex:       { n:'Su ex', nivel:'medio', v:['músico','contador','gamer','su compañero de trabajo'] },
+  hobby:    { n:'Hobby', nivel:'medio', v:['escalar','videojuegos','cocinar','karaoke','correr maratones'] },
+  series:   { n:'Series y películas', nivel:'medio', v:['terror','anime','comedias románticas','documentales','reality shows'] },
+  molestia: { n:'Lo que más le molesta', nivel:'medio', v:['la impuntualidad','que mastiquen con la boca abierta','que hablen de su ex','que presuman dinero'] },
+  porque:   { n:'Por qué terminó con su ex', nivel:'dificil', v:['él era celoso','él no tenía planes','él presumía mucho','él nunca la escuchaba'] },
+  familia:  { n:'Familia', nivel:'dificil', v:['hija única','tiene 4 hermanos','es muy unida a su abuela','no habla con su hermana'] },
+  sueno:    { n:'Su sueño', nivel:'dificil', v:['viajar a Japón','poner su propio negocio','tener una casa con jardín','aprender a surfear'] },
+};
+// Platos que contienen lo que ella odia
+const CONTIENE = { 'cilantro':['tacos al pastor','comida tailandesa'], 'mariscos':['mariscos','sushi'], 'picante':['comida tailandesa'], 'cebolla cruda':['tacos al pastor'], 'queso azul':['pasta'] };
+const PLATOS = { 'sushi':260, 'tacos al pastor':150, 'pasta':200, 'comida tailandesa':230, 'mariscos':280 };
+const BEBIDAS = { 'vino tinto':350, 'mezcal':150, 'cerveza artesanal':110, 'limonada (sin alcohol)':50 };
+const BEBIDA_CON_ARTICULO = { 'vino tinto':'un vino tinto', 'mezcal':'un mezcal', 'cerveza artesanal':'una cerveza artesanal' };
+
+const ALERTAS = [
+  { t:'Tu jefe: "¿me mandas el reporte? te pago la hora extra"', pago:150, frase:'reporte final v3' },
+  { t:'Alguien quiere comprar tu bici usada', pago:200, frase:'trato hecho' },
+  { t:'Cliente: "¿me haces la cotización ya?"', pago:100, frase:'cotizacion enviada' },
+  { t:'Tu primo por fin te va a pagar lo que te debe', pago:120, frase:'cuenta 4521' },
+  { t:'Te ofrecen un trabajito de diseño de logo', pago:180, frase:'logo listo' },
+];
+
+const DESPEDIDAS = {
+  V: { perfecta:'"Conozco un lugar de churros que está abierto hasta las 2. ¿Vienes o te da miedo?"', victoria:'"Ok. Te doy mi número. No lo arruines."', derrota:'"Fue… una noche. Cuídate."', descubre:'"¿Esa camioneta lleva toda la noche ahí? Wow. Wow."', vete:'"¿Sabes qué? Me acordé de que dejé la estufa prendida. En otra ciudad."' },
+  R: { perfecta:'"Ya se me quitó el sueño. Vamos por un postre, yo invito el segundo."', victoria:'"Mándame mensaje. Pero mensaje, no audio de 5 minutos."', derrota:'"Gracias por la cena. Me voy, mañana entro temprano."', descubre:'"¿Me trajiste un equipo de producción? ¿En serio?"', vete:'"No tengo tiempo para esto. Buenas noches."' },
+  M: { perfecta:'"¡No quiero que se acabe! ¿Vamos por un helado?"', victoria:'"Ay, me la pasé súper bien. ¡Escríbeme cuando llegues!"', derrota:'"Me caíste bien… como amigo. ¿Sí me entiendes?"', descubre:'"Lo sabía. LO SABÍA. Tengo un podcast entero sobre esto."', vete:'"Perdón, creo que esto no está funcionando. Me voy."' },
+};
+
+// ================= AZAR CON SEMILLA =================
+function hashTexto(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function elegir(rng, lista) { return lista[Math.floor(rng() * lista.length)]; }
+function barajar(rng, lista) { const a = lista.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function otroValor(rng, lista, ...evitar) { return elegir(rng, lista.filter(x => !evitar.includes(x))); }
+
+function normalizarCodigo(c) {
+  const m = String(c || '').trim().toUpperCase().match(/^([VRM])\s*-?\s*(\d{1,6})$/);
+  return m ? m[1] + '-' + m[2] : null;
+}
+
+function generarExpediente(codigo) {
+  const rng = mulberry32(hashTexto(codigo + '|exp'));
+  const pj = codigo[0];
+  const e = {};
+  for (const [k, c] of Object.entries(CATEGORIAS)) e[k] = elegir(rng, c.v);
+  if (pj === 'M') while (e.mascota === 'es alérgica') e.mascota = elegir(rng, CATEGORIAS.mascota.v);
+  while (e.odia === e.comida || (CONTIENE[e.odia] || []).includes(e.comida)) e.odia = elegir(rng, CATEGORIAS.odia.v);
+  return e;
+}
+
+// ================= PREGUNTAS =================
+function enPrimera(t) { return t.replace('su propio', 'mi propio'); }
+function op(t, tipo, extra) { return Object.assign({ t, tipo }, extra || {}); }
+
+function generarPasos(codigo, e) {
+  const rng = mulberry32(hashTexto(codigo + '|preg'));
+  const pj = codigo[0];
+  const pasos = [];
+  const P = (fase, texto, opciones, nota) => pasos.push({ tipo:'pregunta', fase, texto, opciones: barajar(rng, opciones), nota });
+  const PL = (fase, texto, clave, nota) => pasos.push({ tipo:'platica', fase, texto, clave, nota });
+
+  // ---------- FASE 1 ----------
+  const otraComida = otroValor(rng, CATEGORIAS.comida.v, e.comida, ...(Object.keys(PLATOS).filter(p => (CONTIENE[e.odia] || []).includes(p))));
+  P(1, '"Me muero de hambre. ¿Tú qué vas a pedir?"', [
+    op(`Se me antoja ${e.comida}.`, 'acertada'),
+    op(`Algo con ${e.odia}, me encanta.`, 'trampa', { nota:'Es lo que ella odia.' }),
+    op(`Creo que ${otraComida}.`, 'fallida'),
+    op('Lo que pidas tú, pero doble.', 'graciosa'),
+  ]);
+
+  const noToma = e.bebida.startsWith('sin alcohol');
+  const alcoholes = ['vino tinto','mezcal','cerveza artesanal'];
+  const otraBebida = otroValor(rng, alcoholes, e.bebida);
+  P(1, '"¿Pedimos algo de tomar?"', [
+    noToma ? op('Yo voy a pedir algo sin alcohol, ¿y tú?', 'acertada') : op(`Yo voy por ${BEBIDA_CON_ARTICULO[e.bebida]}, ¿te late?`, 'acertada'),
+    op(`Yo voy por ${BEBIDA_CON_ARTICULO[otraBebida]}, ¿te late?`, 'fallida'),
+    op('Un vaso de leche tibia, por favor.', 'graciosa'),
+    op('¡Shots para todos! Hoy invito yo… bueno, tú.', 'trampa'),
+  ]);
+
+  P(1, '"Bueno, ¿y qué música escuchas?"', [
+    op(`Últimamente mucho ${e.musica}.`, 'acertada'),
+    op(`Puro ${otroValor(rng, CATEGORIAS.musica.v, e.musica)}, sin pena.`, 'fallida'),
+    op('Lo que esté de moda, no me complico.', pj === 'V' ? 'trampa' : 'neutral', pj === 'V' ? { nota:'A Valeria le parece sin personalidad.' } : null),
+    op('Solo escucho el sonido de mi propio éxito.', 'graciosa'),
+  ]);
+
+  const m = e.mascota;
+  const tipoMascota = (ok) => ok ? 'acertada' : 'fallida';
+  P(1, '"¿Te gustan los animales?"', [
+    op('Soy más de perros, la verdad.', tipoMascota(m === 'tiene perro' || m === 'quiere un perro')),
+    op('Soy de gatos, sin duda.', tipoMascota(m === 'tiene gato')),
+    op('Mi sueño es tener un ajolote.', tipoMascota(m === 'tiene un ajolote')),
+    op('Los animales están bien… pero lejos.', m === 'es alérgica' ? 'acertada' : (pj === 'M' ? 'trampa' : 'fallida'), pj === 'M' ? { nota:'¡Es veterinaria!' } : null),
+  ]);
+
+  // ---------- FASE 2 ----------
+  const exFrase = e.ex === 'su compañero de trabajo' ? 'mi compañero de trabajo' : e.ex;
+  PL(2, `"Mi ex era ${exFrase}… y la verdad terminamos porque ${e.porque.replace(/^él /, '')}. Ya lo superé, eh. Bueno, más o menos."`, 'ex',
+     'Dato difícil: por qué terminaron. Sirve para una pregunta de la fase 3.');
+
+  const HOBBY = { 'escalar':'escalar', 'videojuegos':'jugar videojuegos', 'cocinar':'cocinar', 'karaoke':'ir al karaoke', 'correr maratones':'correr, quiero hacer un maratón' };
+  P(2, '"¿Y qué haces los fines de semana?"', [
+    op(`Me ha dado por ${HOBBY[e.hobby]}.`, 'acertada'),
+    op(`Me ha dado por ${HOBBY[otroValor(rng, CATEGORIAS.hobby.v, e.hobby)]}.`, 'fallida'),
+    op('Descansar, la semana me mata.', 'neutral'),
+    op('Ver videos de gente lavando alfombras. Es mi paz.', 'graciosa'),
+  ]);
+
+  const SERIE = { 'terror':'una serie de terror', 'anime':'un anime', 'comedias románticas':'una comedia romántica', 'documentales':'un documental', 'reality shows':'un reality show' };
+  P(2, '"¿Qué estás viendo ahorita?"', [
+    op(`Estoy viendo ${SERIE[e.series]}, me tiene enganchado.`, 'acertada'),
+    op(`Estoy viendo ${SERIE[otroValor(rng, CATEGORIAS.series.v, e.series)]}, me tiene enganchado.`, 'fallida'),
+    op('Nada, casi no veo tele.', 'neutral'),
+    op('Las noticias. Bueno, los memes de las noticias.', 'graciosa'),
+  ]);
+
+  const FAMILIA_PLATICA = {
+    'hija única':'"Yo soy hija única, así que me encanta estar sola… a veces."',
+    'tiene 4 hermanos':'"Somos cinco hermanos. En mi casa nunca, nunca hay silencio."',
+    'es muy unida a su abuela':'"Mi abuela es mi persona favorita en el mundo. Hablo con ella diario."',
+    'no habla con su hermana':'"No hablo con mi hermana desde hace dos años… es complicado."',
+  };
+  PL(2, FAMILIA_PLATICA[e.familia], 'familia', 'Dato difícil: familia. Sirve para una pregunta de la fase 3.');
+
+  const mol = e.molestia;
+  P(2, '"Cuéntame algo de ti que casi nadie sepa."', [
+    op('Siempre llego 10 minutos antes a todo. Odio la impuntualidad.', mol === 'la impuntualidad' ? 'acertada' : 'neutral'),
+    op('Acabo de comprarme un carro nuevo, por cierto. Del año.', mol === 'que presuman dinero' ? 'trampa' : 'fallida'),
+    op('Mi ex decía que soy muy intenso, pero no sé.', mol === 'que hablen de su ex' ? 'trampa' : 'fallida'),
+    op('Puedo comerme una hamburguesa en 3 mordidas. *ñam ñam*', mol === 'que mastiquen con la boca abierta' ? 'trampa' : 'graciosa'),
+  ], `Le molesta: ${mol}.`);
+
+  P(2, '"¿Y tú todavía hablas con tu ex?"', [
+    op('No, quedamos bien, pero cada quien por su lado.', 'acertada'),
+    op('Uff, déjame contarte todo lo que me hizo…', 'trampa'),
+    op('¿Cuál de todas?', 'trampa'),
+    op('Solo para devolverle su ajolote.', 'graciosa'),
+  ]);
+
+  // Especial 1
+  if (pj === 'V') {
+    P(2, '"Ay, qué bueno que me trajiste a un lugar tan… tranquilo. Me encanta el olor a fritura."', [
+      op('Sí, pedí que le pusieran extra fritura solo para ti.', 'acertada', { nota:'Le sigue el sarcasmo.' }),
+      op('¿En serio te gusta? ¡Qué bueno!', 'trampa', { nota:'Se lo tomó en serio.' }),
+      op('Perdón, ¿nos cambiamos de lugar?', 'neutral'),
+      op('Es mi perfume, de hecho.', 'graciosa'),
+    ], 'Pregunta sarcástica.');
+  } else if (pj === 'R') {
+    P(2, '"Pregunta seria: ¿sabes cocinar?"', [
+      op('Poquito, pero me encantaría que me enseñaras.', 'acertada'),
+      op('Sí, soy mejor que cualquier chef. Sin ofender.', 'trampa'),
+      op('Hago unos huevos estrellados legendarios.', 'graciosa'),
+      op('No, para eso existen las apps.', 'fallida'),
+    ]);
+  } else {
+    PL(2, '"…y por eso desde que se murió mi abuelita no he vuelto a hacer pan de muerto. Era nuestra tradición."', 'abuelita',
+       'Mariana: este dato regresa en la fase 3.');
+    P(2, '"Si desapareciera alguien en este restaurante, ¿quién crees que fue?"', [
+      op('Yo te ayudaría a resolver el caso. Tú de detective, yo de asistente.', 'acertada'),
+      op('El mesero. Definitivamente el mesero.', 'graciosa'),
+      op('Qué pregunta tan rara…', 'fallida'),
+      op('Nadie, aquí todo es normal, no hay nadie raro, nadie nos está viendo.', 'trampa', { s:15, nota:'Además sube 15 de sospecha.' }),
+    ], 'True crime.');
+  }
+
+  P(2, '"¿Y qué buscas tú en una relación?"', [
+    op('Alguien con quien pueda ser yo mismo.', 'acertada'),
+    op('Alguien que me haga de comer y no pregunte mucho.', 'trampa'),
+    op('Encontrar a mi alma gemela… y creo que ya la vi.', 'cursi'),
+    op('Alguien que tenga Netflix, el mío lo comparto con mi ex.', mol === 'que hablen de su ex' ? 'trampa' : 'graciosa'),
+  ]);
+
+  PL(2, `"¿Sabes qué? Mi sueño siempre ha sido ${enPrimera(e.sueno)}. Algún día."`, 'sueno', 'Dato difícil: su sueño. Sirve para una pregunta de la fase 3.');
+
+  // ---------- FASE 3 ----------
+  const RELACION = {
+    'él era celoso':'Doy mucho espacio. Confío en la gente.',
+    'él no tenía planes':'Me gusta tener planes a futuro, la verdad.',
+    'él presumía mucho':'Soy de detalles sencillos, no me gusta presumir.',
+    'él nunca la escuchaba':'Soy mejor escuchando que hablando.',
+  };
+  P(3, '"¿Y tú qué tal eres de pareja?"', Object.entries(RELACION).map(([k, t]) => op(t, k === e.porque ? 'acertada' : 'neutral')),
+    `Terminó con su ex porque ${e.porque}. La acertada es lo contrario.`);
+
+  const FAMILIA_RESP = {
+    'hija única':'No, soy hijo único también. Nos entendemos.',
+    'tiene 4 hermanos':'¡Sí! Me encantan las familias grandes.',
+    'es muy unida a su abuela':'Más o menos, pero mi abuela es lo máximo.',
+    'no habla con su hermana':'Mi familia es complicada, como todas, ¿no?',
+  };
+  P(3, '"¿Tú eres de familia grande?"', Object.entries(FAMILIA_RESP).map(([k, t]) => op(t, k === e.familia ? 'acertada' : 'fallida')));
+
+  P(3, '"Oye, ¿y tú qué sueño tienes?"', [
+    op(`Siempre he querido ${enPrimera(e.sueno)}.`, 'acertada'),
+    op(`Siempre he querido ${enPrimera(otroValor(rng, CATEGORIAS.sueno.v, e.sueno))}.`, 'fallida'),
+    op('Mi sueño ya se está cumpliendo esta noche.', 'cursi'),
+    op('Ganarle a mi primo en FIFA. Algún día.', 'graciosa'),
+  ]);
+
+  // Especial 2
+  if (pj === 'V') {
+    P(3, '"Wow, ¿hasta ahorita no has visto tu celular? Voy a llamar a la prensa."', [
+      op('Ya avisé a los periódicos, salgo mañana en primera plana.', 'acertada', { nota:'Le sigue el sarcasmo.' }),
+      op('Sí, es que para mí es muy importante estar presente.', 'trampa', { nota:'Se lo tomó en serio.' }),
+      op('Jaja, perdón.', 'neutral'),
+      op('Lo dejé en la camioneta. Digo, en mi casa. En mi casa.', 'graciosa', { s:10, nota:'Además sube 10 de sospecha.' }),
+    ], 'Pregunta sarcástica.');
+  } else if (pj === 'R') {
+    P(3, '*Se cae una copa en otra mesa.* "Uy. Ese mesero no dura ni la semana en mi cocina."', [
+      op('¿Eres de las jefas que gritan o de las que dan miedo en silencio?', 'acertada'),
+      op('Pobre, a cualquiera le pasa.', 'neutral'),
+      op('Fui yo, le metí el pie.', 'graciosa', { s:5, nota:'Además sube 5 de sospecha.' }),
+      op('Deberías ir a ayudarle, ¿no?', 'trampa', { nota:'Está en su noche libre.' }),
+    ]);
+  } else {
+    P(3, '"¿Te acuerdas de lo que te conté de mi abuelita?"', [
+      op('Claro. Si quieres, un día hacemos pan juntos.', 'acertada', { requiere:'abuelita', nota:'Solo cuenta como acertada si asintió en esa plática.' }),
+      op('¿Tu abuelita la que hacía tamales?', 'trampa', { nota:'No estaba poniendo atención.' }),
+      op('Sí, sí, claro.', 'neutral'),
+      op('Que era bien buena para el dominó, ¿no?', 'fallida'),
+    ]);
+  }
+
+  pasos.push({ tipo:'despedida', fase:3 });
+  return pasos;
+}
+
+// ================= EFECTOS =================
+function efectoBase(tipo, pj) {
+  switch (tipo) {
+    case 'acertada': return { q:10, p:5 };
+    case 'fallida':  return { p:-3 };
+    case 'neutral':  return { q:2 };
+    case 'graciosa': return pj === 'V' ? { q:12, p:3 } : { q:6, p:3 };
+    case 'trampa':   return { q:-5, rf:1 };
+    case 'cursi':    return pj === 'M' ? { q:10, p:5 } : pj === 'V' ? { p:-5 } : { q:2 };
+  }
+  return {};
+}
+function textoEfecto(ef) {
+  const partes = [];
+  if (ef.q) partes.push((ef.q > 0 ? '+' : '') + ef.q + ' química');
+  if (ef.p) partes.push((ef.p > 0 ? '+' : '') + ef.p + ' paciencia');
+  if (ef.rf) partes.push('+' + ef.rf + ' red flag');
+  if (ef.s) partes.push('+' + ef.s + ' sospecha');
+  if (ef.d) partes.push((ef.d > 0 ? '+$' : '−$') + Math.abs(ef.d));
+  return partes.join(', ') || 'sin efecto';
+}
+
+// ================= ESTADO DE LA NARRADORA =================
+let J = null;
+
+function nuevaPartida(codigo) {
+  const pj = PERSONAJES[codigo[0]];
+  const exp = generarExpediente(codigo);
+  J = { codigo, pj, exp, pasos: generarPasos(codigo, exp), idx: 0, q: 30, p: pj.paciencia, rf: 0, s: 0,
+        dinero: 800, cuenta: 0, asintio: {}, terminado: false, registro: [] };
+  document.getElementById('n-inicio').style.display = 'none';
+  document.getElementById('n-juego').style.display = 'block';
+  document.getElementById('n-codigo').textContent = codigo;
+  document.getElementById('n-nombre').textContent = pj.nombre;
+  document.getElementById('n-tiempo-pj').textContent = pj.tiempo;
+  document.getElementById('ev-cel-renata').style.display = pj.id === 'R' ? '' : 'none';
+  document.getElementById('n-ficha').innerHTML = `<p><b>${pj.nombre}:</b> ${pj.desc}</p><p><b>Regla especial:</b> ${pj.regla}</p>`;
+  document.getElementById('n-expediente').innerHTML = tablaExpediente(exp, true);
+  pintarMenu();
+  registrar(`Empieza la cita con ${pj.nombre}. Código ${codigo}.`);
+  pintarTodo();
+}
+
+function registrar(t) { J.registro.unshift(t); document.getElementById('registro').innerHTML = J.registro.map(x => `<div>${x}</div>`).join(''); }
+
+function aplicar(ef, motivo) {
+  if (J.terminado) return;
+  const s = ef.s ? Math.round(ef.s * J.pj.sospechaMult) : 0;
+  J.q = Math.max(0, Math.min(100, J.q + (ef.q || 0)));
+  J.p = Math.max(0, Math.min(100, J.p + (ef.p || 0)));
+  J.rf = Math.max(0, Math.min(5, J.rf + (ef.rf || 0)));
+  J.s = Math.max(0, Math.min(100, J.s + s));
+  if (ef.d) J.dinero += ef.d;
+  const efTexto = textoEfecto(Object.assign({}, ef, { s }));
+  registrar(`${motivo} → ${efTexto}`);
+  pintarMedidores();
+  revisarDerrota();
+}
+
+function revisarDerrota() {
+  if (J.terminado) return;
+  const d = DESPEDIDAS[J.pj.id];
+  if (J.s >= 100) terminar('Derrota: descubrió al equipo', d.descubre, false);
+  else if (J.rf >= 5) terminar('Derrota: se llenaron las red flags y se va', d.vete, false);
+  else if (J.p <= 0) terminar('Derrota: se le acabó la paciencia y se va', d.vete, false);
+}
+
+function terminar(titulo, frase, gano) {
+  J.terminado = true;
+  detenerReloj();
+  detenerEventos();
+  document.getElementById('n-final').innerHTML = `<div class="final"><h3>${gano ? '🎉' : '💀'} ${titulo}</h3>
+    <p style="font-size:20px">${J.pj.nombre}: ${frase}</p>
+    <p>Química ${J.q} · Paciencia ${J.p} · Red flags ${J.rf}/5 · Sospecha ${J.s}</p>
+    <p>Ahora revela quién era el Saboteador (si había) y platiquen qué les gustó y qué no (lista en Instrucciones).</p></div>`;
+  registrar(`FIN: ${titulo}`);
+  pintarPaso();
+}
+
+// ================= PINTAR =================
+function pintarTodo() { pintarMedidores(); pintarPaso(); reiniciarReloj(); }
+
+function pintarMedidores() {
+  const set = (id, v) => { document.getElementById('m-' + id).textContent = v; document.getElementById('b-' + id).style.width = v + '%'; };
+  set('q', J.q); set('p', J.p); set('s', J.s);
+  document.getElementById('m-rf').innerHTML = [0,1,2,3,4].map(i => `<span class="${i < J.rf ? 'llena' : ''}"></span>`).join('');
+  document.getElementById('m-dinero').textContent = '$' + J.dinero;
+  document.getElementById('m-cuenta').textContent = '$' + J.cuenta;
+}
+
+const NOMBRES_FASE = { 1:'Fase 1 · Llegada', 2:'Fase 2 · Cena', 3:'Fase 3 · Postre' };
+const ETIQUETAS = { acertada:'acertada', fallida:'fallida', neutral:'neutral', graciosa:'graciosa', trampa:'trampa', cursi:'cursi' };
+
+function pintarPaso() {
+  const caja = document.getElementById('n-paso');
+  const paso = J.pasos[J.idx];
+  const nav = `<div class="no-imprimir" style="margin-top:12px">
+      <button class="btn" id="paso-atras" ${J.idx === 0 ? 'disabled' : ''}>← Anterior</button>
+      <button class="btn" id="paso-sig" ${J.idx >= J.pasos.length - 1 ? 'disabled' : ''}>Saltar →</button>
+      <span class="nota">Paso ${J.idx + 1} de ${J.pasos.length}</span></div>`;
+
+  if (paso.tipo === 'pregunta') {
+    const letras = 'ABCD';
+    caja.innerHTML = `<div class="fase">${NOMBRES_FASE[paso.fase]} · Pregunta</div>
+      <div class="dialogo">${paso.texto}</div>
+      ${paso.nota ? `<div class="aviso">${paso.nota}</div>` : ''}
+      <button class="btn primario" id="copiar-galan">📋 Copiar para el Galán</button>
+      <span class="nota">Luego dale a "Iniciar tiempo". Toca la opción que eligió el Galán:</span>
+      <div style="margin-top:10px">${paso.opciones.map((o, i) => {
+        const ef = Object.assign({}, efectoBase(o.tipo, J.pj.id), o.s ? { s:o.s } : {});
+        return `<div class="opcion" data-op="${i}"><span class="letra">${letras[i]})</span>
+          <div style="flex:1">${o.t}<div class="nota">${textoEfecto(ef)}${o.nota ? ' · ' + o.nota : ''}</div></div>
+          <span class="etiqueta t-${o.tipo}">${ETIQUETAS[o.tipo]}</span></div>`;
+      }).join('')}</div>${nav}`;
+    document.getElementById('copiar-galan').onclick = () => {
+      const t = `${J.pj.nombre}: ${paso.texto}\n` + paso.opciones.map((o, i) => `${letras[i]}) ${o.t}`).join('\n');
+      copiar(t);
+    };
+    caja.querySelectorAll('.opcion').forEach(el => el.onclick = () => elegirOpcion(+el.dataset.op));
+  } else if (paso.tipo === 'platica') {
+    caja.innerHTML = `<div class="fase">${NOMBRES_FASE[paso.fase]} · Momento de atención</div>
+      <div class="dialogo">${paso.texto}</div>
+      <div class="aviso">Léelo en voz alta. El Galán tiene <b>4 segundos</b> para escribir "mhm". ${paso.nota || ''}</div>
+      <button class="btn primario" id="asintio-si">Asintió (+4 química)</button>
+      <button class="btn" id="asintio-no">No asintió (−5 paciencia)</button>${nav}`;
+    document.getElementById('asintio-si').onclick = () => { J.asintio[paso.clave] = true; aplicar({ q:4 }, 'Asintió en la plática'); avanzar(); };
+    document.getElementById('asintio-no').onclick = () => { J.asintio[paso.clave] = false; aplicar({ p:-5 }, 'No la escuchó'); avanzar(); };
+  } else {
+    caja.innerHTML = `<div class="fase">Fase 3 · La despedida</div>
+      <div class="dialogo">Llega la cuenta: $${J.cuenta}. El Galán trae $${J.dinero}.</div>
+      <div class="aviso">${J.cuenta > J.dinero ? '⚠️ No le alcanza: red flag inmediata y ella paga de mala gana (−20 química).' : 'Le alcanza para pagar.'}<br>
+      Química 90 o más: victoria perfecta. 60 o más: victoria. Menos: derrota.</div>
+      <button class="btn primario" id="despedida">Pagar y despedirse</button>${nav}`;
+    document.getElementById('despedida').onclick = despedida;
+  }
+
+  if (J.terminado) caja.querySelectorAll('button, .opcion').forEach(b => { b.onclick = null; b.style.opacity = .5; b.style.pointerEvents = 'none'; });
+  const atras = document.getElementById('paso-atras'), sig = document.getElementById('paso-sig');
+  if (atras) atras.onclick = () => { J.idx--; pintarPaso(); reiniciarReloj(); };
+  if (sig) sig.onclick = avanzar;
+}
+
+function elegirOpcion(i) {
+  const paso = J.pasos[J.idx];
+  const o = paso.opciones[i];
+  let tipo = o.tipo;
+  if (o.requiere && !J.asintio[o.requiere]) { tipo = 'trampa'; registrar('No había puesto atención en la plática: cuenta como trampa.'); }
+  const ef = Object.assign({}, efectoBase(tipo, J.pj.id), o.s ? { s:o.s } : {});
+  aplicar(ef, `Respuesta ${tipo}: "${o.t}"`);
+  avanzar();
+}
+
+function avanzar() {
+  if (J.terminado) return;
+  if (J.idx < J.pasos.length - 1) J.idx++;
+  pintarPaso();
+  reiniciarReloj();
+}
+
+function despedida() {
+  const pagar = J.cuenta;
+  if (pagar > J.dinero) aplicar({ rf:1, q:-20 }, `No le alcanzó para la cuenta de $${pagar}`);
+  else { J.dinero -= pagar; registrar(`Pagó la cuenta: $${pagar}`); pintarMedidores(); }
+  if (J.terminado) return;
+  const d = DESPEDIDAS[J.pj.id];
+  if (J.q >= 90) terminar('¡Victoria perfecta! La noche sigue', d.perfecta, true);
+  else if (J.q >= 60) terminar('¡Victoria! Te da su número y acepta una segunda cita', d.victoria, true);
+  else terminar('Derrota: no hubo química', d.derrota, false);
+}
+
+// ================= RELOJ =================
+let reloj = null, restante = 0;
+function reiniciarReloj() { detenerReloj(); restante = J ? J.pj.tiempo : 0; pintarReloj(); }
+function detenerReloj() { if (reloj) clearInterval(reloj); reloj = null; }
+function pintarReloj() {
+  const el = document.getElementById('t-reloj');
+  el.textContent = restante + ' s';
+  el.classList.toggle('urgente', restante <= 3);
+}
+document.getElementById('t-iniciar').onclick = () => {
+  if (!J || J.terminado) return;
+  detenerReloj();
+  reloj = setInterval(() => { restante--; pintarReloj(); if (restante <= 0) { detenerReloj(); registrar('⏰ ¡Se acabó el tiempo!'); } }, 1000);
+};
+document.getElementById('t-comodin').onclick = () => { if (!J) return; restante += 5; pintarReloj(); aplicar({ p:-5 * J.pj.comodinMult }, 'Comodín: "jaja, buena pregunta…"'); };
+document.getElementById('t-agotado').onclick = () => { if (!J) return; detenerReloj(); aplicar({ p:-10 }, 'Se acabó el tiempo, respuesta incómoda'); avanzar(); };
+
+// ================= MENÚ =================
+function pintarMenu() {
+  const items = [
+    ...Object.entries(PLATOS).map(([n, precio]) => ({ n, precio, tipo:'plato' })),
+    ...Object.entries(BEBIDAS).map(([n, precio]) => ({ n, precio, tipo:'bebida' })),
+    { n:'postre', precio:120, tipo:'postre' }, { n:'flores', precio:100, tipo:'flores' }, { n:'violinista', precio:200, tipo:'violinista' },
+  ];
+  const caja = document.getElementById('menu');
+  caja.innerHTML = items.map((it, i) => `<button class="btn" data-menu="${i}">${it.n} $${it.precio}</button>`).join('');
+  caja.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => pedir(items[+b.dataset.menu]));
+}
+
+function pedir(it) {
+  if (!J || J.terminado) return;
+  J.cuenta += it.precio;
+  const e = J.exp, mult = J.pj.menuMult, pj = J.pj.id;
+  let ef = {};
+  if (it.tipo === 'plato') {
+    if (it.n === e.comida) ef = { q:8 * mult };
+    else if ((CONTIENE[e.odia] || []).includes(it.n)) ef = { rf:1, p: pj === 'R' ? -5 : 0 };
+  } else if (it.tipo === 'bebida') {
+    const noToma = e.bebida.startsWith('sin alcohol');
+    if (noToma && it.n.startsWith('limonada')) ef = { q:8 * mult };
+    else if (noToma) ef = { p:-5 * mult };
+    else if (it.n === e.bebida) ef = { q:8 * mult };
+  } else if (it.tipo === 'postre') ef = { q:3 * mult };
+  else if (it.tipo === 'flores') ef = pj === 'M' ? { q:8 } : pj === 'V' ? { p:-3 } : { q:3 };
+  else if (it.tipo === 'violinista') ef = pj === 'M' ? { q:12 } : pj === 'V' ? { q:-3, p:-5 } : { p:-5 };
+  pintarMedidores();
+  aplicar(ef, `Pidió ${it.n} ($${it.precio})`);
+}
+
+// ================= CELULAR =================
+document.querySelectorAll('[data-alerta]').forEach(b => b.onclick = () => lanzarAlerta(b.dataset.alerta));
+
+function lanzarAlerta(tipo) {
+  if (!J || J.terminado) return;
+  const caja = document.getElementById('alerta-activa');
+  if (tipo === 'mama') {
+    caja.innerHTML = `<div class="aviso">📳 "Mamá te está llamando…" ¿Contesta?<br>
+      <button class="btn" id="a1">Contestó rápido</button> <button class="btn" id="a2">Colgó</button></div>`;
+    copiar('📳 MAMÁ te está llamando… (di en voz alta si contestas o cuelgas)');
+    document.getElementById('a1').onclick = () => { aplicar(J.pj.id === 'V' ? {} : { q:6 }, 'Contestó a su mamá'); caja.innerHTML = ''; };
+    document.getElementById('a2').onclick = () => { registrar('Le colgó a su mamá'); caja.innerHTML = ''; };
+    return;
+  }
+  if (tipo === 'ex') {
+    caja.innerHTML = `<div class="aviso">💔 "Tu ex: oye, ¿cómo estás? 👀" ¿Ella vio la pantalla?<br>
+      <button class="btn" id="a1">Ella la vio</button> <button class="btn" id="a2">No la vio</button></div>`;
+    copiar('💔 Mensaje de tu EX: "oye, ¿cómo estás? 👀"');
+    document.getElementById('a1').onclick = () => { aplicar({ rf: J.pj.id === 'M' ? 2 : 1 }, 'Ella vio el mensaje del ex'); caja.innerHTML = ''; };
+    document.getElementById('a2').onclick = () => { registrar('El mensaje del ex pasó sin que ella lo viera'); caja.innerHTML = ''; };
+    return;
+  }
+  const a = ALERTAS[Math.floor(Math.random() * ALERTAS.length)];
+  const pago = tipo === 'falsa' ? 0 : a.pago;
+  copiar(`📳 ALERTA: ${a.t} (+$${a.pago})\nEscribe exacto "${a.frase}" para aceptar. ¡Manda 📱 antes!`);
+  caja.innerHTML = `<div class="aviso">${tipo === 'falsa' ? '<b>FALSA</b> (no paga nada) · ' : ''}📳 ${a.t} · paga $${pago}<br>
+    Frase: <b>${a.frase}</b> (ya se copió para mandársela al Galán)<br>
+    <button class="btn" id="a1">La completó sin que ella lo viera</button>
+    <button class="btn" id="a2">Ella lo vio en el celular</button>
+    <button class="btn" id="a3">La ignoró</button></div>`;
+  document.getElementById('a1').onclick = () => { aplicar({ d:pago }, tipo === 'falsa' ? 'Completó una alerta FALSA (no pagó nada)' : `Completó la alerta (+$${pago})`); caja.innerHTML = ''; };
+  document.getElementById('a2').onclick = () => { aplicar({ p:-10, d:pago }, 'Ella lo cachó en el celular'); caja.innerHTML = ''; };
+  document.getElementById('a3').onclick = () => { registrar('Ignoró la alerta'); caja.innerHTML = ''; };
+}
+
+// ================= SOSPECHA Y EVENTOS =================
+document.querySelectorAll('[data-sos]').forEach(b => b.onclick = () => { if (J) aplicar({ s:+b.dataset.sos }, b.textContent.replace(/\s*\(.*\)$/, '')); });
+document.getElementById('ev-musica').onclick = () => { if (J) aplicar(J.pj.id === 'M' ? { p:-5, s:5 } : { p:-5 }, 'Cambiaron la música: "¿qué es esto?"'); };
+document.getElementById('ev-acusacion').onclick = () => { if (J) aplicar({ p:-10 }, 'Acusación fallida: el Galán se distrajo'); };
+
+let evento = null;
+function detenerEventos() { if (evento) clearInterval(evento); evento = null; const c = document.getElementById('evento-activo'); if (c) c.innerHTML = ''; }
+function cuentaRegresiva(texto, segundos, cadaSegundo, alTerminar) {
+  detenerEventos();
+  let t = segundos;
+  const caja = document.getElementById('evento-activo');
+  const pintar = () => caja.innerHTML = `<div class="aviso">${texto}: <b>${t === Infinity ? '' : t + ' s'}</b> <button class="btn" id="ev-fin">Terminar</button></div>`;
+  pintar();
+  const fin = () => { detenerEventos(); if (alTerminar) alTerminar(); };
+  caja.onclick = (ev) => { if (ev.target.id === 'ev-fin') fin(); };
+  evento = setInterval(() => {
+    if (!J || J.terminado) return detenerEventos();
+    if (cadaSegundo) cadaSegundo();
+    if (t !== Infinity) { t--; if (t <= 0) return fin(); }
+    pintar();
+  }, 1000);
+}
+document.getElementById('ev-banio-galan').onclick = () => {
+  if (!J || J.terminado) return;
+  registrar('El Galán se fue al baño (−1 paciencia por segundo)');
+  let perdida = 0;
+  cuentaRegresiva('🚻 Galán en el baño, perdiendo paciencia', Infinity, () => {
+    perdida++; J.p = Math.max(0, J.p - 1); pintarMedidores(); revisarDerrota();
+  }, () => registrar(`El Galán regresó del baño (−${perdida} paciencia)`));
+};
+document.getElementById('ev-banio-ella').onclick = () => {
+  if (!J || J.terminado) return;
+  registrar('Ella fue al baño: 30 s libres');
+  copiar('💄 Ella se fue al baño. Tienen 30 segundos libres.');
+  cuentaRegresiva('💄 Ella en el baño, todo se vale', 30, null, () => registrar('Ella regresó del baño'));
+};
+document.getElementById('ev-cel-renata').onclick = () => {
+  if (!J || J.terminado) return;
+  registrar('A Renata le marcan de la cocina: 20 s en los que el celular del Galán no cuenta');
+  cuentaRegresiva('📞 Renata en el teléfono', 20, null, () => registrar('Renata colgó'));
+};
+
+// ================= COPIAR =================
+function copiar(texto) {
+  const respaldo = () => { const ta = document.createElement('textarea'); ta.value = texto; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(texto).catch(respaldo); else respaldo();
+}
+
+// ================= EXPEDIENTE =================
+const NIVELES = { facil:'🟢 Fácil: de sus redes sociales', medio:'🟡 Medio: llamando a su amiga', dificil:'🔴 Difícil: solo escuchándola' };
+
+function tablaExpediente(e, todo) {
+  let html = '';
+  for (const nivel of ['facil','medio','dificil']) {
+    const filas = Object.entries(CATEGORIAS).filter(([, c]) => c.nivel === nivel);
+    html += `<h3>${NIVELES[nivel]}</h3><table>${filas.map(([k, c]) => `<tr><th style="width:40%">${c.n}</th><td>${todo || nivel === 'facil' ? e[k] : ''}</td></tr>`).join('')}</table>`;
+  }
+  return html;
+}
+
+// ================= DETECTIVE =================
+const PALABRAS_AMIGA = ['ENCUESTA','TELEFONO','CHISME','AMISTAD','PREGUNTA','CONTESTA','LLAMADA','SECRETO'];
+
+function abrirDetective() {
+  const codigo = normalizarCodigo(document.getElementById('d-codigo-in').value);
+  const caja = document.getElementById('d-expediente');
+  if (!codigo) { caja.innerHTML = '<div class="aviso">Ese código no es válido. Se ve así: V-1234.</div>'; return; }
+  const e = generarExpediente(codigo);
+  const pj = PERSONAJES[codigo[0]];
+  const filas = (nivel, mostrar) => Object.entries(CATEGORIAS).filter(([, c]) => c.nivel === nivel)
+    .map(([k, c]) => `<tr><th style="width:40%">${c.n}</th><td class="${mostrar ? '' : 'bloqueado'}" data-medio="${nivel === 'medio' ? 1 : ''}">${mostrar ? e[k] : e[k]}</td></tr>`).join('');
+  const palabra = PALABRAS_AMIGA[Math.floor(Math.random() * PALABRAS_AMIGA.length)];
+  let revuelta = palabra; while (revuelta === palabra) revuelta = palabra.split('').sort(() => Math.random() - .5).join('');
+  caja.innerHTML = `<div class="tarjeta">
+      <h2 style="margin-top:0">Expediente de ${pj.nombre}</h2>
+      <p>${pj.desc}</p>
+      <h3>${NIVELES.facil}</h3><table>${filas('facil', true)}</table>
+      <h3>${NIVELES.medio}</h3>
+      <div class="aviso no-imprimir" id="amiga">Solo desde la <b>fase 2</b>. Para que la amiga te conteste, ordena estas letras: <b style="letter-spacing:3px">${revuelta}</b>
+        <input id="amiga-in" size="12"> <button class="btn" id="amiga-btn">Llamar</button> <span id="amiga-msg"></span></div>
+      <table>${filas('medio', false)}</table>
+      <h3>${NIVELES.dificil}</h3>
+      <p class="nota">Estos solo los sabrás si escuchas lo que ella cuenta. Anótalos aquí:</p>
+      <table>${Object.entries(CATEGORIAS).filter(([, c]) => c.nivel === 'dificil').map(([, c]) => `<tr><th style="width:40%">${c.n}</th><td><div class="linea-nota" contenteditable="true"></div></td></tr>`).join('')}</table>
+      <p class="no-imprimir"><button class="btn" onclick="window.print()">🖨 Imprimir</button></p>
+    </div>`;
+  document.getElementById('amiga-btn').onclick = () => {
+    const ok = document.getElementById('amiga-in').value.trim().toUpperCase() === palabra;
+    document.getElementById('amiga-msg').textContent = ok ? '¡La amiga te contó todo!' : 'No contestó. Intenta otra vez.';
+    if (ok) caja.querySelectorAll('[data-medio="1"]').forEach(td => td.classList.remove('bloqueado'));
+  };
+}
+
+// ================= ARRANQUE =================
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('activo', x === b));
+  document.querySelectorAll('.pestana').forEach(p => p.classList.toggle('activa', p.id === b.dataset.pestana));
+});
+document.getElementById('n-crear').onclick = () => {
+  const letra = document.getElementById('n-personaje').value;
+  nuevaPartida(letra + '-' + (1000 + Math.floor(Math.random() * 9000)));
+};
+document.getElementById('n-cargar').onclick = () => {
+  const c = normalizarCodigo(document.getElementById('n-codigo-in').value);
+  if (c) nuevaPartida(c); else alert('Ese código no es válido. Se ve así: V-1234.');
+};
+document.getElementById('d-abrir').onclick = abrirDetective;
+</script>
+</body>
+</html>

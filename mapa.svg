@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 920" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="flecha" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/>
+    </marker>
+    <pattern id="piso" width="40" height="40" patternUnits="userSpaceOnUse">
+      <rect width="40" height="40" fill="#fbf6ee"/>
+      <rect width="20" height="20" fill="#f4ecdf"/>
+      <rect x="20" y="20" width="20" height="20" fill="#f4ecdf"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="920" fill="#ffffff"/>
+  <text x="40" y="38" font-size="24" font-weight="700" fill="#222">WINGMEN · mapa del restaurante (propuesta)</text>
+
+  <!-- Callejón -->
+  <rect x="1080" y="60" width="80" height="540" fill="#d9d4cc"/>
+  <text x="1120" y="250" font-size="14" fill="#555" text-anchor="middle" transform="rotate(90 1120 250)">CALLEJÓN · ruta escondida</text>
+
+  <!-- Edificio -->
+  <rect x="40" y="60" width="1040" height="500" fill="url(#piso)" stroke="#222" stroke-width="4"/>
+
+  <!-- Barra -->
+  <rect x="290" y="64" width="340" height="44" fill="#8a5a3c" stroke="#222" stroke-width="2"/>
+  <text x="460" y="92" font-size="15" fill="#fff" text-anchor="middle" font-weight="600">BARRA (bebidas)</text>
+  <g fill="#c9a27e" stroke="#222" stroke-width="1.5">
+    <circle cx="320" cy="126" r="9"/><circle cx="370" cy="126" r="9"/><circle cx="420" cy="126" r="9"/>
+    <circle cx="470" cy="126" r="9"/><circle cx="520" cy="126" r="9"/><circle cx="570" cy="126" r="9"/>
+  </g>
+  <text x="460" y="155" font-size="12" fill="#555" text-anchor="middle">bancos: puesto de "cliente espía"</text>
+
+  <!-- Rocola -->
+  <rect x="52" y="72" width="44" height="54" rx="8" fill="#6b3fa0" stroke="#222" stroke-width="2"/>
+  <text x="104" y="95" font-size="12" fill="#333">rocola</text>
+  <text x="104" y="110" font-size="11" fill="#777">(música)</text>
+
+  <!-- Mesas normales -->
+  <g fill="#ffffff" stroke="#222" stroke-width="2.5">
+    <circle cx="150" cy="240" r="46"/>
+    <circle cx="360" cy="250" r="42"/>
+    <circle cx="590" cy="250" r="42"/>
+    <circle cx="140" cy="420" r="44"/>
+    <circle cx="600" cy="420" r="44"/>
+  </g>
+  <g font-size="12" fill="#777" text-anchor="middle">
+    <text x="150" y="244">NPCs</text>
+    <text x="360" y="254">NPCs</text>
+    <text x="590" y="254">libre</text>
+    <text x="140" y="424">NPCs</text>
+    <text x="600" y="424">libre</text>
+  </g>
+
+  <!-- Vista de ella -->
+  <polygon points="370,430 790,250 790,560 720,560" fill="#ff5c8a" opacity="0.12"/>
+  <text x="640" y="350" font-size="12" fill="#c2185b" font-style="italic">lo que ella ve</text>
+
+  <!-- Mesa de la cita -->
+  <circle cx="370" cy="430" r="50" fill="#ffd6e3" stroke="#c2185b" stroke-width="4"/>
+  <circle cx="420" cy="430" r="13" fill="#c2185b"/>
+  <circle cx="320" cy="430" r="13" fill="#1565c0"/>
+  <text x="370" y="420" font-size="13" fill="#c2185b" text-anchor="middle" font-weight="700">MESA DE</text>
+  <text x="370" y="436" font-size="13" fill="#c2185b" text-anchor="middle" font-weight="700">LA CITA</text>
+  <text x="447" y="400" font-size="12" fill="#c2185b">ella</text>
+  <text x="268" y="400" font-size="12" fill="#1565c0">Galán</text>
+
+  <!-- Ventana -->
+  <rect x="90" y="552" width="520" height="12" fill="#9fd3f5" stroke="#222" stroke-width="2"/>
+  <text x="350" y="545" font-size="12" fill="#1565c0" text-anchor="middle">VENTANA: la Van ve la mesa (y ella puede ver la Van)</text>
+
+  <!-- Recepción y puerta -->
+  <rect x="660" y="470" width="90" height="34" fill="#e0c9a6" stroke="#222" stroke-width="2"/>
+  <text x="705" y="492" font-size="12" text-anchor="middle">recepción</text>
+  <rect x="680" y="552" width="60" height="12" fill="#ffffff" stroke="#222" stroke-width="2"/>
+  <text x="710" y="584" font-size="13" text-anchor="middle" font-weight="700">PUERTA</text>
+
+  <!-- Baños -->
+  <rect x="790" y="60" width="145" height="140" fill="#e3f0fb" stroke="#222" stroke-width="3"/>
+  <rect x="935" y="60" width="145" height="140" fill="#e3f0fb" stroke="#222" stroke-width="3"/>
+  <text x="862" y="125" font-size="16" text-anchor="middle" font-weight="700">BAÑO M</text>
+  <text x="1007" y="125" font-size="16" text-anchor="middle" font-weight="700">BAÑO H</text>
+  <text x="862" y="145" font-size="11" text-anchor="middle" fill="#555">1 cubículo</text>
+  <text x="1007" y="145" font-size="11" text-anchor="middle" fill="#555">1 cubículo + mingitorio</text>
+
+  <!-- Pasillo -->
+  <rect x="790" y="200" width="290" height="130" fill="#f1e7f7"/>
+  <text x="935" y="245" font-size="14" text-anchor="middle" font-weight="700" fill="#6b3fa0">PASILLO</text>
+  <text x="935" y="265" font-size="12" text-anchor="middle" fill="#6b3fa0">fila del baño · punto de reunión</text>
+  <text x="935" y="282" font-size="12" text-anchor="middle" fill="#6b3fa0">(ella no ve aquí)</text>
+  <g fill="#bbb" stroke="#555"><circle cx="840" cy="310" r="8"/><circle cx="865" cy="310" r="8"/></g>
+  <text x="882" y="314" font-size="11" fill="#555">fila</text>
+
+  <!-- Cocina -->
+  <rect x="790" y="330" width="290" height="230" fill="#eef2e6" stroke="#222" stroke-width="3"/>
+  <text x="935" y="420" font-size="18" text-anchor="middle" font-weight="700">COCINA</text>
+  <text x="935" y="442" font-size="12" text-anchor="middle" fill="#555">uniformes de mesero · chef NPC</text>
+  <text x="935" y="458" font-size="12" text-anchor="middle" fill="#555">postres "gratis" (si no te cachan)</text>
+  <rect x="784" y="380" width="12" height="50" fill="#fff" stroke="#222" stroke-width="2"/>
+  <text x="760" y="372" font-size="11" text-anchor="end">puerta de</text>
+  <text x="760" y="386" font-size="11" text-anchor="end">servicio</text>
+  <rect x="1074" y="480" width="12" height="50" fill="#fff" stroke="#222" stroke-width="2"/>
+  <text x="1070" y="545" font-size="11" text-anchor="end">puerta trasera</text>
+
+  <!-- Cuarto eléctrico -->
+  <rect x="1000" y="340" width="74" height="46" fill="#ffe082" stroke="#222" stroke-width="1.5"/>
+  <text x="1037" y="360" font-size="11" text-anchor="middle">luces /</text>
+  <text x="1037" y="374" font-size="11" text-anchor="middle">fusibles</text>
+
+  <!-- Cámaras -->
+  <g fill="#e53935">
+    <polygon points="48,140 62,134 62,146"/>
+    <polygon points="782,190 768,184 768,196"/>
+    <polygon points="48,540 62,534 62,546"/>
+    <polygon points="782,540 768,534 768,546"/>
+  </g>
+  <text x="50" y="172" font-size="11" fill="#e53935">📷 cámara</text>
+
+  <!-- Banqueta y calle -->
+  <rect x="40" y="564" width="1120" height="36" fill="#cfcfcf"/>
+  <text x="900" y="588" font-size="12" fill="#555">banqueta</text>
+  <rect x="40" y="600" width="1120" height="100" fill="#5a5a5a"/>
+  <g stroke="#ffd54f" stroke-width="4" stroke-dasharray="40 30"><line x1="40" y1="650" x2="1160" y2="650"/></g>
+
+  <!-- Van -->
+  <rect x="200" y="610" width="230" height="64" rx="14" fill="#7b0f1e" stroke="#222" stroke-width="2"/>
+  <rect x="370" y="618" width="50" height="22" rx="4" fill="#4fc3f7"/>
+  <circle cx="240" cy="676" r="12" fill="#666"/><circle cx="390" cy="676" r="12" fill="#666"/>
+  <text x="290" y="650" font-size="18" fill="#fff" font-weight="700" text-anchor="middle">LA VAN</text>
+
+  <!-- Rutas -->
+  <path d="M430,630 C560,630 650,610 700,570" fill="none" stroke="#2e7d32" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#flecha)"/>
+  <text x="440" y="716" font-size="12" fill="#2e7d32" font-weight="700">ruta rápida: puerta principal (ella te ve)</text>
+  <path d="M430,665 C700,690 1000,690 1110,640 L1110,530 L1088,505" fill="none" stroke="#ef6c00" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#flecha)"/>
+  <text x="840" y="716" font-size="12" fill="#ef6c00" font-weight="700">ruta escondida: callejón + cocina</text>
+
+  <!-- Interior de la Van -->
+  <rect x="40" y="728" width="520" height="175" rx="10" fill="#2b2b33" stroke="#222" stroke-width="2"/>
+  <text x="56" y="750" font-size="15" fill="#fff" font-weight="700">INTERIOR DE LA VAN</text>
+  <rect x="60" y="765" width="200" height="60" fill="#1e88e5" stroke="#fff"/>
+  <text x="160" y="800" font-size="12" fill="#fff" text-anchor="middle">monitores (4 cámaras)</text>
+  <rect x="280" y="765" width="120" height="60" fill="#43a047" stroke="#fff"/>
+  <text x="340" y="792" font-size="12" fill="#fff" text-anchor="middle">laptop</text>
+  <text x="340" y="808" font-size="11" fill="#fff" text-anchor="middle">(Detective)</text>
+  <rect x="420" y="765" width="120" height="60" fill="#fb8c00" stroke="#fff"/>
+  <text x="480" y="792" font-size="12" fill="#fff" text-anchor="middle">radio</text>
+  <text x="480" y="808" font-size="11" fill="#fff" text-anchor="middle">(Wingman)</text>
+  <rect x="60" y="840" width="120" height="45" fill="#90a4ae" stroke="#fff"/>
+  <text x="120" y="867" font-size="12" fill="#fff" text-anchor="middle">hielera (bebidas)</text>
+  <rect x="200" y="840" width="200" height="45" fill="#6d4c41" stroke="#fff"/>
+  <text x="300" y="860" font-size="12" fill="#fff" text-anchor="middle">binoculares a la ventana</text>
+  <text x="300" y="875" font-size="11" fill="#fff" text-anchor="middle">(ver la mesa sin cámaras)</text>
+  <rect x="420" y="840" width="120" height="45" fill="#8e24aa" stroke="#fff"/>
+  <text x="480" y="860" font-size="12" fill="#fff" text-anchor="middle">pizarrón</text>
+  <text x="480" y="875" font-size="11" fill="#fff" text-anchor="middle">(votación)</text>
+
+  <!-- Tiempos -->
+  <rect x="590" y="728" width="570" height="175" rx="10" fill="#f7f7f7" stroke="#bbb"/>
+  <text x="606" y="750" font-size="15" font-weight="700" fill="#222">TIEMPOS APROXIMADOS (caminando)</text>
+  <g font-size="13" fill="#333">
+    <text x="606" y="778">Van → puerta principal: 4 s</text>
+    <text x="606" y="800">Puerta principal → baño: 7 s (cruzas frente a ella)</text>
+    <text x="606" y="822">Van → callejón → cocina: 10 s</text>
+    <text x="606" y="844">Cocina → baño: 4 s (sin que ella te vea)</text>
+    <text x="606" y="866">Mesa de la cita → baño: 5 s</text>
+    <text x="606" y="888">Ida y vuelta Van ↔ baño: 22 a 30 s con el puesto vacío</text>
+  </g>
+</svg>

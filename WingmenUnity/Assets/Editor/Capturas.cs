@@ -1,0 +1,56 @@
+// Toma capturas de la escena desde varios puntos de vista (para revisar cómo quedó sin abrir Unity).
+// Se guardan en la carpeta Capturas/ junto al proyecto.
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+public static class Capturas
+{
+    [MenuItem("WINGMEN/Tomar capturas de la escena")]
+    public static void Tomar()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/Restaurante.unity");
+        string carpeta = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Capturas"));
+        Directory.CreateDirectory(carpeta);
+
+        var go = new GameObject("CamaraCaptura");
+        var cam = go.AddComponent<Camera>();
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.05f, 0.06f, 0.12f);
+        cam.fieldOfView = 70f;
+        cam.nearClipPlane = 0.05f;
+
+        Foto(cam, carpeta, "1-llegada", new Vector3(13.4f, 1.7f, -1f), new Vector3(10f, 1.4f, 6f));
+        Foto(cam, carpeta, "2-sentado-con-ella", new Vector3(7.6f, 1.2f, 2.6f), new Vector3(5.6f, 1.5f, 2.6f));
+        Foto(cam, carpeta, "3-comedor", new Vector3(13.5f, 1.7f, 8.5f), new Vector3(3f, 0.8f, 2f));
+        Foto(cam, carpeta, "4-desde-arriba", new Vector3(10.4f, 24f, 2f), new Vector3(10.4f, 0f, 4.2f), sinTecho: true);
+        Foto(cam, carpeta, "5-van", new Vector3(2f, 2.2f, -0.6f), new Vector3(6f, 1f, -2.3f));
+
+        Object.DestroyImmediate(go);
+        Debug.Log("WINGMEN: capturas guardadas en " + carpeta);
+    }
+
+    static void Foto(Camera cam, string carpeta, string nombre, Vector3 pos, Vector3 mirar, bool sinTecho = false)
+    {
+        GameObject techo = GameObject.Find("Techo");
+        if (sinTecho && techo) techo.SetActive(false);
+
+        cam.transform.position = pos;
+        cam.transform.rotation = Quaternion.LookRotation(mirar - pos);
+        var rt = new RenderTexture(1280, 720, 24);
+        cam.targetTexture = rt;
+        cam.Render();
+        RenderTexture.active = rt;
+        var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+        tex.Apply();
+        File.WriteAllBytes(Path.Combine(carpeta, nombre + ".png"), tex.EncodeToPNG());
+        cam.targetTexture = null;
+        RenderTexture.active = null;
+        Object.DestroyImmediate(rt);
+        Object.DestroyImmediate(tex);
+
+        if (sinTecho && techo) techo.SetActive(true);
+    }
+}
