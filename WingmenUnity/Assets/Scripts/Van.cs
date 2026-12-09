@@ -23,6 +23,7 @@ public class Van : MonoBehaviour
     bool activa;
     RenderTexture rtMesa, rtComedor;
     bool escribiendo;
+    public bool Escribiendo => escribiendo;
     string mensaje = "";
     readonly List<(string texto, float cuando)> bitacora = new List<(string, float)>();
     readonly HashSet<string> avisosVistos = new HashSet<string>();
@@ -167,7 +168,7 @@ public class Van : MonoBehaviour
         if (Time.time < ultimaSenalHasta)
             Txt(new Rect(16, sy + 56, mw, 20), $"Enviado: \"{ultimaSenal}\"", 13, new Color(0.6f, 1f, 0.6f));
         else
-            Txt(new Rect(16, sy + 56, mw, 20), "T o ENTER para escribirle un mensaje", 13, new Color(1, 1, 1, 0.5f));
+            Txt(new Rect(16, sy + 56, mw, 20), "T o ENTER para escribirle un mensaje  ·  F1 configuración", 13, new Color(1, 1, 1, 0.5f));
 
         if (escribiendo) CuadroMensaje(W, H);
 

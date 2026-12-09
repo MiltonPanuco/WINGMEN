@@ -12,6 +12,8 @@ public static class InstalarPaquetes
         "com.unity.render-pipelines.universal",
         "com.unity.netcode.gameobjects",   // multijugador
         "com.unity.multiplayer.playmode",  // probar varios jugadores dentro del editor
+        "com.unity.services.multiplayer",  // Relay: unirse con un código de sala por internet
+        "com.unity.services.vivox",        // chat de voz
     };
 
     static AddAndRemoveRequest solicitud;

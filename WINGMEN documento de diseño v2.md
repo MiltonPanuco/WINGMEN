@@ -1,4 +1,6 @@
-# WINGMEN: documento de diseño del juego (v2)
+# Flores y Plomería: documento de diseño del juego (v2)
+
+> El juego se llamaba **WINGMEN**. El nuevo nombre viene del rótulo falso de la Van: "Flores y Plomería, Hnos. López: destapamos su corazón".
 
 Juego cooperativo online de comedia en 3D y primera persona para 2 a 6 jugadores. Un jugador tiene una cita a ciegas y el resto del equipo lo ayuda en secreto desde una camioneta y desde dentro del restaurante. Si hay suficientes jugadores, uno de ellos es un saboteador.
 
@@ -9,7 +11,7 @@ Juego cooperativo online de comedia en 3D y primera persona para 2 a 6 jugadores
 - **Género:** cooperativo de comedia con rol oculto, en primera persona, con chat de voz por proximidad.
 - **Plataforma:** PC (Steam) primero. Consolas solo si el juego funciona bien.
 - **Jugadores:** 2 a 6. El Saboteador aparece desde 4.
-- **Vibes:** cooperativos caóticos con amigos: gráficos estilizados low-poly, voz por proximidad, física torpe y mucho grito. El arte, los personajes y el estilo visual son propios de WINGMEN.
+- **Vibes:** cooperativos caóticos con amigos: gráficos estilizados low-poly, voz por proximidad, física torpe y mucho grito. El arte, los personajes y el estilo visual son propios de Flores y Plomería.
 - **Objetivo del equipo:** que ella termine la noche contenta, **le dé su número al Galán y acepte una segunda cita**.
 - **Victoria perfecta (secreta):** si la química está al máximo, ella propone seguir la noche por un postre en otro lado.
 - **Cómo se pierde:** ella se va (paciencia en cero o red flags llenas), descubre la operación (sospecha llena) o gana el Saboteador.

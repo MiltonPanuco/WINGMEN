@@ -42,7 +42,7 @@ public class Sonidos : MonoBehaviour
         var f = fuentes[siguiente];
         siguiente = (siguiente + 1) % fuentes.Length;
         f.clip = clip;
-        f.volume = volumen;
+        f.volume = volumen * Config.Efectos;
         f.pitch = tono;
         f.Play();
     }

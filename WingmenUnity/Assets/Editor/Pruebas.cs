@@ -5,7 +5,7 @@ using UnityEngine;
 
 public static class Pruebas
 {
-    [MenuItem("WINGMEN/Probar datos de la cita")]
+    [MenuItem("Flores y Plomería/Probar datos de la cita")]
     public static void Correr()
     {
         int errores = 0, citas = 0;

@@ -1,4 +1,4 @@
-# WINGMEN: las 3 personajes
+# Flores y Plomería: las 3 personajes
 
 Cada personaje tiene una **personalidad fija** (cómo habla, su humor, su regla especial) y un **expediente que se sortea** en cada partida (sus gustos concretos). Así se siente como la misma persona, pero nunca con las mismas respuestas.
 

@@ -8,7 +8,7 @@ using UnityEngine.Rendering.Universal;
 
 public static class Capturas
 {
-    [MenuItem("WINGMEN/Tomar capturas de la escena")]
+    [MenuItem("Flores y Plomería/Tomar capturas de la escena")]
     public static void Tomar()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/Restaurante.unity");

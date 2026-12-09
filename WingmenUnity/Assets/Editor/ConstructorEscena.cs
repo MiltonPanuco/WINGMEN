@@ -1,5 +1,5 @@
 // Construye la escena del restaurante con figuras simples, siguiendo mapa.svg, con look de caricatura.
-// Menú de Unity: WINGMEN > Construir escena del restaurante.
+// Menú de Unity: Flores y Plomería > Construir escena del restaurante.
 // Escala: 1 unidad = 1 metro. X va de oeste a este, Z de la calle (sur) hacia el fondo (norte).
 using System.Collections.Generic;
 using UnityEditor;
@@ -32,7 +32,7 @@ public static partial class ConstructorEscena
         new Color(0.98f, 0.8f, 0.66f), new Color(0.87f, 0.64f, 0.48f), new Color(0.66f, 0.45f, 0.32f), new Color(0.47f, 0.31f, 0.22f),
     };
 
-    [MenuItem("WINGMEN/Construir escena del restaurante")]
+    [MenuItem("Flores y Plomería/Construir escena del restaurante")]
     public static void Construir()
     {
         materiales.Clear();

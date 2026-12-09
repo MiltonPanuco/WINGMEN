@@ -1,5 +1,5 @@
 // Crea el asset de URP, lo activa en todos los niveles de calidad y crea el perfil de postprocesado.
-// Menú de Unity: WINGMEN > Configurar gráficos (URP).
+// Menú de Unity: Flores y Plomería > Configurar gráficos (URP).
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -10,7 +10,7 @@ public static class ConfigurarGraficos
     public const string Carpeta = "Assets/Render";
     public const string RutaPerfil = Carpeta + "/Postprocesado.asset";
 
-    [MenuItem("WINGMEN/Configurar gráficos (URP)")]
+    [MenuItem("Flores y Plomería/Configurar gráficos (URP)")]
     public static void Configurar()
     {
         if (!AssetDatabase.IsValidFolder(Carpeta)) AssetDatabase.CreateFolder("Assets", "Render");

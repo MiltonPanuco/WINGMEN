@@ -1,4 +1,6 @@
 // Multijugador: el Galán crea la partida (host) y simula la cita; el Wingman se une desde la Van (cliente).
+// Por internet se conectan con Unity Relay: el Galán recibe un código de sala y el Wingman lo escribe.
+// Si los servicios de Unity no responden, la partida se crea en la red local y el Wingman usa la IP.
 // No usa objetos de red en la escena: el host manda una "foto" del estado de la cita varias veces por segundo
 // y el Wingman manda señales de vuelta. Todo con mensajes con nombre de Netcode for GameObjects.
 using System.Collections.Generic;
@@ -8,6 +10,8 @@ using System.Net.Sockets;
 using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
+using Unity.Services.Relay;
+using Unity.Services.Relay.Models;
 using UnityEngine;
 
 // Lo que el Wingman necesita saber de la cita en cada momento.
@@ -57,9 +61,22 @@ public class Red : MonoBehaviour
     public Instantanea UltimaFoto { get; private set; }
     public ExpedienteRed Expediente { get; private set; }
 
+    public const int MaxWingmen = 5;   // el diseño llega a 6 jugadores
+
     NetworkManager nm;
-    string ip = "127.0.0.1";
+    string ip = "";                    // lo que escribe el Wingman: código de sala o IP
     string error = "";
+    string ocupado = "";               // "Creando sala..." mientras se espera a los servicios
+    public string CodigoSala { get; private set; } = "";
+    public string Ocupado => ocupado;
+    public string Error => error;
+
+    // Lo que llama el menú principal
+    public void CrearSala() => IniciarGalan(true);
+    public void Unirse(string codigoOIp) { ip = codigoOIp; IniciarWingman(); }
+    string canalVoz = "";
+    bool porRelay;
+    bool abrirConfig;                  // pruebas: abrir el panel de configuración al iniciar                     // en pruebas desde la línea de comandos se usa la red local
     float siguienteFoto;
     string ultimoJson = "";
     float ultimoEnvio;
@@ -72,6 +89,9 @@ public class Red : MonoBehaviour
     void Awake()
     {
         I = this;
+        gameObject.AddComponent<Voz>();
+        gameObject.AddComponent<PanelConfig>();
+        gameObject.AddComponent<MenuPrincipal>();
         Application.runInBackground = true;
         jugador.enabled = false;
         JugadorFPS.BloquearCursor(false);
@@ -80,7 +100,8 @@ public class Red : MonoBehaviour
 
     void Start()
     {
-        if (Modo == ModoJuego.Galan) IniciarGalan();
+        if (abrirConfig) PanelConfig.I.Abrir();
+        if (Modo == ModoJuego.Galan) IniciarGalan(porRelay);
         else if (Modo == ModoJuego.Wingman) IniciarWingman();
     }
 
@@ -94,6 +115,9 @@ public class Red : MonoBehaviour
                 case "-wingmen-host": Modo = ModoJuego.Galan; break;
                 case "-wingmen-cliente": Modo = ModoJuego.Wingman; if (i + 1 < a.Length) ip = a[i + 1]; break;
                 case "-wingmen-auto": autoPrueba = true; break;
+                case "-wingmen-relay": porRelay = true; break;
+                case "-wingmen-config": abrirConfig = true; break;
+                case "-wingmen-menu-solo": Invoke(nameof(IniciarSolo), 4f); break;   // pruebas: del menú a jugar solo
                 case "-wingmen-captura": if (i + 1 < a.Length) rutaCaptura = a[i + 1]; break;
                 case "-wingmen-segundos": if (i + 1 < a.Length) float.TryParse(a[i + 1], out capturaEn); break;
             }
@@ -124,18 +148,47 @@ public class Red : MonoBehaviour
         cita.Iniciar(false);
     }
 
-    void IniciarGalan()
+    async void IniciarGalan(bool usarRelay)
     {
-        Modo = ModoJuego.Galan;
+        if (ocupado != "") return;
+        Modo = ModoJuego.Ninguno;
+        error = "";
         nm = CrearNetworkManager();
-        nm.GetComponent<UnityTransport>().SetConnectionData("0.0.0.0", Puerto, "0.0.0.0");
+        var transporte = nm.GetComponent<UnityTransport>();
+        CodigoSala = "";
+
+        if (usarRelay)
+        {
+            ocupado = "Creando la sala...";
+            try
+            {
+                if (await Servicios.Iniciar())
+                {
+                    var asignacion = await RelayService.Instance.CreateAllocationAsync(MaxWingmen);
+                    CodigoSala = await RelayService.Instance.GetJoinCodeAsync(asignacion.AllocationId);
+                    transporte.SetRelayServerData(asignacion.ToRelayServerData("dtls"));
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("WINGMEN-RED: Relay falló, se usa la red local: " + e.Message);
+                CodigoSala = "";
+            }
+            ocupado = "";
+            if (CodigoSala == "") error = "No se pudo crear la sala en internet: la partida es solo en red local.";
+        }
+        if (CodigoSala == "") transporte.SetConnectionData("0.0.0.0", Puerto, "0.0.0.0");
+
+        Modo = ModoJuego.Galan;
         if (!nm.StartHost()) { Fallo("No se pudo crear la partida. ¿El puerto 7777 está ocupado?"); return; }
+        canalVoz = CodigoSala != "" ? CodigoSala : "lan" + Random.Range(100000, 999999);
         nm.CustomMessagingManager.RegisterNamedMessageHandler("senal", AlRecibirSenal);
         nm.OnClientConnectedCallback += id =>
         {
             if (id == nm.LocalClientId) return;
             Debug.Log("WINGMEN-RED: se conectó el Wingman " + id);
             cita.AvisoRed("¡Tu Wingman se conectó a la Van!");
+            EnviarATodos("voz", canalVoz);
             EnviarExpediente();
             ultimoJson = "";
         };
@@ -152,18 +205,49 @@ public class Red : MonoBehaviour
         cita.autoPrueba = autoPrueba;
         cita.Iniciar(true);
         cita.AlEmpezar += EnviarExpediente;
-        Debug.Log("WINGMEN-RED: partida creada en el puerto " + Puerto);
+        Voz.I.Entrar(canalVoz, "Galán");
+        Debug.Log(CodigoSala != "" ? "WINGMEN-RED: sala creada con el código " + CodigoSala
+                                   : "WINGMEN-RED: partida creada en el puerto " + Puerto);
         if (autoPrueba) StartCoroutine(AutoGalan());
     }
 
-    void IniciarWingman()
+    // Una IP tiene puntos; un código de sala de Relay son 6 letras y números.
+    static bool EsIP(string t) => t.Contains(".") || t.Contains(":");
+
+    async void IniciarWingman()
     {
-        Modo = ModoJuego.Wingman;
+        if (ocupado != "") return;
+        string destino = ip.Trim();
+        if (destino == "") { error = "Escribe el código de sala que le salió al Galán."; return; }
+        error = "";
         nm = CrearNetworkManager();
-        nm.GetComponent<UnityTransport>().SetConnectionData(ip.Trim(), Puerto);
+        var transporte = nm.GetComponent<UnityTransport>();
+        if (EsIP(destino)) transporte.SetConnectionData(destino, Puerto);
+        else
+        {
+            destino = destino.ToUpperInvariant();
+            ocupado = "Buscando la sala " + destino + "...";
+            try
+            {
+                if (!await Servicios.Iniciar()) { ocupado = ""; Fallo(Servicios.Error); return; }
+                var union = await RelayService.Instance.JoinAllocationAsync(destino);
+                transporte.SetRelayServerData(union.ToRelayServerData("dtls"));
+            }
+            catch (System.Exception e)
+            {
+                ocupado = "";
+                Debug.LogWarning("WINGMEN-RED: no se pudo unir a la sala: " + e.Message);
+                Fallo("No existe la sala " + destino + ". Revisa el código (o pídele al Galán que cree otra).");
+                return;
+            }
+            ocupado = "";
+        }
+
+        Modo = ModoJuego.Wingman;
         nm.OnClientConnectedCallback += id =>
         {
-            Debug.Log("WINGMEN-RED: conectado al Galán en " + ip);
+            Debug.Log("WINGMEN-RED: conectado al Galán en " + destino);
+            nm.CustomMessagingManager.RegisterNamedMessageHandler("voz", AlRecibirVoz);
             nm.CustomMessagingManager.RegisterNamedMessageHandler("foto", AlRecibirFoto);
             nm.CustomMessagingManager.RegisterNamedMessageHandler("expediente", AlRecibirExpediente);
             nm.CustomMessagingManager.RegisterNamedMessageHandler("efecto", AlRecibirEfecto);
@@ -190,6 +274,10 @@ public class Red : MonoBehaviour
         Debug.LogError("WINGMEN-RED: " + texto);
         Modo = ModoJuego.Ninguno;
         if (nm) { nm.Shutdown(); Destroy(nm.gameObject); nm = null; }
+        jugador.enabled = false;
+        jugador.gameObject.SetActive(true);
+        cita.enabled = true;
+        JugadorFPS.BloquearCursor(false);
     }
 
     // ================= HOST: mandar el estado =================
@@ -269,6 +357,12 @@ public class Red : MonoBehaviour
         AplicarFoto(f);
     }
 
+    void AlRecibirVoz(ulong quien, FastBufferReader r)
+    {
+        r.ReadValueSafe(out string canal);
+        Voz.I.Entrar(canal, "Wingman");
+    }
+
     void AlRecibirExpediente(ulong quien, FastBufferReader r)
     {
         r.ReadValueSafe(out string json);
@@ -326,47 +420,18 @@ public class Red : MonoBehaviour
         }
     }
 
-    // ================= LOBBY =================
+    // ================= ESTADO DE LA SALA =================
     Texture2D blanco;
-    GUIStyle estilo, campo;
+    GUIStyle estilo;
 
     void OnGUI()
     {
         GUI.depth = -10;
         if (!blanco) { blanco = new Texture2D(1, 1); blanco.SetPixel(0, 0, Color.white); blanco.Apply(); }
         if (estilo == null)
-        {
             estilo = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = true, alignment = TextAnchor.MiddleCenter };
-            campo = new GUIStyle(GUI.skin.textField) { fontSize = 22, alignment = TextAnchor.MiddleCenter };
-        }
-        if (Modo != ModoJuego.Ninguno) { if (Modo == ModoJuego.Galan) EstadoHost(); return; }
-
-        float escala = Screen.height / 720f;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
-        float W = Screen.width / escala;
-
-        GUI.color = new Color(0.07f, 0.03f, 0.08f, 0.92f); GUI.DrawTexture(new Rect(0, 0, W, 720), blanco); GUI.color = Color.white;
-        Texto(new Rect(0, 70, W, 70), "<b>WINGMEN</b>", 54, new Color(1f, 0.45f, 0.7f));
-        Texto(new Rect(0, 135, W, 30), "Una cita a ciegas. Un equipo escondido. Cero presión.", 20, new Color(1, 1, 1, 0.8f));
-
-        float x = W / 2 - 260;
-        if (Boton(new Rect(x, 200, 520, 70), "<b>Ser el Galán</b>\n<size=15>Creas la partida y vas a la cita</size>", new Color(0.85f, 0.15f, 0.4f)))
-            IniciarGalan();
-
-        Texto(new Rect(x, 292, 520, 26), "IP del Galán:", 16, new Color(1, 1, 1, 0.75f));
-        ip = GUI.TextField(new Rect(x + 110, 318, 300, 40), ip, 40, campo);
-        if (Boton(new Rect(x, 366, 520, 70), "<b>Ser el Wingman</b>\n<size=15>Te unes desde la Van con el expediente</size>", new Color(0.15f, 0.45f, 0.75f)))
-            IniciarWingman();
-
-        if (Boton(new Rect(x, 466, 520, 50), "Jugar solo (Wingman simulado)", new Color(1, 1, 1, 0.15f)))
-            IniciarSolo();
-
-        if (!string.IsNullOrEmpty(error)) Texto(new Rect(0, 530, W, 30), error, 17, new Color(1f, 0.5f, 0.5f));
-        Texto(new Rect(0, 570, W, 110),
-            "Para jugar en la misma red (Wi-Fi), el Wingman escribe la IP que le aparece al Galán.\n" +
-            "Para jugar por internet, usen una red virtual como Tailscale, ZeroTier o Radmin VPN y pongan esa IP.\n" +
-            "Hablen por Discord: la gracia es que el Wingman ve el expediente y el Galán no.",
-            14, new Color(1, 1, 1, 0.6f));
+        if (Modo == ModoJuego.Galan) EstadoHost();
+        // Con Modo Ninguno, el menú lo dibuja MenuPrincipal.
     }
 
     // Recuadro chico arriba a la derecha con la IP y si ya llegó el Wingman.
@@ -376,10 +441,13 @@ public class Red : MonoBehaviour
         GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
         float W = Screen.width / escala;
         string txt = Conectado ? "<color=#7CFC00>● Wingman en la Van</color>" : "<color=#FFD24C>● Esperando Wingman...</color>";
-        txt += "\nTu IP: " + string.Join("  ", IPsLocales());
-        GUI.color = new Color(0, 0, 0, 0.6f); GUI.DrawTexture(new Rect(W - 330, 10, 320, 48), blanco); GUI.color = Color.white;
+        txt += CodigoSala != "" ? "\nCódigo de sala: <size=20><b>" + CodigoSala + "</b></size>"
+                                : "\nTu IP: " + string.Join("  ", IPsLocales());
+        float alto = CodigoSala != "" ? 58 : 48;
+        GUI.color = new Color(0, 0, 0, 0.6f); GUI.DrawTexture(new Rect(W - 330, 10, 320, alto), blanco); GUI.color = Color.white;
         estilo.alignment = TextAnchor.MiddleCenter;
-        Texto(new Rect(W - 330, 10, 320, 48), txt, 13, Color.white);
+        Texto(new Rect(W - 330, 10, 320, alto), txt, 13, Color.white);
+        if (!string.IsNullOrEmpty(error)) Texto(new Rect(W - 330, 10 + alto, 320, 36), error, 12, new Color(1f, 0.6f, 0.6f));
     }
 
     static string[] ips;
@@ -397,16 +465,6 @@ public class Red : MonoBehaviour
         catch { ips = new string[0]; }
         if (ips.Length == 0) ips = new[] { "127.0.0.1" };
         return ips;
-    }
-
-    bool Boton(Rect r, string texto, Color c)
-    {
-        bool encima = r.Contains(Event.current.mousePosition);
-        GUI.color = encima ? Color.Lerp(c, Color.white, 0.2f) : c;
-        GUI.DrawTexture(r, blanco);
-        GUI.color = Color.white;
-        Texto(r, texto, 22, Color.white);
-        return GUI.Button(r, GUIContent.none, GUIStyle.none);
     }
 
     void Texto(Rect r, string t, int tam, Color c)

@@ -6,7 +6,6 @@ public class JugadorFPS : MonoBehaviour
 {
     public Transform camara;
     public float velocidad = 3.2f;
-    public float sensibilidad = 2f;
 
     public bool Sentado { get; private set; }
 
@@ -46,14 +45,15 @@ public class JugadorFPS : MonoBehaviour
 
     void Update()
     {
+        if (PanelConfig.Abierto) return;
         if (Input.GetKeyDown(KeyCode.Escape)) BloquearCursor(false);
         if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked) BloquearCursor(true);
 
         float mx = 0, my = 0;
         if (Cursor.lockState == CursorLockMode.Locked)
         {
-            mx = Input.GetAxis("Mouse X") * sensibilidad;
-            my = Input.GetAxis("Mouse Y") * sensibilidad;
+            mx = Input.GetAxis("Mouse X") * Config.Sensibilidad;
+            my = Input.GetAxis("Mouse Y") * Config.Sensibilidad;
         }
 
         if (Sentado)

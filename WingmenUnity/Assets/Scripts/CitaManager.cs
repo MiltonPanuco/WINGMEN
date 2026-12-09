@@ -540,7 +540,7 @@ public class CitaManager : MonoBehaviour
 
         if (estado == Estado.Cita)
         {
-            Texto(new Rect(10, H - 26, 900, 22), "M menú  ·  TAB (mantener) celular  ·  1-4 responder  ·  C comodín  ·  ESPACIO asentir  ·  ESC soltar mouse", 13, new Color(1, 1, 1, .7f));
+            Texto(new Rect(10, H - 26, 900, 22), "M menú  ·  TAB (mantener) celular  ·  1-4 responder  ·  C comodín  ·  ESPACIO asentir  ·  V micrófono  ·  F1 configuración", 13, new Color(1, 1, 1, .7f));
             if (menuAbierto) PintarMenu(W);
             if (celularAbierto) PintarCelular(W, H);
             else if (alertaActiva) Caja(new Rect(W - 220, H - 110, 200, 36), "*Bzzz*  (TAB)", 16, new Color(1f, .85f, .3f, .95f), Color.black, TextAnchor.MiddleCenter);
@@ -552,7 +552,7 @@ public class CitaManager : MonoBehaviour
     void PintarEleccion(float W, float H)
     {
         GUI.color = new Color(0, 0, 0, .8f); GUI.DrawTexture(new Rect(0, 0, W, H), blanco); GUI.color = Color.white;
-        Texto(new Rect(0, 90, W, 60), "<b>WINGMEN</b> · prototipo", 40, Color.white, TextAnchor.MiddleCenter);
+        Texto(new Rect(0, 90, W, 60), "<b>Flores y Plomería</b>", 40, Color.white, TextAnchor.MiddleCenter);
         Texto(new Rect(0, 160, W, 30), "¿Con quién es tu cita a ciegas?", 22, new Color(1f, .8f, .9f), TextAnchor.MiddleCenter);
         int i = 0;
         foreach (char id in new[] { 'V', 'R', 'M' })

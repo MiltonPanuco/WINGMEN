@@ -18,7 +18,7 @@ public static class AbrirRestaurante
         };
     }
 
-    [MenuItem("WINGMEN/Abrir restaurante")]
+    [MenuItem("Flores y Plomería/Abrir restaurante")]
     static void Abrir()
     {
         if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())

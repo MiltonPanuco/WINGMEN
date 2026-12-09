@@ -1,16 +1,18 @@
-// Arma el juego para Windows en C:\dev\Juego\Build\WINGMEN.exe
-// Menú de Unity: WINGMEN > Armar el juego (Windows)
+// Arma el juego para Windows en C:\dev\Juego\Build\FloresYPlomeria.exe
+// Menú de Unity: Flores y Plomería > Armar el juego (Windows)
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
 public static class Compilar
 {
-    public const string Salida = "../Build/WINGMEN.exe";
+    public const string Salida = "../Build/FloresYPlomeria.exe";
+    public const string Nombre = "Flores y Plomería";
 
-    [MenuItem("WINGMEN/Armar el juego (Windows)")]
+    [MenuItem("Flores y Plomería/Armar el juego (Windows)")]
     public static void Windows()
     {
+        PlayerSettings.productName = Nombre;
         PlayerSettings.runInBackground = true;          // para que el Wingman y el Galán sigan corriendo sin foco
         PlayerSettings.visibleInBackground = true;
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
