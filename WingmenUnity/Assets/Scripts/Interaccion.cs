@@ -1,0 +1,313 @@
+// Lo que puede hacer con E cualquier jugador del equipo que anda caminando (Wingman, Ayudante, Cliente):
+//   · Sentarse en la consola de la Van (Wingman) o en la laptop (Ayudante)
+//   · Subirse al volante de la Van
+//   · Ponerse o quitarse el uniforme de mesero (en la cocina)
+//   · Tomar un platillo del pase y servirlo; rellenar las copas de la cita
+//   · Poner una canción en la rocola
+//   · Sentarse en la barra
+// Sentado en cualquier lado, ESPACIO para pararse. También dibuja la mira, el letrero de la acción y los avisos.
+using System.Collections.Generic;
+using UnityEngine;
+
+public class Interaccion : MonoBehaviour
+{
+    public static Interaccion I;
+
+    public bool Uniformado { get; private set; }
+    public bool EnBarra { get; private set; }
+    public bool HayOpcion => actual.HasValue;
+
+    struct Opcion { public string texto; public System.Action hacer; public float dist; }
+    Opcion? actual;
+    GameObject platoEnMano; int platoPuesto = -1;
+    string toast = ""; float toastHasta; int avisoVisto;
+
+    void Awake() { I = this; }
+
+    static Red R => Red.I;
+    static bool Activo => R && R.Modo == ModoJuego.Wingman && R.RolAsignado && R.MiRol != RolJugador.Galan;
+    static ulong MiId => Unity.Netcode.NetworkManager.Singleton ? Unity.Netcode.NetworkManager.Singleton.LocalClientId : 0;
+
+    bool Ocupado => R.van.EnConsola || (Laptop.I && Laptop.I.Sentado) || (Manejo.I && Manejo.I.Manejando) || (Rocola.I && Rocola.I.Abierta) || PanelConfig.Abierto || R.van.Escribiendo || CitaManager.GalanEscribiendo;
+
+    void Update()
+    {
+        if (!Activo) return;
+        var e = Mundo.I.Estado;
+        if (e.avisoId != avisoVisto) { avisoVisto = e.avisoId; if (e.aviso != "") { toast = e.aviso; toastHasta = Time.time + 5f; } }
+
+        // El platillo que llevo en las manos (en primera persona)
+        int carga = Personal.I.Carga(MiId);
+        if (carga != platoPuesto)
+        {
+            if (platoEnMano) Destroy(platoEnMano);
+            platoEnMano = carga >= 0 ? Platillos.Crear(carga, R.jugador.camara) : null;
+            if (platoEnMano)
+            {
+                platoEnMano.transform.localPosition = new Vector3(0.18f, -0.42f, 0.62f);
+                platoEnMano.transform.localRotation = Quaternion.Euler(-10, 0, 0);
+            }
+            platoPuesto = carga;
+        }
+
+        if (EnBarra)
+        {
+            if (Input.GetKeyDown(KeyCode.Space) && !PanelConfig.Abierto) Pararse();
+            actual = null;
+            return;
+        }
+        if (Ocupado || !R.jugador.enabled) { actual = null; return; }
+        actual = Buscar();
+        if (actual.HasValue && Input.GetKeyDown(KeyCode.E)) actual.Value.hacer();
+    }
+
+    Opcion? Buscar()
+    {
+        var pos = R.jugador.transform.position;
+        var lista = new List<Opcion>();
+        void Si(bool cond, Vector3 lugar, float alcance, string texto, System.Action hacer)
+        {
+            if (!cond) return;
+            float d = Lugares.DistPlano(pos, lugar);
+            if (d < alcance && Mathf.Abs(pos.y - lugar.y) < 1.5f) lista.Add(new Opcion { texto = texto, hacer = hacer, dist = d });
+        }
+        var van = R.van;
+        int carga = Personal.I.Carga(MiId);
+        bool llevo = carga >= 0;
+
+        int wc = Lugares.InodoroCerca(pos);
+        if (wc >= 0)
+        {
+            var w = Lugares.Inodoros[wc];
+            Si(!llevo, w, 1.2f, "Sentarte en el excusado", () => SentarseEn(w, 1.05f, w + new Vector3(0, 1.05f, -3f), w + new Vector3(0, 0.1f, -0.9f)));
+        }
+        Si(R.MiRol == RolJugador.Wingman && van.consola, van.consola.position, 1.3f, "Sentarte en la consola", van.Sentarse);
+        Si(R.MiRol == RolJugador.Ayudante && Laptop.I && Laptop.I.asiento, Laptop.I.asiento ? Laptop.I.asiento.position : Vector3.zero, 1.3f, "Sentarte en la laptop", () => Laptop.I.Sentarse());
+        Si(Manejo.I && !llevo, Manejo.I.volante.position, 1.2f, "Manejar la Van", () => Manejo.I.Subir());
+        Si(R.MiRol != RolJugador.Mesero, Lugares.Uniformes, 1.4f, Uniformado ? "Quitarte el uniforme de mesero" : "Ponerte el uniforme de mesero", CambiarUniforme);
+
+        // El Chef: comanda -> picar -> estufa -> pase
+        if (R.MiRol == RolJugador.Chef)
+        {
+            var per = Personal.I;
+            Si(per.ChefPaso == 0 && per.ComandasCita > 0, Lugares.Refri, 1.6f, "Sacar ingredientes para la cita", () => Mundo.I.Accion("chef_comanda"));
+            Si(per.ChefPaso == 1, Lugares.TablaPicar, 1.6f, $"Picar ({per.ChefPicadas}/{Personal.PicadasNecesarias})", () => Mundo.I.Accion("chef_picar"));
+            Si(per.ChefPaso == 2, Lugares.Estufas[0], 1.7f, "Poner a cocinar", () => Mundo.I.Accion("chef_estufa"));
+            Si(per.ChefPaso == 3, Lugares.Estufas[0], 1.7f, "Sacar del fuego", () => Mundo.I.Accion("chef_estufa"));
+            Si(per.ChefPaso == 4, Lugares.PaseCocina, 1.6f, "Dejar en el pase", () => Mundo.I.Accion("chef_pase"));
+        }
+        Si(R.MiRol == RolJugador.DJ, Lugares.CabinaDJ, 1.6f, "Ponerte en la cabina de DJ", () => Rocola.I.Abrir(true));
+        Si(Mundo.I.Estado.luces == 3, Lugares.Fusibles, 1.6f, "Subir los fusibles", () => { Mundo.I.Accion("fusibles"); Sonidos.I?.Pop(); });
+        Si(Uniformado && !llevo && Personal.I.HayEnPase(), Lugares.PaseComedor, 1.8f, "Tomar el platillo del pase", () => Mundo.I.Accion("tomar"));
+        if (llevo)
+        {
+            int mesa = Personal.I.DestinoCarga(MiId);
+            var destino = mesa >= 0 ? Lugares.Mesas[mesa] : Lugares.MesaCita;
+            if (mesa == -2) destino = Lugares.MesaCita;
+            Si(true, destino, 2.1f, mesa >= 0 ? "Servir en esta mesa" : "Servir en la mesa de la cita", () => { Mundo.I.Accion("servir"); Sonidos.I?.Pop(); });
+        }
+        Si(Uniformado && !llevo, Lugares.MesaCita, 2.1f, "Rellenar las copas de la cita", () => { Mundo.I.Accion("rellenar"); Sonidos.I?.Pop(); });
+        Si(true, Lugares.Rocola, 1.6f, "Poner una canción en la rocola", () => Rocola.I.Abrir());
+        var banco = Lugares.Bancos[Lugares.BancoCliente];
+        Si(!llevo && (R.MiRol == RolJugador.Cliente || !(Gente.I && Gente.I.clienteBarra && Gente.I.clienteBarra.activeSelf)), banco, 1.2f, "Sentarte en la barra", SentarseEnBarra);
+
+        Opcion? mejor = null;
+        foreach (var o in lista) if (!mejor.HasValue || o.dist < mejor.Value.dist) mejor = o;
+        return mejor;
+    }
+
+    public void PonerUniforme()
+    {
+        if (Uniformado) return;
+        Uniformado = true;
+        Toast("Eres el mesero: los platillos de la cita solo los llevas tú. Recógelos en el pase.");
+    }
+
+    void CambiarUniforme()
+    {
+        Uniformado = !Uniformado;
+        if (!Uniformado && Personal.I.Carga(MiId) >= 0) Mundo.I.Accion("soltar");
+        Sonidos.I?.Pop();
+        Toast(Uniformado ? "Ya eres mesero. Toma platillos del pase y llévalos a la mesa: así nadie sospecha." : "Te quitaste el uniforme.");
+    }
+
+    Vector3 alPararse;
+
+    public void SentarseEnBarra()
+    {
+        var banco = Lugares.Bancos[Lugares.BancoCliente];
+        SentarseEn(banco, 1.35f, Lugares.MesaCita + Vector3.up * 1.2f, banco + new Vector3(0, 0.1f, -0.7f));
+    }
+
+    // Sentarse en cualquier lado (la barra, un excusado...). ESPACIO para pararse.
+    public void SentarseEn(Vector3 asiento, float altoOjos, Vector3 mirar, Vector3 pararseEn)
+    {
+        EnBarra = true;
+        alPararse = pararseEn;
+        var d = mirar - asiento; d.y = 0;
+        R.jugador.Teletransportar(asiento + Vector3.up * 0.1f, Quaternion.LookRotation(d));
+        R.jugador.Sentar(asiento + Vector3.up * altoOjos, mirar);
+        Sonidos.I?.Pop();
+    }
+
+    void Pararse()
+    {
+        EnBarra = false;
+        R.jugador.Teletransportar(alPararse, Quaternion.LookRotation(Vector3.back));
+        Sonidos.I?.Pop();
+    }
+
+    void Toast(string t) { toast = t; toastHasta = Time.time + 5f; }
+
+    // ================= INTERFAZ =================
+    Texture2D blanco; GUIStyle estilo;
+
+    void OnGUI()
+    {
+        if (!Activo || Ocupado) return;
+        if (!blanco) { blanco = new Texture2D(1, 1); blanco.SetPixel(0, 0, Color.white); blanco.Apply(); }
+        if (estilo == null) estilo = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true };
+        float escala = Screen.height / 720f;
+        GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
+        float W = Screen.width / escala, H = 720f;
+
+        if (!EnBarra) Txt(new Rect(W / 2 - 10, H / 2 - 12, 20, 24), "+", 18, Color.white, TextAnchor.MiddleCenter);
+        if (actual.HasValue)
+        {
+            var r = new Rect(W / 2 - 220, H / 2 + 40, 440, 42);
+            float w = Estilo.Ancho(actual.Value.texto, 16, true) + 70;
+            Estilo.Ficha(W / 2 - w / 2, H / 2 + 44, "E", actual.Value.texto, true);
+        }
+        if (Time.time < toastHasta)
+        {
+            var r = new Rect(W - 456, 16, 440, 58);
+            Estilo.Tarjeta(r, Estilo.Crema, 8, 4, 2);
+            Estilo.Rect(new Rect(r.x + 3, r.y + 3, 8, r.height - 6), Estilo.Mostaza, 3);
+            Estilo.Texto(new Rect(r.x + 18, r.y, r.width - 28, r.height), toast, 14, Estilo.Tinta, TextAnchor.MiddleLeft, true);
+        }
+
+        string rol = Cuerpos.NombreRol(R.MiRol) + (Uniformado ? " (de mesero)" : "");
+        var e = Mundo.I.Estado;
+        if (e.ventanaQueda > 0)
+        {
+            var a = new Rect(W / 2 - 260, 16, 520, 36);
+            Estilo.Tarjeta(a, Estilo.Rojo, 8, 5, 2.5f);
+            Estilo.Texto(a, $"¡Ella va a voltear a la calle en {e.ventanaQueda:0} s! Quiten la Van de la ventana", 16, Estilo.Crema, TextAnchor.MiddleCenter, true);
+        }
+        // Controles como fichas de teclas en la orilla derecha; el rol, en una etiqueta
+        Estilo.Etiqueta(W - 18 - Estilo.Ancho(rol.ToUpper(), 14, true) - 20, H - 190, rol.ToUpper(), Estilo.Vino, Estilo.Mostaza, 14);
+        var fichas = EnBarra
+            ? new[] { ("ESPACIO", "Pararte"), ("V", "Micrófono"), ("F1", "Configuración") }
+            : new[] { ("WASD", "Caminar"), ("SHIFT", "Correr"), ("E", "Usar"), ("V", "Micrófono"), ("F1", "Configuración") };
+        float yF = H - 40;
+        for (int i = fichas.Length - 1; i >= 0; i--) { Estilo.Ficha(W - 18, yF, fichas[i].Item1, fichas[i].Item2, false, true); yF -= 30; }
+
+        PintarMetasEquipo();
+        PintarIntroRol(W, H);
+        if (R.MiRol == RolJugador.Chef) PintarComanda(W, H);
+        if (R.MiRol == RolJugador.Mesero && Personal.I.HayEnPase() && Personal.I.Carga(MiId) < 0)
+            Estilo.Etiqueta(20, 166, "¡Hay platillos en el pase!", Estilo.Mostaza, Estilo.Tinta, 15);
+
+        // En la barra se alcanza a oír la cita
+        var f = R.UltimaFoto;
+        if (EnBarra && f != null && f.fase >= 2 && !string.IsNullOrEmpty(f.subTexto))
+        {
+            string quien = string.IsNullOrEmpty(f.subQuien) ? "" : $"<b>{(f.subQuien == "Tú" ? "Galán" : f.subQuien)}:</b> ";
+            var r = new Rect(W / 2 - 400, H - 130, 800, 62);
+            GUI.DrawTexture(r, blanco, ScaleMode.StretchToFill, true, 0, new Color(0, 0, 0, 0.6f), 0, 12);
+            Txt(new Rect(r.x + 12, r.y, r.width - 24, r.height), quien + f.subTexto, 17, new Color(1f, 0.85f, 0.92f), TextAnchor.MiddleCenter);
+        }
+    }
+
+    // Las metas de la cita (las manda el Galán en su foto)
+    void PintarMetasEquipo()
+    {
+        var f = R.UltimaFoto;
+        if (f == null || f.fase != 2 || f.metas == null || f.metas.Length == 0) return;
+        var r = new Rect(20, 58, 250, 30 + f.metas.Length * 22);
+        Estilo.Tarjeta(r, new Color(0.97f, 0.92f, 0.82f, 0.95f), 6, 3, 2);
+        Estilo.Texto(new Rect(r.x + 10, r.y + 4, r.width - 20, 22), "METAS DEL EQUIPO", 12, Estilo.Morado, TextAnchor.MiddleLeft, true);
+        for (int i = 0; i < f.metas.Length; i++)
+        {
+            bool ok = f.metasOk != null && i < f.metasOk.Length && f.metasOk[i];
+            Estilo.Texto(new Rect(r.x + 10, r.y + 26 + i * 22, r.width - 20, 22), (ok ? "✓  " : "○  ") + f.metas[i], 13,
+                         ok ? new Color(0.2f, 0.5f, 0.25f) : Estilo.Tinta, TextAnchor.MiddleLeft, ok);
+        }
+    }
+
+    // La primera vez que juegas un rol: qué hace
+    static readonly Dictionary<RolJugador, string> Intro = new Dictionary<RolJugador, string>
+    {
+        [RolJugador.Wingman] = "Siéntate en la consola de la Van: ves la cita en los monitores y le mandas pistas al Galán. Que Ella no vea la Van por la ventana.",
+        [RolJugador.Ayudante] = "En la laptop de la Van descifras el expediente de la cita: lo que le gusta, lo que odia, su ex. Cada dato ayuda al Galán.",
+        [RolJugador.Chef] = "Las comandas de la cita llegan a tu ticket: refri, picar (E varias veces), estufa (sácalo en la zona verde) y al pase.",
+        [RolJugador.Mesero] = "Solo tú llevas los platillos de la cita: recógelos en el pase y sírvelos rápido. Rellena copas con E en su mesa, pero no te quedes ahí.",
+        [RolJugador.DJ] = "Tu cabina está junto a la rocola: pon su música favorita y cambia las luces. Si se va la luz, ¡fusibles en la pared, junto a los baños!",
+        [RolJugador.Cliente] = "Siéntate en la barra y oye la cita de cerca. Pon canciones y ayuda en lo que puedas... sin quedarte viendo.",
+    };
+    float introHasta = -1;
+
+    void PintarIntroRol(float W, float H)
+    {
+        if (!Intro.TryGetValue(R.MiRol, out var texto)) return;
+        if (introHasta < 0)
+        {
+            string vistos = PlayerPrefs.GetString("wingmen_roles_vistos", "");
+            if (vistos.Contains("|" + R.MiRol)) { introHasta = 0; return; }
+            PlayerPrefs.SetString("wingmen_roles_vistos", vistos + "|" + R.MiRol); PlayerPrefs.Save();
+            introHasta = Time.time + 14f;
+        }
+        if (Time.time > introHasta) return;
+        float w = 420, alto = Estilo.Alto(texto, 16, w - 36) + 54;
+        var r = new Rect(W / 2 - w / 2, H - 200 - alto, w, alto);
+        Estilo.Tarjeta(r, Estilo.Mostaza, 8, 5, 2.5f);
+        Estilo.Texto(new Rect(r.x + 18, r.y + 8, r.width - 36, 24), "ERES EL " + Cuerpos.NombreRol(R.MiRol).ToUpper(), 14, Estilo.Vino, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 18, r.y + 34, r.width - 36, alto - 42), texto, 16, Estilo.Tinta, TextAnchor.UpperLeft, false);
+    }
+
+    // La comanda del Chef: un ticket de papel con los pasos y la barra de cocción
+    void PintarComanda(float W, float H)
+    {
+        var per = Personal.I;
+        var r = new Rect(20, 166, 250, per.ChefPaso == 3 ? 236 : 196);
+        Estilo.Tarjeta(r, Estilo.Crema, 4, 4, 2);
+        Estilo.Rect(new Rect(r.x, r.y, r.width, 34), Estilo.Vino, 4);
+        Estilo.Texto(new Rect(r.x + 12, r.y, r.width - 24, 34), per.ChefPaso == 0 ? $"COMANDAS DE LA CITA: {per.ComandasCita}" : "COMANDA · MESA DE LA CITA", 14, Estilo.Crema, TextAnchor.MiddleLeft, true);
+        if (per.ChefPaso == 0)
+        {
+            Estilo.Texto(new Rect(r.x + 14, r.y + 44, r.width - 28, 140), per.ComandasCita > 0
+                ? "Ve al refri por los ingredientes.\n\nLo de las otras mesas lo hacen los cocineros."
+                : "Cuando el Galán pida algo de comer, la comanda llega aquí.\n\nMientras, puedes ayudar en lo que sea.", 14, Estilo.Tinta);
+            return;
+        }
+        Estilo.Texto(new Rect(r.x + 14, r.y + 40, r.width - 28, 26), Datos.Menu[per.ChefItem].nombre, 17, Estilo.Tinta, TextAnchor.MiddleLeft, true);
+        string[] pasos = { "Sacar ingredientes", $"Picar en la isla ({per.ChefPicadas}/{Personal.PicadasNecesarias})", "Poner en la estufa", "Sacarlo en su punto", "Dejar en el pase" };
+        int hecho = per.ChefPaso;   // los pasos < hecho ya están
+        for (int i = 0; i < pasos.Length; i++)
+        {
+            bool ok = i < hecho || (i == 3 && hecho == 4);
+            bool ahora = (i == hecho) || (hecho == 3 && i == 3);
+            if (hecho >= 3 && i == 2) ok = true;
+            Estilo.Texto(new Rect(r.x + 14, r.y + 70 + i * 24, r.width - 28, 24), (ok ? "✓  " : ahora ? "▶  " : "·  ") + pasos[i], 14,
+                         ok ? new Color(0.2f, 0.5f, 0.25f) : ahora ? Estilo.Rojo : new Color(0, 0, 0, 0.45f), TextAnchor.MiddleLeft, ahora);
+        }
+        if (per.ChefPaso == 3 && per.ChefItem >= 0)
+        {
+            var v = Personal.Punto(per.ChefItem);
+            float total = v.y + 9f;
+            var barra = new Rect(r.x + 14, r.y + 196, r.width - 28, 22);
+            Estilo.Rect(barra, new Color(0, 0, 0, 0.15f), 6);
+            Estilo.Rect(new Rect(barra.x + barra.width * v.x / total, barra.y, barra.width * (v.y - v.x) / total, barra.height), Estilo.Verde, 4);
+            Estilo.Rect(new Rect(barra.x + barra.width * (v.y + 3f) / total, barra.y, barra.width * (6f / total), barra.height), new Color(0.3f, 0.15f, 0.1f, 0.6f), 4);
+            float t = Mathf.Clamp01(per.ChefCoccion / total);
+            Estilo.Rect(new Rect(barra.x + barra.width * t - 2, barra.y - 4, 4, barra.height + 8), Estilo.Rojo, 2);
+            Estilo.Texto(new Rect(barra.x, barra.yMax, barra.width, 16), "crudo        en su punto        quemado", 11, new Color(0, 0, 0, 0.5f), TextAnchor.MiddleCenter);
+        }
+    }
+
+    void Txt(Rect r, string t, int tam, Color c, TextAnchor a = TextAnchor.UpperLeft)
+    {
+        estilo.fontSize = tam; estilo.alignment = a; estilo.normal.textColor = c;
+        GUI.Label(r, t, estilo);
+    }
+}

@@ -35,6 +35,34 @@ public class JugadorFPS : MonoBehaviour
         cc.enabled = true;
     }
 
+    // Mueve al jugador a otro lugar (por ejemplo, adentro de la Van). Ese lugar pasa a ser su inicio.
+    public void Teletransportar(Vector3 pos, Quaternion rot)
+    {
+        Sentado = false;
+        cc.enabled = false;
+        var yaw = Quaternion.Euler(0, rot.eulerAngles.y, 0);
+        transform.SetPositionAndRotation(pos, yaw);
+        inicioPos = pos; inicioRot = yaw;
+        camara.localPosition = new Vector3(0, 1.6f, 0);
+        camara.localRotation = Quaternion.identity;
+        pitch = velY = 0;
+        cc.enabled = true;
+    }
+
+    // Lo mueve junto con la Van cuando la manejan (sin cambiar su punto de inicio).
+    public void Arrastrar(Vector3 pos, Quaternion giro)
+    {
+        bool habia = cc.enabled;
+        cc.enabled = false;
+        var yaw = Quaternion.Euler(0, (giro * transform.rotation).eulerAngles.y, 0);
+        transform.SetPositionAndRotation(pos, yaw);
+        if (Sentado) rotacionSentado = giro * rotacionSentado;
+        cc.enabled = habia;
+    }
+
+    // Ángulo vertical de la mirada (para que los demás vean hacia dónde ves).
+    public float Pitch => Sentado ? pitchSentado : pitch;
+
     void Start() { BloquearCursor(true); }
 
     public static void BloquearCursor(bool bloquear)
@@ -77,6 +105,18 @@ public class JugadorFPS : MonoBehaviour
         else velY += Physics.gravity.y * Time.deltaTime;
 
         cc.Move((mov * v + Vector3.up * velY) * Time.deltaTime);
+    }
+
+    // Se para de la silla y queda de pie en 'pos' (sin cambiar su punto de inicio).
+    public void Levantar(Vector3 pos, Quaternion rot)
+    {
+        Sentado = false;
+        cc.enabled = false;
+        transform.SetPositionAndRotation(pos, Quaternion.Euler(0, rot.eulerAngles.y, 0));
+        camara.localPosition = new Vector3(0, 1.6f, 0);
+        camara.localRotation = Quaternion.identity;
+        pitch = velY = 0;
+        cc.enabled = true;
     }
 
     public void Sentar(Vector3 posicionOjos, Vector3 mirarA)

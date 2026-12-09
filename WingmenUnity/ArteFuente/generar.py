@@ -50,13 +50,35 @@ def pestanas(cx, cy, lado, abajo=False):
     return s
 
 
+IRIS = "#5b3a26"
+
+
+def almendra(cx, cy, rx, ry, lado):
+    # Ojo almendrado: la esquina de afuera un poquito más alta
+    k = lado
+    return (f"M{cx - rx * k} {cy + ry * 0.1} Q{cx - rx * 0.25 * k} {cy - ry * 1.3} {cx + rx * k} {cy - ry * 0.25} "
+            f"Q{cx + rx * 0.35 * k} {cy + ry * 1.05} {cx - rx * k} {cy + ry * 0.1} Z")
+
+
 def ojo_abierto(cx, cy, escala=1.0, pupila_dx=0, pupila_dy=8, r_pupila=28, con_pestanas=True, lado=1, rx=46, ry=56):
-    rx, ry, rp = rx * escala, ry * escala, r_pupila * escala
-    s = f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="#fff" stroke="{TINTA}" stroke-width="7"/>'
-    s += f'<circle cx="{cx + pupila_dx}" cy="{cy + pupila_dy}" r="{rp}" fill="{TINTA}"/>'
-    s += f'<circle cx="{cx + pupila_dx + rp * 0.35}" cy="{cy + pupila_dy - rp * 0.4}" r="{max(5, rp * 0.32)}" fill="#fff"/>'
+    rx, ry = rx * escala * 1.2, ry * escala * 0.74
+    rp = r_pupila * escala * 0.95
+    cid = f"oj{int(cx)}{int(cy)}{int(rx)}{int(ry)}"
+    forma = almendra(cx, cy, rx, ry, -lado if lado else 1)
+    s = f'<clipPath id="{cid}"><path d="{forma}"/></clipPath>'
+    s += f'<path d="{forma}" fill="#fffaf0"/>'
+    s += f'<g clip-path="url(#{cid})">'
+    s += f'<circle cx="{cx + pupila_dx * 0.7}" cy="{cy + pupila_dy * 0.4}" r="{rp}" fill="{IRIS}"/>'
+    s += f'<circle cx="{cx + pupila_dx * 0.7}" cy="{cy + pupila_dy * 0.4}" r="{rp * 0.52}" fill="{TINTA}"/>'
+    s += f'<circle cx="{cx + pupila_dx * 0.7 + rp * 0.3}" cy="{cy + pupila_dy * 0.4 - rp * 0.35}" r="{max(3, rp * 0.16)}" fill="#fff"/>'
+    s += "</g>"
+    # párpado de arriba (grueso) y de abajo (delgadito)
+    k = -lado if lado else 1
+    s += linea(f"M{cx - rx * k} {cy + ry * 0.1} Q{cx - rx * 0.25 * k} {cy - ry * 1.3} {cx + rx * k} {cy - ry * 0.25}", 13)
+    s += linea(f"M{cx - rx * 0.6 * k} {cy + ry * 0.75} Q{cx + rx * 0.1 * k} {cy + ry * 1.0} {cx + rx * 0.75 * k} {cy + ry * 0.45}", 5, TINTA, 'opacity="0.55"')
     if con_pestanas:
-        s += pestanas(cx, cy - (ry - 56), lado)
+        x0, y0 = cx + rx * k, cy - ry * 0.25
+        s += linea(f"M{x0} {y0} L{x0 + 18 * k} {y0 - 12}", 8)
     return s
 
 
@@ -69,14 +91,16 @@ def ojo_cerrado(cx, cy, lado, con_pestanas=True):
 
 
 def ojo_feliz(cx, cy):
-    return linea(f"M{cx - 42} {cy + 14} Q{cx} {cy - 36} {cx + 42} {cy + 14}", 11)
+    # Ojos que sonríen: el párpado se curva y el cachete empuja desde abajo
+    return (linea(f"M{cx - 40} {cy + 8} Q{cx} {cy - 26} {cx + 40} {cy + 8}", 13)
+            + linea(f"M{cx - 26} {cy + 26} Q{cx} {cy + 18} {cx + 26} {cy + 26}", 5, TINTA, 'opacity="0.5"'))
 
 
 def ojo_risa(cx, cy, lado):
     # izquierdo ">" , derecho "<"
-    if lado < 0:
-        return linea(f"M{cx - 32} {cy - 26} L{cx + 30} {cy} L{cx - 32} {cy + 26}", 11)
-    return linea(f"M{cx + 32} {cy - 26} L{cx - 30} {cy} L{cx + 32} {cy + 26}", 11)
+    # Apretados de risa: un arco grueso, un poco inclinado hacia afuera
+    return (linea(f"M{cx - 38} {cy + 4 + 6 * lado} Q{cx} {cy - 30} {cx + 38} {cy + 4 - 6 * lado}", 14)
+            + linea(f"M{cx - 20} {cy + 22} L{cx + 20} {cy + 22}", 5, TINTA, 'opacity="0.5"'))
 
 
 def corazon(cx, cy, tam, color=ROJO, borde=6):
@@ -104,7 +128,7 @@ def ojo_molesto(cx, cy, lado, con_pestanas=True):
     return s
 
 
-def cejas(tipo, color="#2a1612", grosor=15):
+def cejas(tipo, color="#24120c", grosor=19):
     def par(d_izq):
         # d_izq: lista de puntos (x,y) para una curva Q de la ceja izquierda; la derecha es espejo
         (x0, y0), (x1, y1), (x2, y2) = d_izq
@@ -134,12 +158,10 @@ def cejas(tipo, color="#2a1612", grosor=15):
 
 
 def rubor():
+    # Chapitas suaves, sin rayitas de emoji
     s = ""
-    for cx in (118, 394):
-        s += f'<ellipse cx="{cx}" cy="300" rx="42" ry="20" fill="{RUBOR}" opacity="0.55"/>'
-        for i in range(3):
-            x = cx - 18 + i * 16
-            s += linea(f"M{x} 308 L{x + 10} 290", 4, "#ff4f86", 'opacity="0.7"')
+    for cx in (124, 388):
+        s += f'<ellipse cx="{cx}" cy="292" rx="40" ry="24" fill="{RUBOR}" opacity="0.28"/>'
     return s
 
 
@@ -169,26 +191,17 @@ def pregunta():
 
 
 def ojos(expr, cerrados=False, pestanas_on=True):
-    (xi, yi), (xd, yd) = OJO_I, OJO_D
+    # Los ojos ahora son de verdad (3D, con párpados: ver Mirada.cs). Aquí solo van las cejas y los detalles.
     s = cejas(expr)
-    if cerrados and expr not in ("feliz", "risa"):
-        s += ojo_cerrado(xi, yi, -1, pestanas_on) + ojo_cerrado(xd, yd, 1, pestanas_on)
-    elif expr == "neutral":
-        s += ojo_abierto(xi, yi, lado=-1, con_pestanas=pestanas_on) + ojo_abierto(xd, yd, lado=1, con_pestanas=pestanas_on)
-    elif expr == "feliz":
-        s += ojo_feliz(xi, yi) + ojo_feliz(xd, yd) + rubor()
+    if expr in ("feliz", "enamorada"):
+        s += rubor()
     elif expr == "risa":
-        s += ojo_risa(xi, yi, -1) + ojo_risa(xd, yd, 1) + rubor() + gota(92, 250, 0.6) + gota(420, 250, 0.6)
-    elif expr == "enamorada":
-        s += corazon(xi, yi + 4, 120) + corazon(xd, yd + 4, 120) + rubor()
+        s += rubor() + gota(92, 250, 0.6) + gota(420, 250, 0.6)
     elif expr == "confundida":
-        s += ojo_abierto(xi, yi, 1.12, pupila_dx=10, lado=-1, con_pestanas=pestanas_on)
-        s += ojo_abierto(xd, yd + 6, 0.78, pupila_dx=-6, lado=1, con_pestanas=pestanas_on)
         s += gota(452, 178, 0.9) + pregunta()
     elif expr == "molesta":
-        s += ojo_molesto(xi, yi, -1, pestanas_on) + ojo_molesto(xd, yd, 1, pestanas_on) + vena(438, 92)
+        s += vena(438, 92)
     elif expr == "sorprendida":
-        s += ojo_abierto(xi, yi, 1.0, 0, 2, 12, pestanas_on, -1, 56, 62) + ojo_abierto(xd, yd, 1.0, 0, 2, 12, pestanas_on, 1, 56, 62)
         s += lineas_susto()
     return s
 
@@ -274,56 +287,45 @@ def rostro_mariana():
 
 # ================= CARAS DE NPCs (completas) =================
 def cara_npc(nombre):
-    (xi, yi), (xd, yd) = OJO_I, OJO_D
+    # Cejas, boca y detalles; los ojos son 3D (Mirada.cs elige los párpados según el nombre)
     s = ""
     if nombre == "aburrido":
-        s += cejas("neutral")
-        for cx, cy in (OJO_I, OJO_D):
-            # medio ojo: solo la mitad de abajo, con la pupila pegada al párpado
-            s += f'<path d="M{cx - 44} {cy - 4} A44 40 0 0 0 {cx + 44} {cy - 4} Z" fill="#fff" stroke="{TINTA}" stroke-width="7" stroke-linejoin="round"/>'
-            s += f'<path d="M{cx - 18} {cy - 4} A18 18 0 0 0 {cx + 18} {cy - 4} Z" fill="{TINTA}"/>'
-            s += linea(f"M{cx - 50} {cy - 4} L{cx + 50} {cy - 4}", 11)
-        s += linea("M216 372 L296 372", 10)
+        s += cejas("neutral") + linea("M216 372 L296 372", 10)
     elif nombre == "feliz":
-        s += cejas("feliz") + ojo_feliz(xi, yi) + ojo_feliz(xd, yd) + rubor() + boca("feliz", True)
-        s += linea("M452 120 L452 160", 7, "#ffd84a") + linea("M432 140 L472 140", 7, "#ffd84a")
+        s += cejas("feliz") + rubor() + boca("feliz", True)
     elif nombre == "enojado":
-        s += cejas("molesta") + ojo_molesto(xi, yi, -1, False) + ojo_molesto(xd, yd, 1, False) + boca("molesta", True) + vena(440, 90)
+        s += cejas("molesta") + boca("molesta", True) + vena(440, 90)
     elif nombre == "nervioso":
         s += cejas("preocupada")
-        s += ojo_abierto(xi, yi, 1, -20, 6, 16, False) + ojo_abierto(xd, yd, 1, -20, 6, 16, False)
         s += linea("M206 372 Q221 356 236 372 T266 372 T306 368", 9) + gota(456, 170, 0.9) + gota(66, 230, 0.7)
     elif nombre == "dormido":
-        s += cejas("neutral") + ojo_cerrado(xi, yi, -1, False) + ojo_cerrado(xd, yd, 1, False)
+        s += cejas("neutral")
         s += f'<ellipse cx="256" cy="372" rx="22" ry="16" fill="{BOCA_INT}" stroke="{TINTA}" stroke-width="7"/>'
         s += gota(290, 410, 0.55)
     elif nombre == "presumido":
         s += cejas("feliz")
-        s += linea(f"M{xi - 42} {yi} Q{xi} {yi - 26} {xi + 42} {yi}", 10) + linea(f"M{xd - 42} {yd} Q{xd} {yd - 26} {xd + 42} {yd}", 10)
         s += linea("M232 350 Q262 368 300 344", 9)
         s += (f'<path d="M256 318 C226 300 186 312 170 336 C196 326 222 330 256 336 C290 330 316 326 342 336 C326 312 286 300 256 318 Z" '
               f'fill="#3a2016" stroke="{TINTA}" stroke-width="5"/>')
     elif nombre == "selfie":
-        s += cejas("feliz") + ojo_abierto(xi, yi, 1, 0, 8, 28, True, -1) + linea(f"M{xd - 40} {yd + 6} L{xd + 40} {yd - 6}", 11)
+        s += cejas("feliz")
         s += f'<path d="M226 360 Q256 330 286 360 Q256 396 226 360 Z" fill="#ff5c8d" stroke="{TINTA}" stroke-width="7"/>'
         s += rubor()
     elif nombre == "desesperado":
         s += cejas("preocupada")
-        s += ojo_abierto(xi, yi, 1.0, 0, 0, 10, False, -1, 52, 60) + ojo_abierto(xd, yd, 1.0, 0, 0, 10, False, 1, 52, 60)
         s += f'<rect x="210" y="350" width="92" height="40" rx="12" fill="#fff" stroke="{TINTA}" stroke-width="8"/>' + linea("M212 370 L300 370", 5)
         s += gota(456, 170, 1.0) + gota(60, 200, 0.8) + gota(430, 300, 0.6)
     elif nombre == "galan":
         s += cejas("preocupada")
-        s += ojo_abierto(xi, yi, 1, 4, 10, 22, False) + ojo_abierto(xd, yd, 1, 4, 10, 22, False)
         s += f'<path d="M190 344 L322 344 Q318 402 256 402 Q194 402 190 344 Z" fill="#fff" stroke="{TINTA}" stroke-width="8"/>'
         s += linea("M196 366 L316 366", 5)
         for x in (220, 246, 272, 298):
             s += linea(f"M{x} 346 L{x} 398", 4)
         s += gota(452, 160, 1.0) + gota(70, 190, 0.7)
     elif nombre == "chismoso":
-        s += cejas("sorprendida") + ojo_abierto(xi, yi, 1, 24, 6, 22, False) + ojo_abierto(xd, yd, 1, 24, 6, 22, False)
+        s += cejas("sorprendida")
         s += f'<ellipse cx="272" cy="372" rx="16" ry="20" fill="{BOCA_INT}" stroke="{TINTA}" stroke-width="7"/>'
-        s += linea("M330 360 Q346 368 340 384", 6)  # mano tapándose
+        s += linea("M330 360 Q346 368 340 384", 6)
     elif nombre == "gato":
         for cx, cy in (OJO_I, OJO_D):
             s += f'<path d="M{cx - 52} {cy} Q{cx} {cy - 56} {cx + 52} {cy} Q{cx} {cy + 56} {cx - 52} {cy} Z" fill="#ffd23f" stroke="{TINTA}" stroke-width="7"/>'

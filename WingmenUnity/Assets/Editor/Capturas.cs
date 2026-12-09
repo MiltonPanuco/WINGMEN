@@ -45,6 +45,9 @@ public static class Capturas
         Foto(cam, carpeta, "9-camara-del-wingman", new Vector3(6.6f, 2.0f, 0.45f), new Vector3(6.6f, 1.15f, 2.6f));
         Foto(cam, carpeta, "3-comedor", new Vector3(13.5f, 1.7f, 8.5f), new Vector3(3f, 0.8f, 2f));
         Foto(cam, carpeta, "4-desde-arriba", new Vector3(10.4f, 24f, 2f), new Vector3(10.4f, 0f, 4.2f), sinTecho: true);
+        Foto(cam, carpeta, "10-cabina-dj", new Vector3(5.5f, 1.7f, 11.8f), new Vector3(2.4f, 1.1f, 15.2f));
+        Foto(cam, carpeta, "11-cocina", new Vector3(16.2f, 1.8f, 1.0f), new Vector3(24f, 1.2f, 5f));
+        Foto(cam, carpeta, "12-ventana", new Vector3(9f, 1.6f, 5.5f), new Vector3(4f, 1.5f, 0.2f));
         Foto(cam, carpeta, "5-van", new Vector3(2f, 2.2f, -0.6f), new Vector3(6f, 1f, -2.3f));
 
         Object.DestroyImmediate(go);

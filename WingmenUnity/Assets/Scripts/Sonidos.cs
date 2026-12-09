@@ -32,6 +32,7 @@ public class Sonidos : MonoBehaviour
 
     public void Blip(float tono) => Reproducir(blip, 0.35f, tono * Random.Range(0.9f, 1.15f));
     public void Risa(float tono) => Reproducir(risa, 0.4f, tono * Random.Range(0.95f, 1.2f));
+    public void Papel() => Reproducir(pop, 0.35f, 0.55f);
     public void Ding() => Reproducir(ding, 0.6f, 1f);
     public void Buzzer() => Reproducir(buzzer, 0.6f, 1f);
     public void Vibra() => Reproducir(vibra, 0.7f, 1f);

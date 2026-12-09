@@ -12,9 +12,10 @@ public static class Efectos
     // Avisa cada estallido para que la red pueda repetirlo en la pantalla del Wingman.
     public static System.Action<Vector3, TipoEfecto, int> AlEstallar;
 
-    public static void Estallido(Vector3 posicion, TipoEfecto tipo, int cantidad = 8)
+    // red = false: solo se ve en esta computadora (cada quien dibuja el vapor de la cocina, por ejemplo).
+    public static void Estallido(Vector3 posicion, TipoEfecto tipo, int cantidad = 8, bool red = true)
     {
-        AlEstallar?.Invoke(posicion, tipo, cantidad);
+        if (red) AlEstallar?.Invoke(posicion, tipo, cantidad);
         var go = new GameObject("Efecto " + tipo);
         go.transform.position = posicion;
         var ps = go.AddComponent<ParticleSystem>();

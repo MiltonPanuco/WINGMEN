@@ -1,5 +1,8 @@
-// La pantalla del Wingman: está en la Van, ve la cita por cámaras ocultas, escucha por el micrófono
-// de la mesa, tiene el expediente de ella y le manda señales al Galán por el audífono.
+// La Van del Wingman. Es un lugar de verdad: el equipo camina por adentro, se puede bajar e ir al
+// restaurante, y hasta manejarla (ver Manejo). En la consola (la silla frente a los monitores) el Wingman
+// se sienta con E y ahí ve la cita por las cámaras ocultas, escucha el micrófono de la mesa, lee el
+// expediente y le habla al audífono. ESPACIO o ESC para pararse: la radio queda sola hasta que regrese.
+// Los datos difíciles del expediente vienen cerrados: los abre el Ayudante en su laptop (o un bot).
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -7,58 +10,107 @@ public class Van : MonoBehaviour
 {
     public Camera camaraMesa;      // cámara escondida en la planta junto a la mesa
     public Camera camaraComedor;   // cámara de seguridad del comedor
+    public Renderer monitorMesa;   // pantallas dentro de la Van
+    public Renderer monitorComedor;
+    public Transform consola;      // la silla: posición y hacia dónde mira
+    public Transform puntoInicio;  // donde aparece el Wingman al conectarse
+    public Transform puntoAyudante;
+    public Transform carroceria;   // toda la Van (se mueve cuando la manejan)
 
-    static readonly Dictionary<string, string> Etiquetas = new Dictionary<string, string>
-    {
-        ["comida"] = "Comida favorita", ["bebida"] = "Bebida", ["odia"] = "Odia comer", ["musica"] = "Música",
-        ["mascota"] = "Mascota", ["hobby"] = "Hobby", ["series"] = "Series", ["familia"] = "Familia",
-        ["sueno"] = "Su sueño", ["ex"] = "Su ex era", ["porque"] = "Terminaron porque", ["molestia"] = "Le choca",
-    };
+    static Dictionary<string, string> Etiquetas => Mundo.Etiquetas;
     static readonly KeyCode[] TeclasSenal =
     {
         KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4, KeyCode.Q, KeyCode.W, KeyCode.E, KeyCode.R,
     };
     static readonly string[] NombreTecla = { "1", "2", "3", "4", "Q", "W", "E", "R" };
+    const float DistanciaConsola = 1.6f;
 
-    bool activa;
+    bool preparada;    // el Wingman ya está en la partida
+    bool activa;       // sentado en la consola (se ve la interfaz)
+    public bool EnConsola => activa;
     RenderTexture rtMesa, rtComedor;
+    AudioListener microfono, oidos;
     bool escribiendo;
     public bool Escribiendo => escribiendo;
     string mensaje = "";
     readonly List<(string texto, float cuando)> bitacora = new List<(string, float)>();
     readonly HashSet<string> avisosVistos = new HashSet<string>();
     string ultimaSenal = ""; float ultimaSenalHasta;
+    string ultimoAviso = ""; float ultimoAvisoHasta;
 
-    public void Activar()
+    JugadorFPS Jugador => Red.I.jugador;
+
+    // Se llama cuando el Wingman entra a la partida: prende cámaras y pantallas y lo pone en la Van.
+    public void Preparar(Transform inicio)
     {
-        activa = true;
+        preparada = true;
         rtMesa = new RenderTexture(1280, 720, 24) { name = "Camara mesa" };
         rtComedor = new RenderTexture(640, 360, 24) { name = "Camara comedor" };
         camaraMesa.targetTexture = rtMesa;
         camaraComedor.targetTexture = rtComedor;
         camaraMesa.enabled = camaraComedor.enabled = true;
-        camaraMesa.gameObject.AddComponent<AudioListener>(); // el micrófono escondido en la mesa
+        if (monitorMesa) monitorMesa.material.SetTexture("_BaseMap", rtMesa);
+        if (monitorComedor) monitorComedor.material.SetTexture("_BaseMap", rtComedor);
+        microfono = camaraMesa.gameObject.AddComponent<AudioListener>(); // el micrófono escondido en la mesa
+        microfono.enabled = false;
+        oidos = Jugador.camara.GetComponent<AudioListener>();
         Globo.camaraExtra = camaraMesa.transform;
-        JugadorFPS.BloquearCursor(false);
+        if (inicio) Jugador.Teletransportar(inicio.position, inicio.rotation);
         Aviso("Conectando con el Galán...");
     }
+
+    public void Sentarse()
+    {
+        if (activa) return;
+        activa = true;
+        if (consola) Jugador.Teletransportar(consola.position, consola.rotation);
+        Jugador.enabled = false;
+        if (oidos) oidos.enabled = false;
+        microfono.enabled = true;
+        JugadorFPS.BloquearCursor(false);
+        Sonidos.I?.Pop();
+    }
+
+    public void Levantarse()
+    {
+        if (!activa) return;
+        activa = false;
+        escribiendo = false;
+        Jugador.enabled = true;
+        microfono.enabled = false;
+        if (oidos) oidos.enabled = true;
+        JugadorFPS.BloquearCursor(true);
+        Sonidos.I?.Pop();
+    }
+
+    bool CercaDeLaConsola =>
+        consola && Vector3.Distance(Flat(Jugador.transform.position), Flat(consola.position)) < DistanciaConsola;
+
+    static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0, v.z);
 
     public void Aviso(string texto)
     {
         bitacora.Add((texto, Time.time));
         if (bitacora.Count > 7) bitacora.RemoveAt(0);
+        ultimoAviso = texto;
+        ultimoAvisoHasta = Time.time + 4f;
     }
 
     void Update()
     {
-        if (!activa) return;
+        if (!preparada) return;
 
         var f = Red.I.UltimaFoto;
         if (f != null)
             foreach (var a in f.avisos)
                 if (avisosVistos.Add(a)) Aviso(a);
 
+        bool senal = Mundo.I == null || Mundo.I.VanConSenal;
+        if (camaraMesa.enabled != senal) camaraMesa.enabled = camaraComedor.enabled = senal;
+
+        if (PanelConfig.Abierto || !activa) return;
         if (escribiendo) return; // el teclado es del cuadro de texto
+        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Space)) { Levantarse(); return; }
         for (int i = 0; i < TeclasSenal.Length; i++)
             if (Input.GetKeyDown(TeclasSenal[i])) Senal(Red.Senales[i]);
         if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Return)) { escribiendo = true; mensaje = ""; }
@@ -78,7 +130,7 @@ public class Van : MonoBehaviour
 
     void OnGUI()
     {
-        if (!activa) return;
+        if (!preparada) return;
         if (!blanco) { blanco = new Texture2D(1, 1); blanco.SetPixel(0, 0, Color.white); blanco.Apply(); }
         if (estilo == null)
         {
@@ -89,6 +141,7 @@ public class Van : MonoBehaviour
         float escala = Screen.height / 720f;
         GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
         float W = Screen.width / escala, H = 720f;
+        if (!activa) { DePie(W, H); return; }
         var f = Red.I.UltimaFoto;
         var exp = Red.I.Expediente;
 
@@ -96,6 +149,10 @@ public class Van : MonoBehaviour
         Rect(new Rect(0, 0, W, H), new Color(0.09f, 0.07f, 0.1f));
         Rect(new Rect(0, 0, W, 34), new Color(0.55f, 0.07f, 0.16f));
         Txt(new Rect(14, 4, 600, 26), "<b>LA VAN</b>  ·  centro de operaciones", 17, Color.white);
+        var levantarse = new Rect(W / 2 - 110, 5, 220, 24);
+        Rect(levantarse, levantarse.Contains(Event.current.mousePosition) ? new Color(1, 1, 1, 0.3f) : new Color(1, 1, 1, 0.15f));
+        Txt(levantarse, "Levantarse  (ESPACIO)", 13, Color.white, TextAnchor.MiddleCenter);
+        if (!escribiendo && GUI.Button(levantarse, GUIContent.none, GUIStyle.none)) Levantarse();
         string conexion = f != null ? "<color=#7CFC00>● En línea con el Galán</color>" : "<color=#FFD24C>● Conectando...</color>";
         Txt(new Rect(W - 330, 6, 320, 24), conexion, 14, Color.white, TextAnchor.MiddleRight);
 
@@ -113,7 +170,27 @@ public class Van : MonoBehaviour
         if (rtComedor) GUI.DrawTexture(mini, rtComedor, ScaleMode.ScaleAndCrop);
         Txt(new Rect(mini.x + 4, mini.y + 2, 190, 18), "CÁM 2 · COMEDOR", 11, Color.white);
 
-        if (f != null)
+        bool conSenal = Mundo.I == null || Mundo.I.VanConSenal;
+        if (!conSenal)
+        {
+            Rect(monitor, new Color(0.12f, 0.12f, 0.14f));
+            for (int i = 0; i < 40; i++)
+                Rect(new Rect(monitor.x, monitor.y + Random.value * monitor.height, monitor.width, 2), new Color(1, 1, 1, Random.value * 0.25f));
+            Centro(monitor, "<b>SIN SEÑAL</b>\n<size=16>La Van está muy lejos del restaurante. Acérquenla.</size>");
+        }
+        else if (Mundo.I && Mundo.I.Senal < 1f)
+        {
+            // Señal débil: la imagen tiene estática y el micrófono se oye más bajito
+            float mala = 1f - Mundo.I.Senal;
+            for (int i = 0; i < (int)(mala * 50); i++)
+                Rect(new Rect(monitor.x, monitor.y + Random.value * monitor.height, monitor.width, 2), new Color(1, 1, 1, Random.value * 0.3f * mala));
+            Txt(new Rect(monitor.x + 14, monitor.yMax - 30, 400, 24), $"<color=#FFD24C>▲ Señal débil {Mundo.I.Senal * 100:0}%</color>", 14, Color.white);
+        }
+        var mundo = Mundo.I ? Mundo.I.Estado : null;
+        if (mundo != null && mundo.ventanaQueda > 0)
+            Txt(new Rect(monitor.x, monitor.y + 94, monitor.width, 30), $"<b>¡Ella va a voltear a la calle en {mundo.ventanaQueda:0} s! ¡Muevan la Van!</b>", 19, new Color(1f, 0.55f, 0.3f), TextAnchor.MiddleCenter);
+
+        if (f != null && conSenal)
         {
             // Lo que se oye por el micrófono
             if (!string.IsNullOrEmpty(f.subTexto) && f.fase >= 2)
@@ -186,7 +263,9 @@ public class Van : MonoBehaviour
             for (int i = 0; i < exp.claves.Length; i++)
             {
                 Etiquetas.TryGetValue(exp.claves[i], out var etiqueta);
-                Txt(new Rect(px + 12, ey, pw - 24, 20), $"<b>{etiqueta ?? exp.claves[i]}:</b> {exp.valores[i]}", 14, new Color(0.15f, 0.1f, 0.1f));
+                bool abierto = Mundo.I == null || Mundo.I.Abierto(exp.claves[i]);
+                string valor = abierto ? exp.valores[i] : "<color=#8A6A5A>▒▒▒▒▒ (lo está descifrando el ayudante)</color>";
+                Txt(new Rect(px + 12, ey, pw - 24, 20), $"<b>{etiqueta ?? exp.claves[i]}:</b> {valor}", 14, new Color(0.15f, 0.1f, 0.1f));
                 ey += 21;
             }
         }
@@ -210,6 +289,13 @@ public class Van : MonoBehaviour
             Txt(new Rect(px + 16, by, pw - 32, 36), bitacora[i].texto, 12, new Color(1, 1, 1, i == bitacora.Count - 1 ? 0.95f : 0.6f));
             by += 34;
         }
+    }
+
+    // De pie: la mira, los letreros y los avisos los dibuja Interaccion. Aquí solo el recordatorio de la radio.
+    void DePie(float W, float H)
+    {
+        if (Red.I.MiRol != RolJugador.Wingman || CercaDeLaConsola) return;
+        Txt(new Rect(16, H - 58, 520, 26), "<color=#FFD24C>●</color> Estás lejos de la radio: el Galán no te oye", 14, new Color(1, 1, 1, 0.85f));
     }
 
     static string Corto(int i) => i < 4 ? $"Di la {i + 1}" : i == 4 ? "¡Asiente!" : i == 5 ? "¡Guarda el cel!" : i == 6 ? "Pide algo" : "Improvisa";

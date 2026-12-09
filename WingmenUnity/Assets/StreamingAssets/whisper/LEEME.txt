@@ -1,0 +1,7 @@
+Modelos de voz (no van en GitHub porque pesan mucho). Descárgalos a esta carpeta:
+
+  ggml-base-q5_1.bin   (~60 MB, "Rápido")
+  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin
+
+  ggml-small-q5_1.bin  (~190 MB, "Más preciso")
+  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin

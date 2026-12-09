@@ -4,7 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class CitaManager : MonoBehaviour
+public partial class CitaManager : MonoBehaviour
 {
     public JugadorFPS jugador;
     public Ella ella;
@@ -12,6 +12,8 @@ public class CitaManager : MonoBehaviour
     public Transform cabezaElla;
 
     enum Estado { Lobby, Eligiendo, Explorando, Cita, Fin }
+    public static bool PintaMicro;   // durante la cita el marcador ya muestra el micro
+    public static bool EnPeriodico;  // la nota del final ocupa la pantalla: nada encima
     Estado estado = Estado.Lobby;
 
     // Red
@@ -26,6 +28,7 @@ public class CitaManager : MonoBehaviour
     Dictionary<string, string> exp;
     List<Paso> pasos;
     int q, p, rf, s, dinero = 800, cuenta;
+    float gastoHasta; int gastoUltimo;
     readonly Dictionary<string, bool> asintio = new Dictionary<string, bool>();
 
     // Lo que se ve en pantalla
@@ -37,28 +40,91 @@ public class CitaManager : MonoBehaviour
     bool ellaMirando;
     string finTitulo = "", finFrase = ""; bool gano;
 
-    // Menú
+    // Menú: la carta te la trae el mesero (una hojita) y se queda en la mesa
     bool menuAbierto; int menuSel;
+    bool cartaEnMesa, esperandoCarta; float cartaPedida, cartaAbierta;
+    GameObject cartaObj;
+
+    // Prueba: suena el celular y lo saca (para capturas)
+    IEnumerator PruebaCel()
+    {
+        while (estado != Estado.Cita) yield return null;
+        yield return new WaitForSeconds(3f);
+        alertaMama = false; alertaTexto = "Doña Lupe: ¿me arreglas la fuga del baño?"; alertaPago = 250;
+        secuencia.Clear(); for (int i = 0; i < 4; i++) secuencia.Add(Flechas[Random.Range(0, 4)]); secIdx = 1;
+        alertaActiva = true; alertaInicio = Time.time; alertaHasta = Time.time + 15f;
+        yield return new WaitForSeconds(2.5f);
+        celularAbierto = true;
+        while (estado == Estado.Cita) { celularAbierto = true; yield return null; }
+    }
+
+    IEnumerator PruebaCarta()
+    {
+        yield return new WaitForSeconds(1f);
+        esperandoCarta = true; cartaPedida = Time.time;
+        if (Personal.I) Personal.I.TraerCarta(() => { if (esperandoCarta) CartaLlego(); });
+    }
+
+    void CartaLlego()
+    {
+        esperandoCarta = false; cartaEnMesa = true;
+        if (!cartaObj)
+        {
+            cartaObj = Carta.Crear(null);
+            cartaObj.transform.SetPositionAndRotation(Lugares.MesaCita + new Vector3(0.35f, 0.785f, 0.2f), Quaternion.Euler(0, -75f, 0));
+        }
+        if (estado == Estado.Cita && !Fuera) AbrirCarta();
+    }
+
+    void AbrirCarta()
+    {
+        menuAbierto = true; cartaAbierta = Time.time;
+        Sonidos.I?.Papel();
+    }
+
+    // Iniciativa del Galán (chistes, adivinanzas, anécdotas...) y momentos libres
+    bool libre;                       // ella no está preguntando: puedes tomar la iniciativa o ir al baño
+    int iniMenu;                      // 0 cerrado, 1 qué hacer, 2 cuál
+    TipoIni iniTipo; List<Ocurrencia> iniOpciones = new List<Ocurrencia>();
+    bool iniOcupado; float iniListo;
+    readonly Dictionary<TipoIni, int> iniUsos = new Dictionary<TipoIni, int>();
+    readonly HashSet<Ocurrencia> iniUsadas = new HashSet<Ocurrencia>();
+    bool bebidaServida; float platicaListo;
+
+    // Baño
+    public bool Fuera { get; private set; }
+    float fueraDesde, fueraSiguiente, vistoAfuera, vistoCooldown; bool fueraAvisado, vistoEnVan;
+    public static bool PruebaBano;
+    // Lo que el Galán dice (con su voz) o escribe (ENTER) se le dice a la cita tal cual
+    public static bool GalanEscribiendo;
+    string mensajeGalan = "", fraseDicha; TipoResp tipoLibre; int sospechaLibre;
+    GUIStyle campoTexto;
+    const int RespuestaLibre = 99;
+    float inicioCita;
 
     // Celular
-    bool alertaActiva; float alertaHasta; string alertaTexto = ""; int alertaPago; bool alertaMama;
+    bool alertaActiva; float alertaHasta, alertaInicio; string alertaTexto = ""; int alertaPago; bool alertaMama;
     readonly List<KeyCode> secuencia = new List<KeyCode>(); int secIdx;
     bool celularAbierto, cachadoEstaVez; float acumCelular;
 
     static readonly KeyCode[] Flechas = { KeyCode.LeftArrow, KeyCode.UpArrow, KeyCode.RightArrow, KeyCode.DownArrow };
     static readonly string[] FlechasTxt = { "←", "↑", "→", "↓" };
+    int chambasEstaCita;
     static readonly (string texto, int pago)[] Chambas =
     {
-        ("Tu jefe: ¿me mandas el reporte? Te pago la hora extra", 150),
-        ("Alguien quiere comprar tu bici usada", 200),
-        ("Cliente: ¿me haces la cotización ya?", 100),
-        ("Tu primo por fin te va a pagar lo que te debe", 120),
-        ("Te ofrecen un trabajito de diseño de logo", 180),
+        ("Tu jefe: ¿me mandas el reporte? Te pago la hora extra", 60),
+        ("Alguien quiere comprar tu bici usada", 80),
+        ("Cliente: ¿me haces la cotización ya?", 40),
+        ("Tu primo por fin te va a pagar lo que te debe", 50),
+        ("Te ofrecen un trabajito de diseño de logo", 70),
+        ("Doña Lupe: ¿me arreglas la fuga del baño?", 45),
+        ("Te piden una reseña de 5 estrellas para una taquería", 25),
     };
 
     void Awake()
     {
         QualitySettings.pixelLightCount = 8;
+        PruebaBano = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-bano") >= 0;
     }
 
     // ================= ENTRADA =================
@@ -67,21 +133,26 @@ public class CitaManager : MonoBehaviour
         switch (estado)
         {
             case Estado.Eligiendo:
-                if (Input.GetKeyDown(KeyCode.Alpha1)) Empezar('V');
-                if (Input.GetKeyDown(KeyCode.Alpha2)) Empezar('R');
-                if (Input.GetKeyDown(KeyCode.Alpha3)) Empezar('M');
+                if (Cursor.lockState == CursorLockMode.Locked) JugadorFPS.BloquearCursor(false);
                 break;
 
             case Estado.Explorando:
+                RevisarTutorial();
+                if (Manejo.I && Manejo.I.Manejando) break;
                 if (CercaDelAsiento() && Input.GetKeyDown(KeyCode.E)) Sentarse();
+                else if (CercaDelVolante() && Input.GetKeyDown(KeyCode.E)) Manejo.I.Subir();
                 break;
 
             case Estado.Cita:
                 EntradaCita();
+                RevisarMetas();
+                MientrasApagon();
+                RevisarTutorial();
                 break;
 
             case Estado.Fin:
                 if (Input.GetKeyDown(KeyCode.R)) Reiniciar();
+                else if (Input.GetKeyDown(KeyCode.S)) SegundaCita();
                 break;
         }
     }
@@ -101,9 +172,16 @@ public class CitaManager : MonoBehaviour
         subQuien = subTexto = wingman = ""; wingmanHasta = 0;
         pasoActual = null; mostrarOpciones = ventanaAsentir = asintioAhora = ellaMirando = false;
         menuAbierto = celularAbierto = alertaActiva = false;
+        libre = iniOcupado = Fuera = bebidaServida = false; iniMenu = 0;
+        cartaEnMesa = esperandoCarta = false;
+        if (cartaObj) { Destroy(cartaObj); cartaObj = null; }
+        iniUsos.Clear(); iniUsadas.Clear();
+        OidoGalan.I?.Apagar();
         ella.hablando = false;
         ella.Expresar(Expresion.Neutral, 0);
         jugador.Reiniciar();
+        Personal.I?.Limpiar();
+        LimpiarExtras();
         estado = Estado.Eligiendo;
     }
 
@@ -111,13 +189,23 @@ public class CitaManager : MonoBehaviour
     {
         pj = Datos.Personajes[id];
         exp = Datos.GenerarExpediente(id, rng);
+        IaCita.NuevaCita();
         pasos = Datos.GenerarPasos(id, exp, rng);
         q = 30; p = pj.paciencia; rf = 0; s = 0;
-        ella.tonoVoz = id == 'R' ? 0.85f : id == 'M' ? 1.25f : 1f;
         ella.SetPersonaje(id);
         estado = Estado.Explorando;
+        JugadorFPS.BloquearCursor(true);
+        Mundo.I?.NuevaCita(exp);
         Wingman($"Ya llegó {pj.nombre}. Entra al restaurante y siéntate en la mesa de la vela.", 8f);
         AlEmpezar?.Invoke();
+    }
+
+    // El Galán también puede manejar la Van antes de entrar a la cita
+    bool CercaDelVolante()
+    {
+        if (!Manejo.I || !Manejo.I.volante || Manejo.I.Manejando) return false;
+        Vector3 a = jugador.transform.position, b = Manejo.I.volante.position;
+        return Mathf.Abs(a.y - b.y) < 1.5f && Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z)) < 1.2f;
     }
 
     bool CercaDelAsiento()
@@ -132,12 +220,40 @@ public class CitaManager : MonoBehaviour
         if (estado != Estado.Explorando) return;
         estado = Estado.Cita;
         jugador.Sentar(asientoGalan.position + Vector3.up * 1.2f, cabezaElla.position);
+        if (OidoGalan.I) { OidoGalan.I.AlDecir = Dicho; OidoGalan.I.Encender(); }
+        inicioCita = Time.time;
+        ElegirMetas();
+        siguienteEvento = Time.time + Random.Range(55f, 80f); eventosHechos = 0;
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-carta") >= 0) StartCoroutine(PruebaCarta());
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-violin") >= 0 && Personal.I) Personal.I.LlamarViolinista(null);
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-cel") >= 0) StartCoroutine(PruebaCel());
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-fin") >= 0) StartCoroutine(PruebaFin());
         StartCoroutine(Cita());
         StartCoroutine(Celular());
     }
 
     void EntradaCita()
     {
+        if (GalanEscribiendo)
+        {
+            // Se revisa aquí (no en OnGUI) porque la caja de texto se come el ENTER y el ESC
+            if (Time.frameCount == escribiendoDesde) return;
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) TerminarEscribir(true);
+            else if (Input.GetKeyDown(KeyCode.Escape)) TerminarEscribir(false);
+            return;
+        }
+        if (!Fuera && !menuAbierto && !Input.GetKey(KeyCode.Tab) && !alertaActiva && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
+        {
+            GalanEscribiendo = true; mensajeGalan = ""; menuAbierto = false; escribiendoDesde = Time.frameCount;
+            return;
+        }
+        if (Fuera) MientrasFuera();
+        else
+        {
+            if (Input.GetKeyDown(KeyCode.B)) IrAlBano();
+            EntradaIniciativa();
+        }
+
         // Respuestas
         if (mostrarOpciones)
         {
@@ -154,7 +270,19 @@ public class CitaManager : MonoBehaviour
         if (ventanaAsentir && Input.GetKeyDown(KeyCode.Space)) asintioAhora = true;
 
         // Menú
-        if (Input.GetKeyDown(KeyCode.M)) menuAbierto = !menuAbierto;
+        if (Input.GetKeyDown(KeyCode.M) && !Fuera)
+        {
+            if (menuAbierto) menuAbierto = false;
+            else if (cartaEnMesa) AbrirCarta();
+            else if (!esperandoCarta)
+            {
+                // Le pides la carta al mesero: te la trae a la mesa
+                esperandoCarta = true; cartaPedida = Time.time;
+                Aviso("Le hiciste señas al mesero: ya te trae la carta", new Color(1f, .9f, .6f));
+                if (Personal.I) Personal.I.TraerCarta(() => { if (esperandoCarta) CartaLlego(); });
+            }
+        }
+        if (esperandoCarta && Time.time - cartaPedida > 18f) CartaLlego();
         if (menuAbierto && !celularAbierto)
         {
             if (Input.GetKeyDown(KeyCode.UpArrow)) menuSel = (menuSel + Datos.Menu.Count - 1) % Datos.Menu.Count;
@@ -176,6 +304,7 @@ public class CitaManager : MonoBehaviour
                     cachadoEstaVez = true;
                     acumCelular = 0;
                     Aplicar(new Efecto { p = -10 }, "¡Te cachó viendo el celular!");
+                    if (!cachadoCel) { cachadoCel = true; Memorable($"{pj.nombre} lo cachó viendo el celular"); }
                     ella.Expresar(Expresion.Molesta, 3f);
                     Efectos.Estallido(ella.cabeza.position + Vector3.up * 0.35f, TipoEfecto.Nube, 5);
                     Temblor.Temblar(0.03f, 0.3f);
@@ -189,7 +318,7 @@ public class CitaManager : MonoBehaviour
                 if (Input.GetKeyDown(KeyCode.Return))
                 {
                     alertaActiva = false;
-                    if (pj.id == 'V') Aviso("Contestaste a tu mamá. A Valeria le da igual.", Color.white);
+                    if (pj.mamaIgual) Aviso($"Contestaste a tu mamá. A {pj.nombre} le da igual.", Color.white);
                     else Aplicar(new Efecto { q = 6 }, $"Contestaste a tu mamá. A {pj.nombre} le pareció tierno");
                 }
             }
@@ -226,10 +355,18 @@ public class CitaManager : MonoBehaviour
             else { Despedida(); yield break; }
             if (estado != Estado.Cita) yield break;
 
-            // Momento tranquilo: ella ve su plato. Es seguro usar el celular.
-            ellaMirando = false;
-            subQuien = ""; subTexto = $"({pj.nombre} está viendo su plato)";
-            yield return new WaitForSeconds(4f);
+            // Momento tranquilo: ella ve su plato. Es seguro usar el celular, tomar la iniciativa o ir al baño.
+            yield return MomentoLibre(5f);
+            if (estado != Estado.Cita) yield break;
+
+            // A veces pasa algo: llega su ex, se va la luz...
+            if (TocaEvento)
+            {
+                yield return Evento();
+                if (estado != Estado.Cita) yield break;
+                yield return MomentoLibre(3f);
+                if (estado != Estado.Cita) yield break;
+            }
         }
     }
 
@@ -237,6 +374,7 @@ public class CitaManager : MonoBehaviour
     {
         ellaMirando = true;
         subQuien = quien; subTexto = texto;
+        IaCita.Anotar(quien == pj.nombre ? "assistant" : "user", texto);
         if (quien == pj.nombre) ella.hablando = true;
         yield return new WaitForSeconds(duracion);
         ella.hablando = false;
@@ -245,13 +383,14 @@ public class CitaManager : MonoBehaviour
     IEnumerator Pregunta(Paso paso)
     {
         pasoActual = paso;
-        elegida = -1;
+        elegida = -1; fraseDicha = null;
         yield return Decir(pj.nombre, paso.texto, 1.5f);
 
         mostrarOpciones = true;
+        OidoGalan.I?.Opciones(paso.opciones.ConvertAll(o => o.texto));
         tiempo = pj.tiempo;
         float t = 0, pistaEn = Random.Range(1f, 3f);
-        bool darPista = !enLinea && Random.value < 0.75f;
+        bool darPista = !HayWingmanReal && Random.value < 0.75f;
         while (elegida < 0 && tiempo > 0 && estado == Estado.Cita)
         {
             tiempo -= Time.deltaTime;
@@ -261,6 +400,7 @@ public class CitaManager : MonoBehaviour
             yield return null;
         }
         mostrarOpciones = false;
+        OidoGalan.I?.Opciones(null);
         if (estado != Estado.Cita) yield break;
 
         if (elegida < 0)
@@ -272,23 +412,39 @@ public class CitaManager : MonoBehaviour
             yield break;
         }
 
-        var o = paso.opciones[elegida];
-        var tipo = o.tipo;
-        if (!string.IsNullOrEmpty(o.requiere) && !(asintio.TryGetValue(o.requiere, out bool si) && si)) tipo = TipoResp.Trampa;
+        TipoResp tipo; int sosp; string dicho;
+        if (elegida == RespuestaLibre) { tipo = tipoLibre; sosp = sospechaLibre; dicho = fraseDicha; }
+        else
+        {
+            var o = paso.opciones[elegida];
+            tipo = o.tipo; sosp = o.sospecha; dicho = fraseDicha ?? o.texto;
+            if (!string.IsNullOrEmpty(o.requiere) && !(asintio.TryGetValue(o.requiere, out bool si) && si)) tipo = TipoResp.Trampa;
+        }
+        fraseDicha = null;
 
-        yield return Decir("Tú", o.texto, 2f);
+        yield return Decir("Tú", dicho, Mathf.Clamp(dicho.Length * 0.045f, 1.6f, 4f));
+        string reaccion = null;
+        if (elegida == RespuestaLibre && IaCita.Activa)
+        {
+            IaCita.Resultado ia = null;
+            yield return Pensando(IaCita.Responder(pj, exp, "Le acabas de preguntar: " + paso.texto, dicho, r => ia = r));
+            if (estado != Estado.Cita) yield break;
+            if (ia != null) { tipo = ia.tipo; sosp = Mathf.Max(sosp, ia.sospecha); reaccion = ia.respuesta; }
+        }
         var ef = Datos.EfectoBase(tipo, pj.id);
-        ef.s += o.sospecha;
+        ef.s += sosp;
         Aplicar(ef, NombreTipo(tipo));
+        Contar(tipo);
         ella.Reaccionar(tipo, pj.id);
         if (estado != Estado.Cita) yield break;
-        yield return Decir(pj.nombre, Datos.Reaccion(tipo, pj.id, rng), 2.5f);
+        reaccion ??= Datos.Reaccion(tipo, pj.id, rng);
+        yield return Decir(pj.nombre, reaccion, Mathf.Clamp(reaccion.Length * 0.05f, 2.5f, 5.5f));
     }
 
     IEnumerator Platica(Paso paso)
     {
         yield return Decir(pj.nombre, paso.texto, Mathf.Clamp(paso.texto.Length * 0.045f, 3f, 5.5f));
-        if (!enLinea && Random.value < 0.6f) Wingman(paso.pista, 5f);
+        if (!HayWingmanReal && Random.value < 0.6f) Wingman(paso.pista, 5f);
 
         asintioAhora = false;
         ventanaAsentir = true;
@@ -303,22 +459,13 @@ public class CitaManager : MonoBehaviour
         if (estado != Estado.Cita) yield break;
 
         asintio[paso.clave] = asintioAhora;
-        if (asintioAhora) { Aplicar(new Efecto { q = 4 }, "La escuchaste"); ella.Expresar(Expresion.Feliz, 1.5f); }
+        if (asintioAhora) { escuchas++; Puntos(RolJugador.Galan, 5, ""); Aplicar(new Efecto { q = 4 }, "La escuchaste"); ella.Expresar(Expresion.Feliz, 1.5f); }
         else { Aplicar(new Efecto { p = -5 }, "No la escuchaste"); ella.Expresar(Expresion.Confundida, 2f); }
     }
 
     void Despedida()
     {
-        if (cuenta > dinero)
-        {
-            Aplicar(new Efecto { rf = 1, q = -20 }, $"No te alcanzó para la cuenta de ${cuenta}. Pagó ella.");
-            if (estado != Estado.Cita) return;
-        }
-        else
-        {
-            dinero -= cuenta;
-            Aviso($"Pagaste la cuenta: ${cuenta}", Color.white);
-        }
+        if (cuenta > 0) Aviso($"En total gastaste ${cuenta} esta noche", Color.white);
 
         if (q >= 90) Terminar("¡Victoria perfecta! La noche sigue", pj.perfecta, true);
         else if (q >= 60) Terminar("¡Victoria! Te dio su número y acepta una segunda cita", pj.victoria, true);
@@ -329,6 +476,10 @@ public class CitaManager : MonoBehaviour
     {
         estado = Estado.Fin;
         StopAllCoroutines();
+        OidoGalan.I?.Apagar();
+        GalanEscribiendo = false;
+        iniMenu = 0; libre = iniOcupado = false;
+        if (Fuera) { Fuera = false; }
         finTitulo = titulo; finFrase = frase; gano = gane;
         mostrarOpciones = ventanaAsentir = menuAbierto = alertaActiva = false;
         ellaMirando = false;
@@ -339,12 +490,409 @@ public class CitaManager : MonoBehaviour
         else { ella.Expresar(Expresion.Molesta, 0); Efectos.Estallido(sobre, TipoEfecto.Nube, 8); Sonidos.I?.Buzzer(); }
     }
 
+    // ================= MOMENTOS LIBRES E INICIATIVA =================
+    // Entre pregunta y pregunta: ella ve su plato. Mientras el Galán esté haciendo algo (un chiste, el baño)
+    // la plática espera.
+    IEnumerator MomentoLibre(float duracion)
+    {
+        libre = true;
+        ellaMirando = false;
+        subQuien = ""; subTexto = $"({pj.nombre} está viendo su plato)";
+        float t = 0;
+        bool probo = false;
+        while (estado == Estado.Cita && (t < duracion || iniOcupado || Fuera || iniMenu > 0))
+        {
+            if (!iniOcupado && !Fuera && iniMenu == 0) t += Time.deltaTime;
+            if (autoPrueba && !probo && t > 1f && Time.time > iniListo)
+            {
+                probo = true;
+                if (PruebaBano && !Fuera) IrAlBano();
+                else if (Random.value < 0.6f)
+                {
+                    var tipo = (TipoIni)Random.Range(0, 5);
+                    var ops = Iniciativas.Opciones(tipo, rng, exp, iniUsadas);
+                    StartCoroutine(HacerIniciativa(ops[Random.Range(0, ops.Count)]));
+                }
+            }
+            if (PruebaBano && Fuera && autoPrueba) t = 0;   // en la prueba se queda parado
+            yield return null;
+        }
+        libre = false;
+        iniMenu = 0;
+    }
+
+    void EntradaIniciativa()
+    {
+        if (iniMenu == 0)
+        {
+            if (!Input.GetKeyDown(KeyCode.I)) return;
+            if (!libre || iniOcupado) { Aviso("Espera a que ella termine de hablar", Color.gray); return; }
+            if (Time.time < iniListo) { Aviso($"Dale un respiro ({iniListo - Time.time:0} s)", Color.gray); return; }
+            iniMenu = 1; menuAbierto = false;
+            return;
+        }
+        if (Input.GetKeyDown(KeyCode.I) || Input.GetKeyDown(KeyCode.Escape) || !libre) { iniMenu = 0; return; }
+        if (iniMenu == 1)
+        {
+            for (int i = 0; i < Iniciativas.Nombres.Length; i++)
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) AbrirIniciativa((TipoIni)i);
+        }
+        else
+        {
+            for (int i = 0; i < iniOpciones.Count; i++)
+                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) { StartCoroutine(HacerIniciativa(iniOpciones[i])); return; }
+        }
+    }
+
+    void AbrirIniciativa(TipoIni tipo)
+    {
+        iniTipo = tipo;
+        iniOpciones = Iniciativas.Opciones(tipo, rng, exp, iniUsadas);
+        iniMenu = 2;
+        OidoGalan.I?.Opciones(iniOpciones.ConvertAll(o => o.titulo));
+    }
+
+    IEnumerator HacerIniciativa(Ocurrencia o)
+    {
+        iniMenu = 0;
+        iniOcupado = true;
+        iniUsadas.Add(o);
+        OidoGalan.I?.Opciones(null);
+        iniUsos.TryGetValue(o.tipo, out int usos);
+        iniUsos[o.tipo] = usos + 1;
+        bool adivino = false;
+        switch (o.tipo)
+        {
+            case TipoIni.Chiste:
+                yield return Decir("Tú", o.texto, 2.6f);
+                if (estado != Estado.Cita) yield break;
+                ella.Expresar(Expresion.Confundida, 1.5f);
+                yield return Decir("Tú", o.remate, 2.8f);
+                break;
+            case TipoIni.Adivinanza:
+                yield return Decir("Tú", "A ver, adivina: " + o.texto, 3.8f);
+                if (estado != Estado.Cita) yield break;
+                ella.Expresar(Expresion.Confundida, 2.5f);
+                yield return Decir(pj.nombre, "Mmm... déjame pensar...", 2.5f);
+                adivino = rng.NextDouble() < 0.5;
+                if (!adivino && estado == Estado.Cita) yield return Decir("Tú", $"¡Es {o.remate}!", 1.8f);
+                break;
+            case TipoIni.Anecdota:
+                yield return Decir("Tú", o.texto, Mathf.Clamp(o.texto.Length * 0.05f, 3f, 6.5f));
+                break;
+            default:
+                yield return Decir("Tú", o.texto, 2.6f);
+                break;
+        }
+        if (estado != Estado.Cita) yield break;
+        var (ef, reac, cara, motivo) = Iniciativas.Resolver(o, pj, exp, usos, bebidaServida, adivino, rng);
+        Aplicar(ef, motivo);
+        if (estado != Estado.Cita) yield break;
+        ella.Expresar(cara, 3f);
+        var sobre = ella.cabeza.position + Vector3.up * 0.35f;
+        if (ef.q >= 6) Efectos.Estallido(sobre, TipoEfecto.Corazones, 6);
+        else if (ef.rf > 0 || ef.p < 0) Efectos.Estallido(sobre, TipoEfecto.Nube, 4);
+        yield return Decir(pj.nombre, reac, 3f);
+        iniListo = Time.time + 8f;
+        iniOcupado = false;
+    }
+
+    // ================= IR AL BAÑO =================
+    void IrAlBano()
+    {
+        if (estado != Estado.Cita || Fuera) return;
+        if (!libre || iniOcupado) { Aviso("Espera a que termine de hablar para levantarte", Color.gray); return; }
+        StartCoroutine(Levantarse());
+    }
+
+    IEnumerator Levantarse()
+    {
+        iniOcupado = true; iniMenu = 0; menuAbierto = false;
+        yield return Decir("Tú", "Ahorita vengo, voy al baño.", 1.8f);
+        if (estado != Estado.Cita) yield break;
+        string[] resp = { "Ok, aquí te espero.", "Va. No te tardes, eh.", "Ajá... ¿todo bien?", "Sí, ve. Yo cuido tu pan." };
+        yield return Decir(pj.nombre, resp[rng.Next(resp.Length)], 1.8f);
+        if (estado != Estado.Cita) yield break;
+        iniOcupado = false;
+        Fuera = true; enExcusado = -1; fueraDesde = Time.time; fueraSiguiente = Time.time + 45f; fueraAvisado = vistoEnVan = false; vistoAfuera = 0;
+        jugador.Levantar(asientoGalan.position + new Vector3(0.2f, 0.1f, 0.9f), Quaternion.LookRotation(Vector3.forward));
+        ella.Expresar(Expresion.Neutral, 0);
+        ellaMirando = false;
+        subQuien = ""; subTexto = $"({pj.nombre} está viendo su celular)";
+        Aviso("Te levantaste. Los baños están al fondo, pasando la barra. Regresa a tu silla y presiona E.", new Color(0.6f, 0.9f, 1f));
+        if (enLinea) Wingman("En el baño nadie te oye: ahí podemos platicar.", 5f);
+    }
+
+    void MientrasFuera()
+    {
+        float t = Time.time - fueraDesde;
+        if (t > 45f && !fueraAvisado)
+        {
+            fueraAvisado = true;
+            Sonidos.I?.Vibra();
+            Aplicar(new Efecto { p = -4 }, $"*Bzzz* Mensaje de {pj.nombre}: \"¿Todo bien? Ya tardaste...\"");
+        }
+        if (Time.time > fueraSiguiente && t > 45f)
+        {
+            fueraSiguiente = Time.time + 6f;
+            Aplicar(new Efecto { p = -3 }, $"{pj.nombre} sigue esperándote...");
+            if (estado != Estado.Cita) return;
+        }
+
+        // ¿Te vio por la ventana allá afuera, o subiéndote a la camioneta?
+        var pos = jugador.transform.position;
+        bool enCalle = pos.z < -0.3f && pos.x > Lugares.VentanaXMin && pos.x < Lugares.VentanaXMax && pos.z > -9f;
+        if (enCalle && Time.time > vistoCooldown)
+        {
+            vistoAfuera += Time.deltaTime;
+            if (vistoAfuera > 2f)
+            {
+                vistoAfuera = 0; vistoCooldown = Time.time + 25f;
+                Sospecha(6, $"{pj.nombre} te vio por la ventana: ¿no ibas al baño?");
+                if (estado != Estado.Cita) return;
+            }
+        }
+        if (!vistoEnVan && Manejo.I && Manejo.I.Adentro(pos) && Mundo.VanEnLaVentana(Manejo.I.carroceria.position))
+        {
+            vistoEnVan = true;
+            Sospecha(12, $"¡{pj.nombre} te vio subirte a la camioneta rara de enfrente!");
+            if (estado != Estado.Cita) return;
+        }
+
+        // En el baño: sentarse en el excusado (ESPACIO para pararse)
+        if (enExcusado >= 0)
+        {
+            if (Input.GetKeyDown(KeyCode.Space))
+            {
+                jugador.Levantar(Lugares.Inodoros[enExcusado] + new Vector3(0, 0.1f, -0.9f), Quaternion.LookRotation(Vector3.back));
+                enExcusado = -1; Sonidos.I?.Pop();
+            }
+            return;
+        }
+        int wc = Lugares.InodoroCerca(pos);
+        if (wc >= 0 && Input.GetKeyDown(KeyCode.E))
+        {
+            var w = Lugares.Inodoros[wc];
+            jugador.Levantar(w + Vector3.up * 0.1f, Quaternion.LookRotation(Vector3.back));
+            jugador.Sentar(w + Vector3.up * 1.05f, w + new Vector3(0, 1.05f, -3f));
+            enExcusado = wc; Sonidos.I?.Pop();
+            return;
+        }
+
+        if (CercaDelAsiento() && Input.GetKeyDown(KeyCode.E)) StartCoroutine(Regresar());
+    }
+    int enExcusado = -1;
+
+    IEnumerator Regresar()
+    {
+        if (!Fuera) yield break;
+        float t = Time.time - fueraDesde;
+        Fuera = false;
+        iniOcupado = true;
+        jugador.Sentar(asientoGalan.position + Vector3.up * 1.2f, cabezaElla.position);
+        yield return Decir("Tú", "Ya regresé.", 1.2f);
+        if (estado != Estado.Cita) yield break;
+        if (t < 25f) { ella.Expresar(Expresion.Feliz, 2f); yield return Decir(pj.nombre, "¡Qué rápido! Bueno, ¿en qué íbamos?", 2.2f); }
+        else if (t < 60f) yield return Decir(pj.nombre, "Ya. ¿Todo bien?", 2f);
+        else
+        {
+            Aplicar(new Efecto { p = -8 }, "Tardaste muchísimo en el baño");
+            ella.Expresar(Expresion.Molesta, 2.5f);
+            if (estado == Estado.Cita) yield return Decir(pj.nombre, "Pensé que te habías ido por la ventana.", 2.5f);
+        }
+        iniOcupado = false;
+    }
+
+    // ================= LO QUE DICE EL GALÁN EN VOZ ALTA =================
+    void Dicho(string texto)
+    {
+        if (estado != Estado.Cita) return;
+        var n = OidoGalan.Normalizar(texto);
+
+        if (Fuera)
+        {
+            if (CercaDelAsiento() && OidoGalan.Tiene(n, "ya regrese", "ya volvi", "ya llegue", "ya estoy aqui")) StartCoroutine(Regresar());
+            return;
+        }
+        if (mostrarOpciones && pasoActual != null)
+        {
+            var ops = pasoActual.opciones.ConvertAll(o => o.texto);
+            int num = OidoGalan.Numero(texto, ops.Count);
+            int i = num >= 0 ? num : OidoGalan.Elegir(texto, ops);
+            fraseDicha = num >= 0 ? null : Mayuscula(texto.Trim());
+            if (i >= 0) elegida = i;
+            else
+            {
+                // No se parece a ninguna opción: se lo dices tal cual y ella reacciona a lo que dijiste
+                (tipoLibre, sospechaLibre) = EvaluarLibre(texto);
+                elegida = RespuestaLibre;
+            }
+            return;
+        }
+        if (ventanaAsentir)
+        {
+            subQuien = "Tú"; subTexto = Mayuscula(texto.Trim());
+            if (n.Trim().Split(' ').Length >= 3 || OidoGalan.Tiene(n, "si", "claro", "aja", "orale", "que padre", "en serio", "no manches", "wow", "ok", "que bien", "mmm", "neta", "va", "ah", "obvio", "te entiendo", "que bonito", "que mal"))
+                asintioAhora = true;
+            return;
+        }
+        if (iniMenu == 2)
+        {
+            int i = OidoGalan.Elegir(texto, iniOpciones.ConvertAll(o => o.titulo + " " + o.texto));
+            if (i >= 0) StartCoroutine(HacerIniciativa(iniOpciones[i]));
+            return;
+        }
+        if (OidoGalan.Tiene(n, "bano", "ahorita vengo", "ahorita regreso", "con permiso")) { IrAlBano(); return; }
+        if (!libre || iniOcupado) { Aviso("Espera a que termine de hablar", Color.gray); return; }
+
+        for (int c = 0; c < Iniciativas.PalabrasVoz.Length; c++)
+        {
+            if (!OidoGalan.Tiene(n, Iniciativas.PalabrasVoz[c])) continue;
+            if (Time.time < iniListo) { Aviso($"Dale un respiro ({iniListo - Time.time:0} s)", Color.gray); return; }
+            var tipo = (TipoIni)c;
+            if (tipo == TipoIni.Cumplido || tipo == TipoIni.Brindis)
+            {
+                // Lo que dijiste es el cumplido (o el brindis) mismo
+                int estilo = OidoGalan.Tiene(n, "taco", "carro", "coche", "atardecer", "mas bonita que") ? 2
+                           : OidoGalan.Tiene(n, "sonrisa", "ojos", "bonita", "guapa", "linda", "hermosa", "preciosa", "pelo", "vestido", "color") ? 0 : 1;
+                StartCoroutine(HacerIniciativa(new Ocurrencia { tipo = tipo, estilo = estilo, texto = Mayuscula(texto), titulo = texto }));
+            }
+            else { AbrirIniciativa(tipo); iniMenu = 2; }
+            return;
+        }
+
+        // Platicar de lo que sea en un momento libre también cuenta (poquito)
+        if (Time.time > platicaListo && texto.Trim().Length > 1)
+        {
+            platicaListo = Time.time + 6f;
+            StartCoroutine(Platicar(texto));
+        }
+    }
+
+    IEnumerator Platicar(string texto)
+    {
+        iniOcupado = true;
+        yield return Decir("Tú", Mayuscula(texto), Mathf.Clamp(texto.Length * 0.05f, 1.5f, 4f));
+        if (estado != Estado.Cita) yield break;
+        var (tipo, sosp) = EvaluarLibre(texto);
+        if (IaCita.Activa)
+        {
+            IaCita.Resultado ia = null;
+            yield return Pensando(IaCita.Responder(pj, exp, "Están platicando libremente mientras comen.", Mayuscula(texto), x => ia = x));
+            if (estado != Estado.Cita) { iniOcupado = false; yield break; }
+            if (ia != null)
+            {
+                var efIa = Datos.EfectoBase(ia.tipo, pj.id);
+                efIa.q /= 2; efIa.p /= 2; efIa.s += Mathf.Max(sosp, ia.sospecha);
+                if (ia.tipo == TipoResp.Neutral) efIa = new Efecto { q = 1 };
+                Aplicar(efIa, ia.tipo == TipoResp.Neutral ? "Le sacaste plática" : NombreTipo(ia.tipo));
+                Contar(ia.tipo);
+                ella.Reaccionar(ia.tipo, pj.id);
+                if (estado == Estado.Cita) yield return Decir(pj.nombre, ia.respuesta, Mathf.Clamp(ia.respuesta.Length * 0.05f, 2.2f, 5.5f));
+                iniOcupado = false;
+                yield break;
+            }
+        }
+        string[] r = { "Jaja, ¿en serio?", "Ah, qué interesante.", "Mmm, cuéntame más.", "Ja, ok, ok." };
+        if (tipo == TipoResp.Neutral || tipo == TipoResp.Fallida)
+        {
+            Aplicar(new Efecto { q = 1 }, "Le sacaste plática");
+            Contar(TipoResp.Neutral);
+            if (estado == Estado.Cita) yield return Decir(pj.nombre, r[rng.Next(r.Length)], 2f);
+        }
+        else
+        {
+            var ef = Datos.EfectoBase(tipo, pj.id);
+            ef.q /= 2; ef.p /= 2; ef.s += sosp;
+            Aplicar(ef, NombreTipo(tipo));
+            Contar(tipo);
+            ella.Reaccionar(tipo, pj.id);
+            if (estado == Estado.Cita) yield return Decir(pj.nombre, Datos.Reaccion(tipo, pj.id, rng), 2.4f);
+        }
+        iniOcupado = false;
+    }
+
+
+    // Mientras la IA piensa, ella hace "mmm" en el subtítulo
+    IEnumerator Pensando(IEnumerator pedir)
+    {
+        subQuien = pj.nombre; subTexto = "…";
+        ella.Expresar(Expresion.Confundida, 1.5f);
+        yield return pedir;
+    }
+
+    // Una respuesta que no es ninguna de las opciones: ¿qué tal le cae?
+    (TipoResp, int) EvaluarLibre(string texto)
+    {
+        var n = OidoGalan.Normalizar(texto);
+        int palabras = n.Trim().Split(' ').Length;
+        if (OidoGalan.Tiene(n, "camioneta", "audifono", "mi equipo", "me estan ayudando", "la van", "camaras", "me dictan"))
+            return (TipoResp.Trampa, 15);
+        if (OidoGalan.Tiene(n, "mi ex", "exnovia", "mi exnovia")) return (TipoResp.Trampa, 0);
+        foreach (var clave in new[] { "odia", "molestia" })
+            if (exp.TryGetValue(clave, out var v) && Menciona(n, v)) return (TipoResp.Trampa, 0);
+        foreach (var clave in new[] { "comida", "bebida", "musica", "mascota", "hobby", "series", "sueno", "familia" })
+            if (exp.TryGetValue(clave, out var v) && Menciona(n, v)) return (TipoResp.Acertada, 0);
+        if (pasoActual != null && Menciona(n, pasoActual.pista)) return (TipoResp.Acertada, 0);
+        if (OidoGalan.Tiene(n, "jaja", "jajaja", "broma", "chiste", "neta", "no manches", "tacos", "taco")) return (TipoResp.Graciosa, 0);
+        if (OidoGalan.Tiene(n, "hermosa", "preciosa", "bonita", "guapa", "corazon", "amor", "tus ojos", "tu sonrisa", "destino", "linda"))
+            return (TipoResp.Cursi, 0);
+        if (palabras <= 2) return (TipoResp.Fallida, 0);
+        return (TipoResp.Neutral, 0);
+    }
+
+    // ¿El texto menciona alguna palabra importante de 'de'? (p. ej. "pasta" en "la pasta")
+    static bool Menciona(string normal, string de)
+    {
+        if (string.IsNullOrEmpty(de)) return false;
+        foreach (var w in OidoGalan.Normalizar(de).Trim().Split(' '))
+            if (w.Length > 3 && !"porque|tiene|quiere|cosas|todo|nada|esta|ella|para|odia|encanta|gusta|mucho".Contains(w) && normal.Contains(" " + w))
+                return true;
+        return false;
+    }
+
+    void PintarEscribir(float W, float H)
+    {
+        if (campoTexto == null)
+        {
+            campoTexto = new GUIStyle(GUI.skin.textField) { fontSize = 20 };
+            campoTexto.normal.textColor = campoTexto.focused.textColor = Color.white;
+        }
+        var r = new Rect(W / 2 - 340, H - 300, 680, 92);
+        Estilo.Tarjeta(r, Estilo.Crema, 12, 5, 2.5f);
+        Estilo.Etiqueta(r.x + 16, r.y - 13, $"DILE ALGO A {pj.nombre.ToUpper()}", Estilo.Turquesa, Estilo.Crema, 13);
+        Estilo.Ficha(r.xMax - 12, r.y + 8, "ESC", "Cancelar", false, true);
+        Estilo.Ficha(r.xMax - 130, r.y + 8, "ENTER", "Decirlo", true, true);
+        campoTexto.normal.textColor = campoTexto.focused.textColor = Estilo.Tinta;
+        campoTexto.normal.background = campoTexto.focused.background = campoTexto.hover.background = Estilo.Blanco;
+        campoTexto.font = Estilo.Cuerpo;
+        GUI.SetNextControlName("galan");
+        mensajeGalan = GUI.TextField(new Rect(r.x + 14, r.y + 40, r.width - 28, 40), mensajeGalan, 120, campoTexto);
+        Estilo.Rect(new Rect(r.x + 14, r.y + 40, r.width - 28, 40), Estilo.Tinta, 4, 1.5f);
+        GUI.FocusControl("galan");
+    }
+
+    int escribiendoDesde;
+    void TerminarEscribir(bool decir)
+    {
+        GalanEscribiendo = false;
+        GUIUtility.keyboardControl = 0;
+        var m = (mensajeGalan ?? "").Replace('\n', ' ').Trim();
+        mensajeGalan = "";
+        if (decir && m.Length > 0) Dicho(m);
+    }
+
+    static string Mayuscula(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpper(s[0]) + s.Substring(1);
+
     // ================= CELULAR =================
     IEnumerator Celular()
     {
+        chambasEstaCita = 0;
         while (estado == Estado.Cita)
         {
-            yield return new WaitForSeconds(Random.Range(18f, 32f));
+            // Una chambita de vez en cuando (no a cada rato) y nunca más de 4 por cita
+            yield return new WaitForSeconds(Random.Range(55f, 95f));
+            if (++chambasEstaCita > 4) yield break;
             if (estado != Estado.Cita) yield break;
 
             alertaMama = Random.value < 0.2f;
@@ -362,7 +910,7 @@ public class CitaManager : MonoBehaviour
                 for (int i = 0; i < 4; i++) secuencia.Add(Flechas[Random.Range(0, 4)]);
                 secIdx = 0;
             }
-            alertaActiva = true;
+            alertaActiva = true; alertaInicio = Time.time;
             alertaHasta = Time.time + 15f;
             Aviso("*Bzzz* Te vibró el celular (mantén TAB para verlo)", new Color(1f, 0.85f, 0.4f));
             Sonidos.I?.Vibra();
@@ -376,18 +924,110 @@ public class CitaManager : MonoBehaviour
     // ================= MENÚ =================
     void Pedir(ItemMenu it)
     {
+        if (dinero < it.precio)
+        {
+            Aviso($"No te alcanza: te quedan ${dinero} y eso cuesta ${it.precio}", new Color(1f, .5f, .5f));
+            Sonidos.I?.Buzzer();
+            return;
+        }
+        if (it.tipo == "violinista" && Personal.I && Personal.I.ViolinistaOcupado) { Aviso("El violinista ya está ocupado", Color.gray); return; }
+        dinero -= it.precio;
         cuenta += it.precio;
-        var ef = Datos.EfectoMenu(it, pj, exp);
-        string motivo = $"Pediste {it.nombre} (${it.precio})";
+        gastoHasta = Time.time + 2.5f; gastoUltimo = it.precio;
+        Sonidos.I?.Pop();
+        if (it.tipo == "violinista" && Personal.I)
+        {
+            Aviso($"Contrataste al violinista (-${it.precio}). Ya viene a tu mesa.", Color.white);
+            Personal.I.LlamarViolinista(() =>
+            {
+                if (estado != Estado.Cita) return;
+                Reaccion(it, Datos.EfectoMenu(it, pj, exp), "El violinista les está tocando una canción");
+            });
+            return;
+        }
+        if (Personal.I && Personal.VaACocina(it))
+        {
+            // La comida y las bebidas se preparan en la cocina y las trae un mesero: el efecto es al llegar.
+            Personal.I.Pedir(Datos.Menu.IndexOf(it));
+            Aviso($"Pediste {it.nombre} (${it.precio}). Ya lo están preparando en la cocina.", Color.white);
+            return;
+        }
+        Reaccion(it, Datos.EfectoMenu(it, pj, exp), $"Pediste {it.nombre} (${it.precio})");
+    }
+
+    void Reaccion(ItemMenu it, Efecto ef, string motivo)
+    {
         if (ef.q > 0) motivo += $". ¡A {pj.nombre} le encantó!";
         else if (ef.rf > 0) motivo += ". Ella odia eso...";
         else if (ef.p < 0 || ef.q < 0) motivo += ". No le gustó.";
         Aplicar(ef, motivo);
-        Sonidos.I?.Pop();
         if (estado != Estado.Cita) return;
         Vector3 sobre = ella.cabeza.position + Vector3.up * 0.35f;
         if (ef.q > 0) { ella.Expresar(Expresion.Feliz); Efectos.Estallido(sobre, TipoEfecto.Corazones, 6); }
         else if (ef.rf > 0) { ella.Expresar(Expresion.Molesta); Efectos.Estallido(sobre, TipoEfecto.Nube, 5); }
+    }
+
+    // Llegó a la mesa lo que pidió el Galán (lo trajo un mesero NPC o un jugador con uniforme).
+    public void Servido(ItemMenu it, bool porJugador, float espera, int calidad = 0)
+    {
+        if (estado != Estado.Cita && estado != Estado.Explorando) return;
+        var ef = Datos.EfectoMenu(it, pj, exp);
+        if (it.tipo == "bebida") bebidaServida = true;
+        if (espera > 50f) { ef.p -= 5; Aviso("La comida tardó muchísimo...", new Color(1f, .6f, .6f)); }
+        if (porJugador) { ef.q += 3; Puntos(RolJugador.Mesero, 15, "Servicio volando"); }
+        string extra = "";
+        if (exp != null && it.tipo != "bebida" && Menciona(" " + OidoGalan.Normalizar(it.nombre), exp["comida"])) { comidaFav = true; Memorable($"Le sirvieron {it.nombre}, su comida favorita"); }
+        if (calidad == 1) platoPerfecto = true;
+        if (calidad == -2) Memorable($"El {it.nombre} llegó quemado a la mesa");
+        switch (calidad)
+        {
+            case 1: ef.q += 6; extra = " ¡y el chef se lució!"; Puntos(RolJugador.Chef, 25, "Platillo en su punto"); break;
+            case -1: ef.p -= 8; extra = "... pero está medio crudo"; Puntos(RolJugador.Chef, -5, "Platillo crudo"); break;
+            case -2: ef.p -= 12; ef.q -= 4; extra = "... ¡y sabe a quemado!"; Puntos(RolJugador.Chef, -10, "Platillo quemado"); break;
+        }
+        Reaccion(it, ef, (porJugador ? $"¡Qué servicio! Llegó {it.nombre} volando" : $"Llegó {it.nombre} a la mesa") + extra);
+    }
+
+    // El DJ cambió las luces del comedor
+    float lucesListo;
+    public void Luces(int modo)
+    {
+        if (estado != Estado.Cita || modo == 0 || Time.time < lucesListo) return;
+        lucesListo = Time.time + 40f;
+        if (modo == 1)
+        {
+            var ef = new Efecto { q = pj.cursi.q > 0 ? 6 : 2 };
+            Aplicar(ef, pj.cursi.q > 0 ? "Luces bajitas... qué romántico" : "Luces bajitas");
+            Puntos(RolJugador.DJ, pj.cursi.q > 0 ? 15 : 5, "Ambiente romántico");
+        }
+        else if (pj.humor >= 7) { Aplicar(new Efecto { q = 4 }, "¡Luces de fiesta! A ella le encanta"); Puntos(RolJugador.DJ, 10, "Ambientazo"); }
+        else { Aplicar(new Efecto { p = -5 }, "Luces de antro en plena cena..."); Puntos(RolJugador.DJ, -5, "Luces fuera de lugar"); }
+    }
+
+    // Un jugador con uniforme de mesero rellenó las copas.
+    public void Rellenar()
+    {
+        if (estado != Estado.Cita) return;
+        Aplicar(new Efecto { p = 5 }, "El mesero les rellenó las copas");
+        rellenos++; Puntos(RolJugador.Mesero, 10, "Copas");
+        Sonidos.I?.Pop();
+    }
+
+    // Alguien del equipo puso una canción en la rocola.
+    public void Rocola(string genero)
+    {
+        AvisoRed($"Suena en la rocola: {genero}");
+        if (estado != Estado.Cita || exp == null) return;
+        if (genero == exp["musica"])
+        {
+            Aplicar(new Efecto { q = 8 }, $"¡Suena {genero}! A {pj.nombre} le encanta esa música");
+            musicaFav = true; Puntos(RolJugador.DJ, 15, "Su música");
+            Memorable($"Sonó {genero} y a {pj.nombre} se le iluminó la cara");
+            ella.Expresar(Expresion.Feliz, 3f);
+            Efectos.Estallido(ella.cabeza.position + Vector3.up * 0.35f, TipoEfecto.Corazones, 8);
+        }
+        else if (pj.sarcastica) Aplicar(new Efecto { p = -3 }, $"\"¿{genero}? ¿En serio?\"");
+        else Aviso($"A {pj.nombre} le da igual la canción", Color.white);
     }
 
     // ================= MEDIDORES =================
@@ -442,9 +1082,10 @@ public class CitaManager : MonoBehaviour
             subQuien = subQuien, subTexto = subTexto,
             tiempo = Mathf.Round(tiempo * 10f) / 10f, tiempoMax = pj != null ? pj.tiempo : 0,
             asentir = ventanaAsentir, celular = celularAbierto, mirando = ellaMirando, alerta = alertaActiva,
-            sentado = estado == Estado.Cita || (estado == Estado.Fin && jugador.Sentado),
+            sentado = (estado == Estado.Cita && !Fuera) || (estado == Estado.Fin && jugador.Sentado),
             hablando = ella.hablando, expresion = (int)ella.Actual,
             finTitulo = finTitulo, finFrase = finFrase, gano = gano,
+            metas = MetasTexto(), metasOk = MetasHechas(),
         };
         if (mostrarOpciones && pasoActual != null)
         {
@@ -458,11 +1099,18 @@ public class CitaManager : MonoBehaviour
 
     public void RecibirSenal(string texto)
     {
+        Puntos(RolJugador.Wingman, 3, "Pista");
         Wingman(texto, 5f);
         Sonidos.I?.Blip(1.8f);
     }
 
     public void AvisoRed(string texto) => Aviso(texto, new Color(0.5f, 0.85f, 1f));
+
+    // Para la red: ¿ya está sentado en la cita? y subir la sospecha cuando Ella ve a alguien del equipo.
+    public bool EnCita => estado == Estado.Cita;
+    public bool Explorando => estado == Estado.Explorando;
+    bool HayWingmanReal => enLinea && Red.I && Red.I.HayJugador(RolJugador.Wingman);
+    public void Sospecha(int cantidad, string motivo) => Aplicar(new Efecto { s = cantidad }, motivo);
 
     void Wingman(string texto, float duracion)
     {
@@ -509,154 +1157,640 @@ public class CitaManager : MonoBehaviour
 
         if (estado == Estado.Explorando)
         {
-            Texto(new Rect(W / 2 - 4, H / 2 - 10, 20, 20), "+", 18, Color.white);
-            if (CercaDelAsiento()) Caja(new Rect(W / 2 - 160, H / 2 + 40, 320, 40), "Presiona  E  para sentarte con ella", 18, new Color(0, 0, 0, .75f), Color.white, TextAnchor.MiddleCenter);
+            bool manejando = Manejo.I && Manejo.I.Manejando;
+            if (!manejando) Texto(new Rect(W / 2 - 4, H / 2 - 10, 20, 20), "+", 18, Color.white);
+            string que = manejando ? null : CercaDelAsiento() ? "Sentarte con ella" : CercaDelVolante() ? "Manejar la Van" : null;
+            if (que != null) { float w = Estilo.Ancho(que, 14, true) + 60; Estilo.Ficha(W / 2 - w / 2, H / 2 + 44, "E", que, true); }
+            var fichas = manejando ? new[] { ("W/S", "Acelerar / frenar"), ("A/D", "Dar vuelta"), ("ESPACIO", "Bajarte") }
+                                   : new[] { ("WASD", "Caminar"), ("SHIFT", "Correr"), ("E", "Usar") };
+            float yF = H - 40;
+            for (int i = fichas.Length - 1; i >= 0; i--) { Estilo.Ficha(W - 18, yF, fichas[i].Item1, fichas[i].Item2, false, true); yF -= 30; }
         }
 
-        if (Time.time < wingmanHasta)
-            Caja(new Rect(W - 380, 140, 360, 80), "<b>[Audífono] Wingman:</b>\n" + wingman, 15, new Color(0.05f, 0.2f, 0.35f, .9f), Color.white, TextAnchor.UpperLeft);
+        if (Time.time < wingmanHasta) PintarAudifono(W);
 
-        if (!string.IsNullOrEmpty(subTexto) && estado != Estado.Explorando)
-        {
-            string quien = string.IsNullOrEmpty(subQuien) ? "" : $"<b>{subQuien}:</b> ";
-            Caja(new Rect(W / 2 - 420, H - (mostrarOpciones ? 300 : 120), 840, 70), quien + subTexto, 19,
-                 new Color(0, 0, 0, .75f), subQuien == "Tú" ? new Color(.7f, .85f, 1f) : new Color(1f, .8f, .9f), TextAnchor.MiddleCenter);
-        }
-
-        if (mostrarOpciones && pasoActual != null)
-        {
-            for (int i = 0; i < pasoActual.opciones.Count; i++)
-                Caja(new Rect(W / 2 - 420, H - 220 + i * 46, 840, 40), $"<b>{i + 1})</b>  {pasoActual.opciones[i].texto}", 16,
-                     new Color(1, 1, 1, .92f), Color.black, TextAnchor.MiddleLeft);
-            float frac = Mathf.Clamp01(tiempo / pj.tiempo);
-            GUI.color = new Color(.2f, .2f, .2f, .8f); GUI.DrawTexture(new Rect(W / 2 - 420, H - 232, 840, 8), blanco);
-            GUI.color = frac < .3f ? new Color(.9f, .2f, .2f) : new Color(1f, .6f, .2f); GUI.DrawTexture(new Rect(W / 2 - 420, H - 232, 840 * frac, 8), blanco);
-            GUI.color = Color.white;
-            Texto(new Rect(W / 2 - 420, H - 256, 840, 22), $"{Mathf.CeilToInt(tiempo)} s   ·   1-4 responder   ·   C comodín (+5 s)", 14, Color.white);
-        }
+        if (!string.IsNullOrEmpty(subTexto) && estado != Estado.Explorando) PintarSubtitulo(W, H);
+        if (mostrarOpciones && pasoActual != null) PintarOpciones(W, H);
 
         if (ventanaAsentir)
-            Caja(new Rect(W / 2 - 200, H / 2 + 40, 400, 44), $"¡Presiona ESPACIO para asentir! ({ventanaRestante:0.0} s)", 18, new Color(.6f, .1f, .35f, .9f), Color.white, TextAnchor.MiddleCenter);
-
-        if (estado == Estado.Cita)
         {
-            Texto(new Rect(10, H - 26, 900, 22), "M menú  ·  TAB (mantener) celular  ·  1-4 responder  ·  C comodín  ·  ESPACIO asentir  ·  V micrófono  ·  F1 configuración", 13, new Color(1, 1, 1, .7f));
-            if (menuAbierto) PintarMenu(W);
-            if (celularAbierto) PintarCelular(W, H);
-            else if (alertaActiva) Caja(new Rect(W - 220, H - 110, 200, 36), "*Bzzz*  (TAB)", 16, new Color(1f, .85f, .3f, .95f), Color.black, TextAnchor.MiddleCenter);
+            var r = new Rect(W / 2 - 190, H / 2 + 30, 380, 50);
+            float pulso = 1f + Mathf.Sin(Time.time * 10f) * 0.03f;
+            var m = GUI.matrix; GUIUtility.ScaleAroundPivot(Vector2.one * pulso, r.center);
+            Estilo.Tarjeta(r, Estilo.Rosa, 25);
+            Estilo.Tecla(r.x + 14, r.y + 11, "ESPACIO", true);
+            Estilo.Texto(new Rect(r.x + 110, r.y, r.width - 120, r.height), $"¡ASIENTE!  <size=14>{ventanaRestante:0.0} s · o di \"ajá\"</size>", 22, Estilo.Tinta, TextAnchor.MiddleLeft, true);
+            GUI.matrix = m;
         }
 
-        if (estado == Estado.Fin) PintarFin(W, H);
+        if (estado == Estado.Cita && !menuAbierto && !celularAbierto) PintarMetas(W, H);
+        if (estado == Estado.Cita || estado == Estado.Explorando) PintarTutorial(W, H);
+        if (estado == Estado.Cita)
+        {
+            if (Fuera) PintarFuera(W, H);
+            else if (iniMenu > 0) PintarIniciativa(W, H);
+            PintarControles(W, H);
+            PintarOido(W, H);
+            if (GalanEscribiendo) PintarEscribir(W, H);
+            if (menuAbierto) PintarMenu(W);
+            if (celularAbierto) PintarCelular(W, H);
+            else { celAnim = 0; if (alertaActiva) PintarNotificacion(W, H); }
+        }
+
+        PintaMicro = estado == Estado.Cita || estado == Estado.Eligiendo;
+        EnPeriodico = estado == Estado.Fin;
+        if (estado == Estado.Fin) PintarPeriodico(W, H);
     }
+
+    // ================= ELEGIR CITA =================
+    // Un tablero de corcho con "expedientes": foto instantánea de cada cita (su muñeco de verdad),
+    // nombre en cinta, su manía y qué tan paciente es. Al pasar el ratón, la ficha se endereza y se levanta.
+    int elegidaEncima = -1; float elegidaDesde;
 
     void PintarEleccion(float W, float H)
     {
-        GUI.color = new Color(0, 0, 0, .8f); GUI.DrawTexture(new Rect(0, 0, W, H), blanco); GUI.color = Color.white;
-        Texto(new Rect(0, 90, W, 60), "<b>Flores y Plomería</b>", 40, Color.white, TextAnchor.MiddleCenter);
-        Texto(new Rect(0, 160, W, 30), "¿Con quién es tu cita a ciegas?", 22, new Color(1f, .8f, .9f), TextAnchor.MiddleCenter);
-        int i = 0;
-        foreach (char id in new[] { 'V', 'R', 'M' })
+        if (!Retratos.Listos && ella) StartCoroutine(Retratos.Tomar(ella));
+        Estilo.Rect(new Rect(0, 0, W, H), new Color(0.42f, 0.27f, 0.17f));
+        // Textura de corcho: puntitos fijos
+        var rnd = new System.Random(7);
+        for (int k = 0; k < 260; k++)
+            Estilo.Rect(new Rect((float)rnd.NextDouble() * W, (float)rnd.NextDouble() * H, 3, 3), new Color(0.3f, 0.18f, 0.1f, 0.5f), 1.5f);
+        Estilo.Rect(new Rect(0, 0, W, H), new Color(0, 0, 0, 0.18f));
+
+        // Título en letrero
+        var tit = new Rect(W / 2 - 330, 14, 660, 64);
+        var m0 = GUI.matrix; GUIUtility.RotateAroundPivot(-1f, tit.center);
+        Estilo.Tarjeta(tit, Estilo.Vino, 6, 6, 3);
+        Estilo.Texto(new Rect(tit.x, tit.y + 4, tit.width, 36), "¿CON QUIÉN ES TU CITA A CIEGAS?", 30, Estilo.Mostaza, TextAnchor.MiddleCenter, true);
+        Estilo.Texto(new Rect(tit.x, tit.y + 38, tit.width, 20), "Cada una tiene sus gustos, sus manías y sus preguntas", 14, Estilo.Crema, TextAnchor.MiddleCenter, true);
+        GUI.matrix = m0;
+
+        int columnas = 5, n = Datos.Orden.Length;
+        float ancho = Mathf.Min(214f, (W - 60) / columnas - 18), alto = 176;
+        float x0 = W / 2 - (columnas * (ancho + 18) - 18) / 2, y0 = 96;
+        var raton = Event.current.mousePosition;
+        int encima = -1;
+        for (int i = 0; i < n; i++)
         {
-            var x = Datos.Personajes[id];
-            Caja(new Rect(W / 2 - 330, 220 + i * 90, 660, 76), $"<b>{i + 1})  {x.nombre}</b>\n{x.descripcion}", 18,
-                 new Color(1, 1, 1, .1f), Color.white, TextAnchor.MiddleLeft);
-            i++;
+            var r = new Rect(x0 + (i % columnas) * (ancho + 18), y0 + (i / columnas) * (alto + 14), ancho, alto);
+            if (r.Contains(raton)) encima = i;
         }
-        Texto(new Rect(0, 510, W, 120),
-            "WASD caminar · Mouse mirar · Shift correr\nEn la mesa: 1-4 responder · C comodín · ESPACIO asentir · M menú · TAB celular\n" +
-            (enLinea ? "Llegas con $800. Tu Wingman está en la Van con el expediente de ella: escúchalo." :
-                       "Llegas con $800. Te ayuda un Wingman por el audífono, pero no siempre alcanza a oír."),
-            15, new Color(1, 1, 1, .75f), TextAnchor.MiddleCenter);
+        if (encima != elegidaEncima) { elegidaEncima = encima; elegidaDesde = Time.time; if (encima >= 0) Sonidos.I?.Papel(); }
+
+        // Primero las demás, al final la que está bajo el ratón (encima de todo)
+        for (int pasada = 0; pasada < 2; pasada++)
+            for (int i = 0; i < n; i++)
+            {
+                if ((i == encima) != (pasada == 1)) continue;
+                var x = Datos.Personajes[Datos.Orden[i]];
+                var r = new Rect(x0 + (i % columnas) * (ancho + 18), y0 + (i / columnas) * (alto + 14), ancho, alto);
+                bool sobre = i == encima;
+                float t = sobre ? Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.time - elegidaDesde) / 0.15f)) : 0;
+                float giro = Mathf.Lerp(((i * 37) % 7 - 3) * 0.9f, 0, t);
+                var m = GUI.matrix;
+                GUIUtility.ScaleAroundPivot(Vector2.one * (1f + 0.06f * t), r.center);
+                GUIUtility.RotateAroundPivot(giro, r.center);
+                Ficha(r, x, sobre);
+                GUI.matrix = m;
+                if (sobre && GUI.Button(r, GUIContent.none, GUIStyle.none)) { Sonidos.I?.Papel(); Empezar(x.id); return; }
+            }
+
+        // Abajo: botón de cita sorpresa y la nota de cómo se juega
+        float yb = y0 + 3 * (alto + 14) + 2;
+        var azar = new Rect(W / 2 - 160, yb, 320, 46);
+        bool enAzar = azar.Contains(raton);
+        Estilo.Tarjeta(azar, enAzar ? Estilo.Mostaza : Estilo.Rosa, 23, 5, 3);
+        Estilo.Texto(azar, "¡CITA SORPRESA!  <size=14>(al azar)</size>", 21, Estilo.Tinta, TextAnchor.MiddleCenter, true);
+        if (GUI.Button(azar, GUIContent.none, GUIStyle.none)) { Empezar(Datos.Orden[Random.Range(0, Datos.Orden.Length)]); return; }
+
+        var nota = new Rect(W / 2 - 430, H - 62, 860, 50);
+        Estilo.Tarjeta(nota, new Color(1f, 0.96f, 0.6f), 3, 4, 0);
+        Estilo.Texto(new Rect(nota.x + 14, nota.y + 4, nota.width - 28, nota.height - 8),
+            (enLinea ? "Llegas con <b>$800</b>. Tu equipo está en la Van y en el restaurante: escúchalos." :
+                       "Llegas con <b>$800</b>. Te ayuda un Wingman por el audífono, pero no siempre alcanza a oír.") +
+            "\nEn la mesa: 1-4 o en voz alta para responder · ENTER escribirle · I iniciativa · M carta · TAB celular",
+            13, Estilo.Tinta, TextAnchor.MiddleCenter, false);
+    }
+
+    void Ficha(Rect r, Personaje x, bool sobre)
+    {
+        Estilo.Tarjeta(r, sobre ? Color.white : Estilo.Crema, 4, sobre ? 9 : 5, 2);
+        // Foto instantánea
+        var foto = new Rect(r.x + 10, r.y + 10, 76, 94);
+        Estilo.Rect(new Rect(foto.x - 4, foto.y - 4, foto.width + 8, foto.height + 18), Color.white, 2);
+        Estilo.Rect(new Rect(foto.x - 4, foto.y - 4, foto.width + 8, foto.height + 18), new Color(0, 0, 0, 0.25f), 2, 1);
+        if (Retratos.Fotos.TryGetValue(x.id, out var tex) && tex) GUI.DrawTexture(foto, tex, ScaleMode.ScaleAndCrop);
+        else
+        {
+            Estilo.Rect(foto, Color.Lerp(x.look.ropa, Estilo.Crema, 0.6f));
+            Estilo.Rect(new Rect(foto.x + 20, foto.y + 22, 36, 36), x.look.piel, 18);
+            Estilo.Rect(new Rect(foto.x + 16, foto.y + 16, 44, 16), x.look.pelo, 8);
+        }
+        // Chinche
+        Estilo.Rect(new Rect(r.x + r.width / 2 - 7, r.y - 6, 14, 14), Color.Lerp(x.look.ropa, Estilo.Rojo, 0.4f), 7);
+        Estilo.Rect(new Rect(r.x + r.width / 2 - 7, r.y - 6, 14, 14), Estilo.Tinta, 7, 1.5f);
+        // Nombre en cinta de color
+        var cinta = new Rect(r.x + 92, r.y + 14, r.width - 98, 28);
+        Estilo.Rect(cinta, x.look.ropa, 3);
+        Estilo.Rect(cinta, Estilo.Tinta, 3, 1.5f);
+        bool claro = x.look.ropa.r * 0.3f + x.look.ropa.g * 0.59f + x.look.ropa.b * 0.11f > 0.55f;
+        Estilo.Texto(cinta, x.nombre.ToUpper(), 16, claro ? Estilo.Tinta : Color.white, TextAnchor.MiddleCenter, true);
+        // Paciencia (relojitos) y tiempo para contestar
+        Estilo.Texto(new Rect(r.x + 94, r.y + 46, 70, 16), "PACIENCIA", 10, new Color(0, 0, 0, 0.55f), TextAnchor.MiddleLeft, true);
+        int pac = Mathf.Clamp(Mathf.RoundToInt(x.paciencia / 20f), 1, 5);
+        for (int k = 0; k < 5; k++)
+            Estilo.Rect(new Rect(r.x + 94 + k * 13, r.y + 64, 10, 10), k < pac ? Estilo.Turquesa : new Color(0, 0, 0, 0.12f), 5);
+        Estilo.Texto(new Rect(r.x + 94, r.y + 78, r.width - 100, 16), $"contesta en {x.tiempo:0} s", 11, new Color(0, 0, 0, 0.6f), TextAnchor.MiddleLeft, true);
+        // Descripción a máquina
+        Estilo.Rect(new Rect(r.x + 8, r.y + 118, r.width - 16, 1.5f), new Color(0, 0, 0, 0.2f));
+        Estilo.Texto(new Rect(r.x + 10, r.y + 120, r.width - 20, r.height - 124), x.descripcion, 12, Estilo.Tinta, TextAnchor.UpperLeft, false);
+        if (sobre)
+        {
+            var sello = new Rect(r.xMax - 92, r.y + 92, 86, 24);
+            var m = GUI.matrix; GUIUtility.RotateAroundPivot(-8, sello.center);
+            Estilo.Rect(sello, Estilo.Rojo, 4, 2.5f);
+            Estilo.Texto(sello, "ELEGIR", 15, Estilo.Rojo, TextAnchor.MiddleCenter, true);
+            GUI.matrix = m;
+        }
+    }
+
+    // ================= EL MARCADOR =================
+    // Tarjeta de cartel arriba a la izquierda: química (el corazón), paciencia, sospecha, red flags y la cartera.
+    readonly Dictionary<string, (int valor, int delta, float hasta)> cambios = new Dictionary<string, (int, int, float)>();
+
+    int Delta(string clave, int valor)
+    {
+        if (!cambios.TryGetValue(clave, out var c)) { cambios[clave] = (valor, 0, 0); return 0; }
+        if (c.valor != valor) { c = (valor, valor - c.valor + (Time.time < c.hasta ? c.delta : 0), Time.time + 1.8f); cambios[clave] = c; }
+        return Time.time < c.hasta ? c.delta : 0;
     }
 
     void PintarMedidores()
     {
-        Caja(new Rect(10, 10, 250, 168), "", 1, new Color(0, 0, 0, .6f), Color.white, TextAnchor.UpperLeft);
-        Barra(new Rect(20, 18, 230, 30), "Química", q, new Color(.91f, .12f, .39f));
-        Barra(new Rect(20, 52, 230, 30), "Paciencia", p, new Color(.26f, .63f, .28f));
-        Barra(new Rect(20, 86, 230, 30), "Sospecha", s, new Color(.48f, .12f, .64f));
-        Texto(new Rect(20, 120, 80, 22), "Red flags", 13, Color.white);
+        if (pj == null) return;
+        var antes = GUI.matrix;
+        var r = new Rect(16, 14, 286, 214);
+        GUIUtility.RotateAroundPivot(-1.2f, r.center);
+        Estilo.Tarjeta(r, Estilo.Crema, 10, 6, 3);
+        // Encabezado
+        Estilo.Rect(new Rect(r.x + 3, r.y + 3, r.width - 6, 30), Estilo.Vino, 8);
+        Estilo.Texto(new Rect(r.x + 14, r.y + 3, r.width - 28, 30), $"CITA CON {pj.nombre.ToUpper()}", 17, Estilo.Mostaza, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 14, r.y + 3, r.width - 28, 30), $"Nº {System.Array.IndexOf(Datos.Orden, pj.id) + 1}", 13, Estilo.Crema, TextAnchor.MiddleRight, true);
+
+        // Química: el corazón grande
+        float latido = 1f + Mathf.Max(0, Mathf.Sin(Time.time * (2f + q / 30f))) * 0.08f;
+        var corazon = new Rect(r.x + 10, r.y + 38, 58, 54);
+        var m2 = GUI.matrix; GUIUtility.ScaleAroundPivot(Vector2.one * latido, corazon.center);
+        Estilo.Texto(new Rect(corazon.x + 2, corazon.y + 3, corazon.width, corazon.height), "♥", 54, Estilo.Tinta, TextAnchor.MiddleCenter);
+        Estilo.Texto(corazon, "♥", 54, Color.Lerp(Estilo.CremaOscura, Estilo.Rojo, q / 100f), TextAnchor.MiddleCenter);
+        GUI.matrix = m2;
+        Estilo.Texto(new Rect(r.x + 74, r.y + 38, 120, 22), "QUÍMICA", 14, Estilo.Tinta, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 150, r.y + 32, 120, 34), $"{q}", 30, Estilo.Rojo, TextAnchor.MiddleRight, true);
+        Estilo.Segmentos(new Rect(r.x + 76, r.y + 66, r.width - 92, 14), q / 100f, Estilo.Rojo, 10);
+        PintarDelta(new Rect(r.x + 200, r.y + 38, 40, 22), Delta("q", q));
+
+        Medidor(new Rect(r.x + 14, r.y + 96, r.width - 30, 30), "PACIENCIA", p, Estilo.Turquesa, Delta("p", p), false);
+        Medidor(new Rect(r.x + 14, r.y + 128, r.width - 30, 30), "SOSPECHA", s, Estilo.Morado, Delta("s", s), true);
+
+        // Red flags: banderitas
+        Estilo.Texto(new Rect(r.x + 14, r.y + 162, 100, 20), "RED FLAGS", 13, Estilo.Tinta, TextAnchor.MiddleLeft, true);
         for (int i = 0; i < 5; i++)
         {
-            GUI.color = i < rf ? new Color(.85f, .15f, .15f) : new Color(1, 1, 1, .2f);
-            GUI.DrawTexture(new Rect(100 + i * 26, 121, 20, 18), blanco);
+            float x = r.x + 104 + i * 22, y = r.y + 160;
+            bool puesta = i < rf;
+            Estilo.Texto(new Rect(x - 2, y - 4, 24, 28), "⚑", 22, puesta ? Estilo.Rojo : new Color(0, 0, 0, 0.18f), TextAnchor.MiddleCenter);
         }
-        GUI.color = Color.white;
-        Texto(new Rect(20, 146, 230, 24), $"Cartera <b>${dinero}</b>   ·   Cuenta <b>${cuenta}</b>", 14, Color.white);
+        if (rf >= 3) Estilo.Texto(new Rect(r.x + 214, r.y + 160, 70, 22), "¡OJO!", 13, Estilo.Rojo, TextAnchor.MiddleLeft, true);
+
+        // La cartera (un billete)
+        var b = new Rect(r.x + 12, r.y + 186, 128, 22);
+        Estilo.Rect(b, Estilo.Verde, 4); Estilo.Rect(b, Estilo.Tinta, 4, 2f);
+        Estilo.Texto(b, $"${dinero}", 16, Estilo.Crema, TextAnchor.MiddleCenter, true);
+        Estilo.Texto(new Rect(r.x + 148, r.y + 186, 130, 22), $"gastado ${cuenta}", 13, new Color(Estilo.Tinta.r, Estilo.Tinta.g, Estilo.Tinta.b, .7f), TextAnchor.MiddleLeft, true);
+        if (Time.time < gastoHasta)
+        {
+            float t = 1f - (gastoHasta - Time.time) / 2.5f;
+            Estilo.Texto(new Rect(b.x + 60, b.y + 18 + t * 26, 120, 24), $"−${gastoUltimo}", 18, new Color(Estilo.Rojo.r, Estilo.Rojo.g, Estilo.Rojo.b, 1f - t), TextAnchor.MiddleLeft, true);
+        }
+        GUI.matrix = antes;
     }
 
-    void Barra(Rect r, string nombre, int valor, Color c)
+    void Medidor(Rect r, string nombre, int valor, Color c, int delta, bool alarma)
     {
-        Texto(new Rect(r.x, r.y, r.width, 16), $"{nombre}  <b>{valor}</b>", 13, Color.white);
-        GUI.color = new Color(1, 1, 1, .15f); GUI.DrawTexture(new Rect(r.x, r.y + 17, r.width, 9), blanco);
-        GUI.color = c; GUI.DrawTexture(new Rect(r.x, r.y + 17, r.width * valor / 100f, 9), blanco);
-        GUI.color = Color.white;
+        Estilo.Texto(new Rect(r.x, r.y, 120, 16), nombre, 13, Estilo.Tinta, TextAnchor.MiddleLeft, true);
+        var col = alarma && valor >= 70 ? Color.Lerp(c, Estilo.Rojo, 0.5f + Mathf.Sin(Time.time * 8f) * 0.5f) : c;
+        Estilo.Texto(new Rect(r.x, r.y - 2, r.width, 18), $"{valor}", 16, col, TextAnchor.MiddleRight, true);
+        Estilo.Segmentos(new Rect(r.x + 2, r.y + 18, r.width - 4, 9), valor / 100f, col, 16);
+        PintarDelta(new Rect(r.x + r.width - 80, r.y - 2, 40, 18), delta);
     }
 
+    void PintarDelta(Rect r, int d)
+    {
+        if (d == 0) return;
+        var c = d > 0 ? new Color(0.15f, 0.55f, 0.2f) : Estilo.Rojo;
+        Estilo.Texto(r, d > 0 ? $"+{d}" : $"{d}", 16, c, TextAnchor.MiddleRight, true);
+    }
+
+    // Avisos: tiras de papel que caen arriba al centro
     void PintarAvisos(float W)
     {
         avisos.RemoveAll(a => Time.time > a.hasta);
         for (int i = 0; i < avisos.Count; i++)
-            Caja(new Rect(W / 2 - 300, 14 + i * 34, 600, 30), avisos[i].texto, 14, new Color(0, 0, 0, .7f), avisos[i].color, TextAnchor.MiddleCenter);
+        {
+            var a = avisos[i];
+            float vida = a.hasta - Time.time, entra = Mathf.Clamp01((4f - vida) / 0.18f);
+            float w = Mathf.Min(620, Estilo.Ancho(a.texto, 15, true) + 50);
+            var r = new Rect(W / 2 - w / 2, 14 + i * 40 - (1 - entra) * 30, w, 32);
+            var c = a.color;
+            bool claro = c.r + c.g + c.b > 2.4f;
+            Estilo.Tarjeta(r, new Color(Estilo.Crema.r, Estilo.Crema.g, Estilo.Crema.b, Mathf.Clamp01(vida * 2)), 6, 4, 2);
+            Estilo.Rect(new Rect(r.x + 3, r.y + 3, 10, r.height - 6), claro ? Estilo.Mostaza : c, 3);
+            Estilo.Texto(new Rect(r.x + 20, r.y, r.width - 28, r.height), a.texto, 15, Estilo.Tinta, TextAnchor.MiddleCenter, true);
+        }
+    }
+
+    // El Wingman en tu oído
+    void PintarAudifono(float W)
+    {
+        var r = new Rect(W - 396, 120, 376, 86);
+        Estilo.Tarjeta(r, Estilo.Turquesa, 10, 5, 2.5f);
+        Estilo.Etiqueta(r.x + 12, r.y - 12, "AUDÍFONO · WINGMAN", Estilo.Tinta, Estilo.Mostaza, 12);
+        for (int i = 0; i < 4; i++)
+        {
+            float h = 6 + Mathf.Abs(Mathf.Sin(Time.time * 9f + i * 1.7f)) * 14;
+            Estilo.Rect(new Rect(r.xMax - 60 + i * 9, r.y + 20 - h / 2, 5, h), Estilo.Crema, 2);
+        }
+        Estilo.Texto(new Rect(r.x + 14, r.y + 16, r.width - 80, r.height - 20), wingman, 16, Estilo.Crema, TextAnchor.MiddleLeft, true);
+    }
+
+    // Lo que se dice en la mesa, como subtítulo de telenovela
+    void PintarSubtitulo(float W, float H)
+    {
+        bool yo = subQuien == "Tú";
+        float y = H - (mostrarOpciones ? 318 : 132);
+        float w = 820;
+        float alto = Mathf.Max(56, Estilo.Alto(subTexto, 20, w - 40, true) + 24);
+        var r = new Rect(W / 2 - w / 2, y + 56 - alto, w, alto);
+        Estilo.Tarjeta(r, yo ? new Color(0.88f, 0.94f, 1f) : Estilo.Crema, 12, 5, 2.5f);
+        if (!string.IsNullOrEmpty(subQuien))
+            Estilo.Etiqueta(r.x + 18, r.y - 14, subQuien.ToUpper(), yo ? Estilo.Turquesa : Color.Lerp(pj.look.ropa, Estilo.Rosa, 0.3f), Estilo.Crema, 14);
+        Estilo.Texto(new Rect(r.x + 20, r.y + 6, r.width - 40, r.height - 10), subTexto, 20, Estilo.Tinta,
+                     string.IsNullOrEmpty(subQuien) ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft, !string.IsNullOrEmpty(subQuien));
+    }
+
+    // Las respuestas: fichas con su número
+    void PintarOpciones(float W, float H)
+    {
+        float frac = Mathf.Clamp01(tiempo / pj.tiempo);
+        var barra = new Rect(W / 2 - 410, H - 238, 820, 10);
+        Estilo.Segmentos(barra, frac, frac < .3f ? Estilo.Rojo : Estilo.Mostaza, 30);
+        Estilo.Texto(new Rect(barra.x, barra.y - 24, 200, 20), $"{Mathf.CeilToInt(tiempo)} s", 15, frac < .3f ? Estilo.Rojo : Estilo.Crema, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(barra.x, barra.y - 24, barra.width, 20), "contesta con 1-4, en voz alta o con ENTER", 13, Estilo.Crema, TextAnchor.MiddleRight, true);
+        var raton = Event.current.mousePosition;
+        for (int i = 0; i < pasoActual.opciones.Count; i++)
+        {
+            var r = new Rect(W / 2 - 410 + (i % 2) * 6, H - 218 + i * 48, 820, 40);
+            bool sobre = r.Contains(raton) && Cursor.lockState != CursorLockMode.Locked;
+            Estilo.Tarjeta(r, sobre ? Estilo.Mostaza : Estilo.Crema, 8, 4, 2);
+            Estilo.Rect(new Rect(r.x + 6, r.y + 6, 28, 28), Estilo.Vino, 14);
+            Estilo.Texto(new Rect(r.x + 6, r.y + 6, 28, 28), $"{i + 1}", 17, Estilo.Mostaza, TextAnchor.MiddleCenter, true);
+            Estilo.Texto(new Rect(r.x + 46, r.y, r.width - 56, r.height), pasoActual.opciones[i].texto, 17, Estilo.Tinta, TextAnchor.MiddleLeft);
+            if (sobre && GUI.Button(r, GUIContent.none, GUIStyle.none)) elegida = i;
+        }
+    }
+
+    // Los controles: fichas de teclas en la orilla derecha, solo las que sirven ahorita
+    void PintarControles(float W, float H)
+    {
+        var l = new List<(string tecla, string que, bool ojo)>();
+        if (Fuera) { }
+        else if (mostrarOpciones) { l.Add(("1-4", "Responder", true)); l.Add(("ENTER", "Escribirle", false)); l.Add(("C", "Comodín +5 s", false)); }
+        else if (ventanaAsentir) l.Add(("ESPACIO", "Asentir", true));
+        else if (libre && !iniOcupado && iniMenu == 0)
+        {
+            l.Add(("I", "Tomar la iniciativa", true));
+            l.Add(("B", "Ir al baño", false));
+            l.Add(("ENTER", "Decirle algo", false));
+        }
+        if (!Fuera)
+        {
+            l.Add(("M", menuAbierto ? "Guardar la carta" : "Pedir la carta", false));
+            l.Add(("TAB", alertaActiva ? "¡Te vibró el cel!" : "Celular", alertaActiva));
+        }
+        bool mudo = Voz.I && Voz.I.Silenciado;
+        l.Add(("V", mudo ? "Prender micrófono" : "Silenciar micrófono", mudo));
+        float y = H - 40;
+        for (int i = l.Count - 1; i >= 0; i--)
+        {
+            Estilo.Ficha(W - 18, y, l[i].tecla, l[i].que, l[i].ojo, true);
+            y -= 32;
+        }
+    }
+
+    // Notificación del celular: se asoma por la derecha y vibra
+    void PintarNotificacion(float W, float H)
+    {
+        float desde = alertaInicio;
+        float t = Time.time - desde;
+        float entra = Mathf.SmoothStep(0, 1, Mathf.Clamp01(t / 0.3f));
+        float vibra = t < 1.4f || Mathf.Repeat(t, 3f) < 0.4f ? Mathf.Sin(Time.time * 70f) * 3f : 0;
+        var r = new Rect(W - 330 * entra + vibra, 238, 300, 96);
+        Estilo.Tarjeta(r, Estilo.Tinta, 18, 5, 0);
+        Estilo.Rect(new Rect(r.x + 8, r.y + 8, r.width - 16, r.height - 16), new Color(0.95f, 0.95f, 0.97f), 12);
+        var icono = new Rect(r.x + 18, r.y + 20, 40, 40);
+        Estilo.Rect(icono, alertaMama ? Estilo.Verde : Estilo.Rojo, 10);
+        Estilo.Texto(icono, alertaMama ? "☎" : "!", 22, Color.white, TextAnchor.MiddleCenter, true);
+        Estilo.Texto(new Rect(r.x + 68, r.y + 14, 160, 18), alertaMama ? "LLAMADA" : "ALERTA", 12, new Color(.4f, .4f, .45f), TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 68, r.y + 14, r.width - 86, 18), "ahora", 11, new Color(.5f, .5f, .55f), TextAnchor.MiddleRight);
+        Estilo.Texto(new Rect(r.x + 68, r.y + 30, r.width - 86, 40), alertaTexto, 14, Estilo.Tinta, TextAnchor.UpperLeft, true);
+        Estilo.Ficha(r.x + 68, r.yMax - 4, "TAB", "mantén para verlo", true);
+    }
+
+    // Tomar la iniciativa: cartas de lotería en abanico (chiste, adivinanza, anécdota, cumplido, brindis)
+    static readonly string[] IniIconos = { "☺", "?", "✎", "♥", "♫" };
+    static readonly Color[] IniColores =
+    {
+        new Color(0.98f, 0.72f, 0.1f), new Color(0.1f, 0.6f, 0.55f), new Color(0.45f, 0.22f, 0.6f), new Color(0.86f, 0.14f, 0.24f), new Color(0.3f, 0.5f, 0.85f),
+    };
+
+    void PintarIniciativa(float W, float H)
+    {
+        var raton = Event.current.mousePosition;
+        if (iniMenu == 1)
+        {
+            int n = Iniciativas.Nombres.Length;
+            float w = 128, h = 172, gap = 14, x0 = W / 2 - (n * (w + gap) - gap) / 2, y0 = H - 380;
+            Estilo.Etiqueta(W / 2 - 150, y0 - 44, "TOMA LA INICIATIVA  ·  1-5 o dilo  ·  I cierra", Estilo.Vino, Estilo.Mostaza, 14);
+            for (int i = 0; i < n; i++)
+            {
+                var r = new Rect(x0 + i * (w + gap), y0, w, h);
+                bool sobre = r.Contains(raton) && Cursor.lockState != CursorLockMode.Locked;
+                float giro = (i - (n - 1) / 2f) * 3f;
+                var m = GUI.matrix;
+                GUIUtility.RotateAroundPivot(sobre ? 0 : giro, new Vector2(r.center.x, r.yMax + 200));
+                if (sobre) r.y -= 14;
+                iniUsos.TryGetValue((TipoIni)i, out int u);
+                var c = IniColores[i % IniColores.Length];
+                Estilo.Tarjeta(r, Estilo.Crema, 8, 6, 2.5f);
+                Estilo.Rect(new Rect(r.x + 7, r.y + 7, r.width - 14, r.height - 46), c, 5);
+                Estilo.Rect(new Rect(r.x + 7, r.y + 7, r.width - 14, r.height - 46), Estilo.Tinta, 5, 2);
+                Estilo.Texto(new Rect(r.x + 12, r.y + 9, 30, 24), $"{i + 1}", 20, Estilo.Crema, TextAnchor.MiddleLeft, true);
+                Estilo.Texto(new Rect(r.x + 2, r.y + 26, r.width, r.height - 76), IniIconos[i % IniIconos.Length], 58, Estilo.Crema, TextAnchor.MiddleCenter);
+                Estilo.Texto(new Rect(r.x + 4, r.yMax - 38, r.width - 8, 32), Iniciativas.Nombres[i].ToUpper(), 14, Estilo.Tinta, TextAnchor.MiddleCenter, true);
+                if (u > 0) Estilo.Etiqueta(r.xMax - 46, r.y - 8, $"×{u}", Estilo.Tinta, Estilo.Crema, 12);
+                GUI.matrix = m;
+            }
+        }
+        else
+        {
+            var c = IniColores[(int)iniTipo % IniColores.Length];
+            float w = 620, y0 = H - 140 - iniOpciones.Count * 54;
+            var cab = new Rect(W / 2 - w / 2, y0 - 50, w, 40);
+            Estilo.Tarjeta(cab, c, 8, 5, 2.5f);
+            Estilo.Texto(new Rect(cab.x + 14, cab.y, cab.width - 28, cab.height), $"{IniIconos[(int)iniTipo % IniIconos.Length]}  {Iniciativas.Nombres[(int)iniTipo].ToUpper()}", 20, Estilo.Crema, TextAnchor.MiddleLeft, true);
+            Estilo.Texto(new Rect(cab.x + 14, cab.y, cab.width - 28, cab.height), $"1-{iniOpciones.Count} o dilo · I cierra", 13, Estilo.Crema, TextAnchor.MiddleRight, true);
+            for (int i = 0; i < iniOpciones.Count; i++)
+            {
+                var r = new Rect(W / 2 - w / 2 + (i % 2) * 8, y0 + i * 54, w, 46);
+                bool sobre = r.Contains(raton) && Cursor.lockState != CursorLockMode.Locked;
+                Estilo.Tarjeta(r, sobre ? Estilo.Mostaza : Estilo.Crema, 8, 4, 2);
+                Estilo.Rect(new Rect(r.x + 8, r.y + 8, 30, 30), c, 15);
+                Estilo.Texto(new Rect(r.x + 8, r.y + 8, 30, 30), $"{i + 1}", 17, Estilo.Crema, TextAnchor.MiddleCenter, true);
+                Estilo.Texto(new Rect(r.x + 50, r.y, r.width - 60, r.height), iniOpciones[i].titulo, 16, Estilo.Tinta, TextAnchor.MiddleLeft);
+            }
+        }
+    }
+
+    // Fuera de la mesa: un cronómetro chiquito a la derecha (no tapa nada) que se pone rojo si tardas
+    void PintarFuera(float W, float H)
+    {
+        float t = Time.time - fueraDesde;
+        bool tarde = t > 45f;
+        var r = new Rect(W - 252, 222, 232, 74);
+        float vibra = tarde ? Mathf.Sin(Time.time * 40f) * 1.5f : 0;
+        r.x += vibra;
+        Estilo.Tarjeta(r, tarde ? new Color(1f, .82f, .8f) : Estilo.Crema, 10, 5, 2.5f);
+        Estilo.Etiqueta(r.x + 12, r.y - 12, "EN EL BAÑO", tarde ? Estilo.Rojo : Estilo.Turquesa, Estilo.Crema, 12);
+        // Carátula del reloj: 45 s en una vuelta
+        var c = new Rect(r.x + 12, r.y + 16, 44, 44);
+        Estilo.Rect(c, Estilo.Tinta, 22);
+        Estilo.Rect(new Rect(c.x + 3, c.y + 3, 38, 38), Color.white, 19);
+        int marcas = 12;
+        for (int i = 0; i < marcas; i++)
+        {
+            float a = i / (float)marcas * Mathf.PI * 2;
+            bool paso = i < Mathf.FloorToInt(Mathf.Clamp01(t / 45f) * marcas);
+            var p = c.center + new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * 13;
+            Estilo.Rect(new Rect(p.x - 3, p.y - 3, 6, 6), paso ? (tarde ? Estilo.Rojo : Estilo.Turquesa) : new Color(0, 0, 0, .12f), 3);
+        }
+        Estilo.Texto(new Rect(r.x + 66, r.y + 12, r.width - 74, 26), $"{t:0} s", 22, tarde ? Estilo.Rojo : Estilo.Tinta, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 66, r.y + 36, r.width - 74, 34), tarde ? "¡Ya tardaste! Te espera" : "Regresa antes de 45 s", 13, Estilo.Tinta, TextAnchor.UpperLeft, true);
+
+        Texto(new Rect(W / 2 - 4, H / 2 - 10, 20, 20), "+", 18, Color.white);
+        (string tecla, string que)? accion = enExcusado >= 0 ? ("ESPACIO", "Pararte")
+                      : CercaDelAsiento() ? ("E", "Sentarte otra vez con ella")
+                      : Lugares.InodoroCerca(jugador.transform.position) >= 0 ? ("E", "Sentarte en el excusado") : ((string, string)?)null;
+        if (accion.HasValue)
+        {
+            float w = Estilo.Ancho(accion.Value.que, 14, true) + Estilo.Ancho(accion.Value.tecla, 14, true) + 50;
+            Estilo.Ficha(W / 2 - w / 2, H / 2 + 44, accion.Value.tecla, accion.Value.que, true);
+        }
+    }
+
+    void PintarOido(float W, float H)
+    {
+        var o = OidoGalan.I;
+        bool mudo = Voz.I && Voz.I.Silenciado;
+        bool hablando = Voz.I && Voz.I.Hablando;
+        var r = new Rect(20, 240, 282, 30);
+        Estilo.Tarjeta(r, mudo ? new Color(.95f, .8f, .8f) : Estilo.Crema, 15, 4, 2);
+        var punto = new Rect(r.x + 8, r.y + 7, 16, 16);
+        Estilo.Rect(punto, mudo ? Estilo.Rojo : hablando ? Estilo.Verde : new Color(.6f, .6f, .6f), 8);
+        string txt;
+        if (mudo) txt = "Micrófono apagado (V)";
+        else if (o && !string.IsNullOrEmpty(o.Escuchando)) txt = $"«{o.Escuchando}»";
+        else if (o && Time.time < o.UltimoHasta) txt = $"Dijiste: «{o.UltimoDicho}»";
+        else if (o && o.Activo) txt = string.IsNullOrEmpty(o.Estado) || o.Estado == "listo" ? "Te escucho: háblale" : o.Estado;
+        else txt = Voz.I && Voz.I.EstadoActual == Voz.Estado.SinMicro ? "No encuentro micrófono" : "Micrófono abierto";
+        Estilo.Texto(new Rect(r.x + 30, r.y, r.width - 36, r.height), txt, 13, Estilo.Tinta, TextAnchor.MiddleLeft, true);
+        if (Voz.I && !mudo)
+            Estilo.Rect(new Rect(r.x + 8, r.yMax - 6, (r.width - 16) * Mathf.Clamp01(Voz.I.Nivel * 12f), 3), Estilo.Verde, 1);
+        if (o && !string.IsNullOrEmpty(o.Problema) && Time.time - inicioCita < 25f)
+        {
+            float h = Estilo.Alto(o.Problema, 12, 262) + 12;
+            var p2 = new Rect(20, r.yMax + 8, 282, h);
+            Estilo.Tarjeta(p2, new Color(1f, .9f, .7f), 6, 3, 1.5f);
+            Estilo.Texto(new Rect(p2.x + 10, p2.y + 6, p2.width - 20, h), o.Problema, 12, Estilo.Tinta);
+        }
     }
 
     void PintarMenu(float W)
     {
-        float alto = 40 + Datos.Menu.Count * 24;
-        Caja(new Rect(10, 190, 300, alto), "<b>MENÚ</b>  (↑ ↓ elegir · ENTER pedir · M cerrar)", 13, new Color(.15f, .1f, .05f, .9f), Color.white, TextAnchor.UpperLeft);
+        float H = 720f;
+        float sube = Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.time - cartaAbierta) / 0.35f));
+        float alto = 150 + Datos.Menu.Count * 34;
+        var r = new Rect(40, Mathf.Lerp(H, H - alto - 20, sube), 380, alto);
+        var antes = GUI.matrix;
+        GUIUtility.RotateAroundPivot(-2.5f, r.center);
+        // Sombra, papel y orilla
+        GUI.DrawTexture(new Rect(r.x + 8, r.y + 10, r.width, r.height), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(0, 0, 0, .35f), 0, 6);
+        GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(.98f, .94f, .84f), 0, 6);
+        GUI.DrawTexture(new Rect(r.x + 10, r.y + 10, r.width - 20, r.height - 20), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(.75f, .2f, .3f), 2, 4);
+        // Mancha de café (detalle)
+        GUI.DrawTexture(new Rect(r.xMax - 92, r.yMax - 84, 62, 62), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(.6f, .4f, .2f, .18f), 4, 31);
+        var tinta = new Color(.25f, .12f, .1f);
+        Texto(new Rect(r.x, r.y + 18, r.width, 34), "<b>Flores y Plomería</b>", 24, new Color(.7f, .15f, .25f), TextAnchor.MiddleCenter);
+        Texto(new Rect(r.x, r.y + 50, r.width, 20), "~ cocina con amor desde 1987 ~", 12, tinta, TextAnchor.MiddleCenter);
+        string seccion = "";
+        float y = r.y + 78;
         for (int i = 0; i < Datos.Menu.Count; i++)
         {
             var it = Datos.Menu[i];
-            Texto(new Rect(24, 222 + i * 24, 280, 22), (i == menuSel ? "<b>> " : "   ") + $"{it.nombre}  ${it.precio}" + (i == menuSel ? "</b>" : ""), 14,
-                  i == menuSel ? new Color(1f, .85f, .4f) : Color.white);
+            string sec = it.tipo == "plato" ? "PLATILLOS" : it.tipo == "bebida" ? "BEBIDAS" : it.tipo == "postre" ? "POSTRES" : "DETALLES";
+            if (sec != seccion) { seccion = sec; Texto(new Rect(r.x + 28, y, r.width - 56, 18), $"<b>{sec}</b>", 11, new Color(.7f, .15f, .25f)); y += 18; }
+            bool sel = i == menuSel;
+            if (sel) GUI.DrawTexture(new Rect(r.x + 20, y - 1, r.width - 40, 26), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(1f, .8f, .3f, .55f), 0, 6);
+            Texto(new Rect(r.x + 30, y, r.width - 120, 24), (sel ? "<b>" : "") + Mayuscula(it.nombre) + (sel ? "</b>" : ""), 16, tinta);
+            Texto(new Rect(r.x + 30, y + 3, r.width - 60, 20), new string('.', 60), 10, new Color(tinta.r, tinta.g, tinta.b, .35f), TextAnchor.MiddleRight);
+            Texto(new Rect(r.xMax - 100, y, 70, 24), $"<b>${it.precio}</b>", 16, tinta, TextAnchor.MiddleRight);
+            y += 28;
         }
+        GUI.matrix = antes;
+        Texto(new Rect(r.x, r.yMax - 8 - 20 * (1 - sube), r.width, 22), "↑ ↓ elegir  ·  ENTER pedir  ·  M guardar la carta", 13, Color.white, TextAnchor.MiddleCenter);
     }
+
+    // ================= EL CELULAR =================
+    // Un teléfono de verdad que sube desde abajo: barra de estado, fondo de pantalla y la app que toque
+    // (llamada de mamá, chamba con su combinación de flechas, o la pantalla de bloqueo con tu saldo).
+    float celAnim;
 
     void PintarCelular(float W, float H)
     {
-        var r = new Rect(W - 300, H - 440, 260, 400);
-        Caja(r, "", 1, new Color(.08f, .08f, .1f, .97f), Color.white, TextAnchor.UpperLeft);
-        GUI.color = new Color(.2f, .3f, .45f); GUI.DrawTexture(new Rect(r.x + 10, r.y + 30, r.width - 20, r.height - 60), blanco); GUI.color = Color.white;
-        if (ellaMirando) Texto(new Rect(r.x + 14, r.y + 6, r.width - 28, 22), "<b>¡ELLA TE ESTÁ VIENDO!</b>", 14, new Color(1f, .4f, .4f), TextAnchor.MiddleCenter);
+        celAnim = Mathf.MoveTowards(celAnim, 1f, Time.unscaledDeltaTime * 6f);
+        float sube = Mathf.SmoothStep(0, 1, celAnim);
+        var r = new Rect(W - 330, H - 470 + (1 - sube) * 480, 280, 500);
+        var m = GUI.matrix; GUIUtility.RotateAroundPivot(-4f * sube, r.center);
+        // Cuerpo
+        Estilo.Rect(new Rect(r.x + 8, r.y + 8, r.width, r.height), new Color(0, 0, 0, .45f), 36);
+        Estilo.Rect(r, new Color(0.14f, 0.12f, 0.16f), 36);
+        Estilo.Rect(r, Estilo.Tinta, 36, 3);
+        var p = new Rect(r.x + 12, r.y + 12, r.width - 24, r.height - 24);
+        // Fondo de pantalla: degradado de atardecer
+        for (int i = 0; i < 10; i++)
+            Estilo.Rect(new Rect(p.x, p.y + i * p.height / 10f, p.width, p.height / 10f + 1), Color.Lerp(new Color(1f, .55f, .45f), new Color(.35f, .2f, .5f), i / 9f), i == 0 || i == 9 ? 26 : 0);
+        // Barra de estado y muesca
+        Estilo.Rect(new Rect(p.center.x - 40, p.y + 6, 80, 18), new Color(0.14f, 0.12f, 0.16f), 9);
+        Estilo.Texto(new Rect(p.x + 18, p.y + 4, 80, 20), System.DateTime.Now.ToString("HH:mm"), 13, Color.white, TextAnchor.MiddleLeft, true);
+        float senal = Mundo.I ? Mundo.I.Senal : 1f;
+        for (int i = 0; i < 4; i++)
+            Estilo.Rect(new Rect(p.xMax - 62 + i * 6, p.y + 18 - (i + 1) * 3, 4, (i + 1) * 3), i < Mathf.CeilToInt(senal * 4) ? Color.white : new Color(1, 1, 1, .3f), 1);
+        Estilo.Rect(new Rect(p.xMax - 32, p.y + 8, 20, 10), Color.white, 2, 1.5f);
+        Estilo.Rect(new Rect(p.xMax - 30, p.y + 10, 11, 6), Color.white, 1);
 
-        if (!alertaActiva) { Texto(new Rect(r.x + 20, r.y + 50, r.width - 40, 80), "Sin notificaciones.", 16, Color.white); return; }
-
-        if (alertaMama)
+        var app = new Rect(p.x + 12, p.y + 40, p.width - 24, p.height - 70);
+        if (ellaMirando)
         {
-            Texto(new Rect(r.x + 20, r.y + 50, r.width - 40, 160), $"<b>{alertaTexto}</b>\n\nENTER para contestar\no ignórala.", 17, Color.white);
+            var b = new Rect(p.x + 10, p.y + 34, p.width - 20, 30);
+            Estilo.Rect(b, Estilo.Rojo, 10);
+            Estilo.Texto(b, "¡ELLA TE ESTÁ VIENDO!", 14, Color.white, TextAnchor.MiddleCenter, true);
+            app.y += 36; app.height -= 36;
+        }
+
+        if (!alertaActiva)
+        {
+            Estilo.Texto(new Rect(p.x, app.y + 20, p.width, 70), System.DateTime.Now.ToString("HH:mm"), 58, Color.white, TextAnchor.MiddleCenter, true);
+            Estilo.Texto(new Rect(p.x, app.y + 86, p.width, 20), "Sin notificaciones", 14, new Color(1, 1, 1, .85f), TextAnchor.MiddleCenter, true);
+            var banco = new Rect(app.x, app.y + 130, app.width, 70);
+            Estilo.Rect(banco, new Color(1, 1, 1, .9f), 14);
+            Estilo.Texto(new Rect(banco.x + 14, banco.y + 8, 200, 18), "BANCO · SALDO", 11, new Color(.4f, .4f, .45f), TextAnchor.MiddleLeft, true);
+            Estilo.Texto(new Rect(banco.x + 14, banco.y + 26, banco.width - 28, 36), $"${dinero}", 30, Estilo.Verde, TextAnchor.MiddleLeft, true);
+            Estilo.Texto(new Rect(banco.x + 14, banco.y + 26, banco.width - 28, 36), $"−${cuenta}", 14, Estilo.Rojo, TextAnchor.MiddleRight, true);
+            Estilo.Texto(new Rect(p.x, p.yMax - 34, p.width, 20), "suelta TAB para guardarlo", 12, new Color(1, 1, 1, .7f), TextAnchor.MiddleCenter, true);
+            GUI.matrix = m;
             return;
         }
 
-        string seq = "";
+        if (alertaMama)
+        {
+            // Llamada entrante
+            Estilo.Texto(new Rect(p.x, app.y + 10, p.width, 20), "llamada entrante...", 13, new Color(1, 1, 1, .8f), TextAnchor.MiddleCenter, true);
+            var foto = new Rect(p.center.x - 46, app.y + 44, 92, 92);
+            float pulso = 1f + Mathf.Sin(Time.time * 6f) * 0.06f;
+            Estilo.Rect(new Rect(foto.center.x - 46 * pulso - 6, foto.center.y - 46 * pulso - 6, 104 * pulso, 104 * pulso), new Color(1, 1, 1, .25f), 52 * pulso + 6);
+            Estilo.Rect(foto, new Color(.95f, .8f, .65f), 46);
+            Estilo.Texto(foto, "♥", 46, Estilo.Rojo, TextAnchor.MiddleCenter);
+            Estilo.Texto(new Rect(p.x, app.y + 146, p.width, 34), "MAMÁ", 30, Color.white, TextAnchor.MiddleCenter, true);
+            Estilo.Texto(new Rect(p.x, app.y + 180, p.width, 20), "(si no contestas, se preocupa)", 12, new Color(1, 1, 1, .8f), TextAnchor.MiddleCenter, true);
+            var si = new Rect(p.center.x + 22, p.yMax - 110, 56, 56);
+            var no = new Rect(p.center.x - 78, p.yMax - 110, 56, 56);
+            Estilo.Rect(si, Estilo.Verde, 28); Estilo.Texto(si, "☎", 26, Color.white, TextAnchor.MiddleCenter);
+            Estilo.Rect(no, Estilo.Rojo, 28); Estilo.Texto(no, "✕", 24, Color.white, TextAnchor.MiddleCenter, true);
+            Estilo.Texto(new Rect(si.x - 20, si.yMax + 4, 96, 18), "ENTER", 12, Color.white, TextAnchor.MiddleCenter, true);
+            Estilo.Texto(new Rect(no.x - 20, no.yMax + 4, 96, 18), "ignorar", 12, Color.white, TextAnchor.MiddleCenter, true);
+            GUI.matrix = m;
+            return;
+        }
+
+        // Chamba: tarjeta blanca con la paga y la combinación
+        var card = new Rect(app.x, app.y + 6, app.width, app.height - 40);
+        Estilo.Rect(card, new Color(1, 1, 1, .95f), 16);
+        Estilo.Rect(new Rect(card.x, card.y, card.width, 34), Estilo.Mostaza, 16);
+        Estilo.Rect(new Rect(card.x, card.y + 18, card.width, 16), Estilo.Mostaza);
+        Estilo.Texto(new Rect(card.x + 14, card.y, card.width - 28, 34), "CHAMBITAS", 15, Estilo.Tinta, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(card.x + 14, card.y, card.width - 28, 34), $"{Mathf.CeilToInt(alertaHasta - Time.time)} s", 14, Estilo.Rojo, TextAnchor.MiddleRight, true);
+        Estilo.Texto(new Rect(card.x + 14, card.y + 42, card.width - 28, 64), alertaTexto, 15, Estilo.Tinta, TextAnchor.UpperLeft, true);
+        Estilo.Texto(new Rect(card.x + 14, card.y + 108, card.width - 28, 36), $"+${alertaPago}", 32, Estilo.Verde, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(card.x + 14, card.y + 150, card.width - 28, 18), "PARA ACEPTAR, TECLEA:", 11, new Color(.4f, .4f, .45f), TextAnchor.MiddleLeft, true);
+        float tw = 44, tg = 8, tx = card.center.x - (secuencia.Count * (tw + tg) - tg) / 2;
         for (int i = 0; i < secuencia.Count; i++)
         {
-            string f = FlechasTxt[System.Array.IndexOf(Flechas, secuencia[i])];
-            seq += i < secIdx ? $"<color=#7CFC00>{f}</color> " : f + " ";
+            var k = new Rect(tx + i * (tw + tg), card.y + 174, tw, tw);
+            bool hecha = i < secIdx, sigue = i == secIdx;
+            Estilo.Rect(new Rect(k.x, k.y + 4, k.width, k.height), Estilo.Tinta, 8);
+            Estilo.Rect(hecha ? new Rect(k.x, k.y + 3, k.width, k.height) : k, hecha ? Estilo.Verde : sigue ? Estilo.Mostaza : Estilo.Crema, 8);
+            Estilo.Rect(hecha ? new Rect(k.x, k.y + 3, k.width, k.height) : k, Estilo.Tinta, 8, 2);
+            Estilo.Texto(hecha ? new Rect(k.x, k.y + 3, k.width, k.height) : k, FlechasTxt[System.Array.IndexOf(Flechas, secuencia[i])], 24, hecha ? Color.white : Estilo.Tinta, TextAnchor.MiddleCenter, true);
         }
-        Texto(new Rect(r.x + 20, r.y + 50, r.width - 40, 340),
-            $"<b>{alertaTexto}</b>\n\nPaga <b>${alertaPago}</b>\n\nPara aceptar, presiona:\n\n<size=34>{seq}</size>\n\nExpira en {Mathf.CeilToInt(alertaHasta - Time.time)} s", 16, Color.white);
+        float frac = Mathf.Clamp01((alertaHasta - Time.time) / 15f);
+        Estilo.Rect(new Rect(card.x + 14, card.yMax - 18, (card.width - 28) * frac, 6), frac < .3f ? Estilo.Rojo : Estilo.Turquesa, 3);
+        GUI.matrix = m;
     }
 
     void PintarFin(float W, float H)
     {
-        GUI.color = new Color(0, 0, 0, .8f); GUI.DrawTexture(new Rect(0, 0, W, H), blanco); GUI.color = Color.white;
-        Texto(new Rect(0, 170, W, 60), $"<b>{finTitulo}</b>", 32, gano ? new Color(.6f, 1f, .6f) : new Color(1f, .5f, .5f), TextAnchor.MiddleCenter);
-        Texto(new Rect(W / 2 - 400, 250, 800, 80), $"{pj.nombre}: \"{finFrase}\"", 22, new Color(1f, .8f, .9f), TextAnchor.MiddleCenter);
-        Texto(new Rect(0, 350, W, 30), $"Química {q}  ·  Paciencia {p}  ·  Red flags {rf}/5  ·  Sospecha {s}  ·  Te quedaron ${dinero}", 17, Color.white, TextAnchor.MiddleCenter);
-        Texto(new Rect(0, 420, W, 30), "Presiona  R  para jugar otra vez", 18, new Color(1, 1, 1, .8f), TextAnchor.MiddleCenter);
+        Estilo.Rect(new Rect(0, 0, W, H), new Color(0.08f, 0.03f, 0.06f, 0.82f));
+        var r = new Rect(W / 2 - 400, 120, 800, 380);
+        var m = GUI.matrix; GUIUtility.RotateAroundPivot(-1f, r.center);
+        Estilo.Tarjeta(r, Estilo.Crema, 10, 8, 3);
+        Estilo.Rect(new Rect(r.x + 3, r.y + 3, r.width - 6, 70), gano ? Estilo.Turquesa : Estilo.Vino, 8);
+        Estilo.Texto(new Rect(r.x, r.y + 3, r.width, 70), finTitulo.ToUpper(), 34, Estilo.Mostaza, TextAnchor.MiddleCenter, true);
+        Estilo.Texto(new Rect(r.x + 50, r.y + 90, r.width - 100, 90), $"<b>{pj.nombre}:</b> “{finFrase}”", 21, Estilo.Tinta, TextAnchor.MiddleCenter, false);
+        float x = r.x + 60;
+        foreach (var (n, v, c) in new[] { ("QUÍMICA", q.ToString(), Estilo.Rojo), ("PACIENCIA", p.ToString(), Estilo.Turquesa), ("SOSPECHA", s.ToString(), Estilo.Morado), ("RED FLAGS", $"{rf}/5", Estilo.Rojo), ("CARTERA", $"${dinero}", Estilo.Verde) })
+        {
+            Estilo.Texto(new Rect(x, r.y + 200, 136, 20), n, 13, new Color(0, 0, 0, .6f), TextAnchor.MiddleCenter, true);
+            Estilo.Texto(new Rect(x, r.y + 220, 136, 44), v, 34, c, TextAnchor.MiddleCenter, true);
+            x += 136;
+        }
+        Estilo.Texto(new Rect(r.x, r.y + 270, r.width, 24), $"Gastaste ${cuenta} esta noche", 15, Estilo.Tinta, TextAnchor.MiddleCenter, true);
+        float w = Estilo.Ficha(0, -100, "R", "Jugar otra vez", true);
+        Estilo.Ficha(r.center.x - w / 2, r.yMax - 56, "R", "Jugar otra vez", true);
+        GUI.matrix = m;
     }
 
     void Caja(Rect r, string texto, int tam, Color fondo, Color colorTexto, TextAnchor ancla)
     {
-        GUI.color = fondo; GUI.DrawTexture(r, blanco); GUI.color = Color.white;
-        if (!string.IsNullOrEmpty(texto)) Texto(new Rect(r.x + 10, r.y + 4, r.width - 20, r.height - 8), texto, tam, colorTexto, ancla);
+        // Lo oscuro se vuelve tarjeta de tinta; lo claro, de papel crema
+        bool oscuro = fondo.r + fondo.g + fondo.b < 1.2f;
+        var relleno = oscuro ? Color.Lerp(Estilo.Tinta, new Color(fondo.r, fondo.g, fondo.b), 0.6f) : Estilo.Crema;
+        relleno.a = 0.97f;
+        Estilo.Tarjeta(r, relleno, 8, 4, 2);
+        if (!string.IsNullOrEmpty(texto))
+            Estilo.Texto(new Rect(r.x + 10, r.y + 4, r.width - 20, r.height - 8), texto, tam, oscuro ? (colorTexto.r + colorTexto.g + colorTexto.b < 0.6f ? Estilo.Crema : colorTexto) : Estilo.Tinta, ancla, true);
     }
 
     void Texto(Rect r, string texto, int tam, Color color, TextAnchor ancla = TextAnchor.UpperLeft)
     {
-        estilo.fontSize = tam;
-        estilo.alignment = ancla;
-        estilo.normal.textColor = color;
-        GUI.Label(r, texto, estilo);
+        Estilo.Texto(r, texto, tam, color, ancla, true);
     }
 }

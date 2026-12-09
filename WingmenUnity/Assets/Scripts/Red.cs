@@ -1,4 +1,6 @@
-// Multijugador: el Galán crea la partida (host) y simula la cita; el Wingman se une desde la Van (cliente).
+// Multijugador: el Galán crea la partida (host) y simula la cita; los demás se unen (clientes) con un rol:
+// Wingman (consola de la Van), Ayudante (laptop y uniforme de mesero) o Cliente de la barra.
+// Si un rol ya está ocupado, el host le da al nuevo el siguiente libre. Los roles sin jugador los cubren NPCs.
 // Por internet se conectan con Unity Relay: el Galán recibe un código de sala y el Wingman lo escribe.
 // Si los servicios de Unity no responden, la partida se crea en la red local y el Wingman usa la IP.
 // No usa objetos de red en la escena: el host manda una "foto" del estado de la cita varias veces por segundo
@@ -28,6 +30,7 @@ public class Instantanea
     public int expresion;
     public string finTitulo = "", finFrase = "";
     public string[] avisos = new string[0];
+    public string[] metas = new string[0]; public bool[] metasOk = new bool[0];
 }
 
 [System.Serializable]
@@ -57,11 +60,15 @@ public class Red : MonoBehaviour
     };
 
     public ModoJuego Modo { get; private set; }
+    public RolJugador MiRol { get; private set; } = RolJugador.Galan;
+    public bool RolAsignado { get; private set; }
+    RolJugador rolPedido = RolJugador.Wingman;
+    readonly Dictionary<ulong, RolJugador> roles = new Dictionary<ulong, RolJugador>();   // solo el host
     public bool Conectado => nm != null && nm.IsListening && (nm.IsServer ? nm.ConnectedClientsIds.Count > 1 : nm.IsConnectedClient);
     public Instantanea UltimaFoto { get; private set; }
     public ExpedienteRed Expediente { get; private set; }
 
-    public const int MaxWingmen = 5;   // el diseño llega a 6 jugadores
+    public const int MaxWingmen = 6;   // Galán + Wingman, Ayudante, Chef, Mesero, DJ y Cliente
 
     NetworkManager nm;
     string ip = "";                    // lo que escribe el Wingman: código de sala o IP
@@ -73,10 +80,26 @@ public class Red : MonoBehaviour
 
     // Lo que llama el menú principal
     public void CrearSala() => IniciarGalan(true);
-    public void Unirse(string codigoOIp) { ip = codigoOIp; IniciarWingman(); }
+    public void Unirse(string codigoOIp, RolJugador rol) { ip = codigoOIp; rolPedido = rol; IniciarWingman(); }
+
+    // ¿Alguien está jugando este rol? (si no, lo cubre un NPC)
+    public RolJugador RolDe(ulong id)
+    {
+        if (NetworkManager.Singleton && id == NetworkManager.Singleton.LocalClientId) return MiRol;
+        return roles.TryGetValue(id, out var r) ? r : RolJugador.Cliente;
+    }
+
+    public bool HayJugador(RolJugador r)
+    {
+        if (Modo == ModoJuego.Ninguno || Modo == ModoJuego.Solo) return false;
+        if (RolAsignado && MiRol == r) return true;
+        if (roles.ContainsValue(r)) return true;
+        return Cuerpos.I && Cuerpos.I.HayRol(r);
+    }
     string canalVoz = "";
     bool porRelay;
-    bool abrirConfig;                  // pruebas: abrir el panel de configuración al iniciar                     // en pruebas desde la línea de comandos se usa la red local
+    bool abrirConfig;
+    Vector3? posPrueba; float yawPrueba;                  // pruebas: abrir el panel de configuración al iniciar                     // en pruebas desde la línea de comandos se usa la red local
     float siguienteFoto;
     string ultimoJson = "";
     float ultimoEnvio;
@@ -92,6 +115,9 @@ public class Red : MonoBehaviour
         gameObject.AddComponent<Voz>();
         gameObject.AddComponent<PanelConfig>();
         gameObject.AddComponent<MenuPrincipal>();
+        gameObject.AddComponent<Mundo>();
+        gameObject.AddComponent<Interaccion>();
+        gameObject.AddComponent<OidoGalan>();
         Application.runInBackground = true;
         jugador.enabled = false;
         JugadorFPS.BloquearCursor(false);
@@ -115,8 +141,22 @@ public class Red : MonoBehaviour
                 case "-wingmen-host": Modo = ModoJuego.Galan; break;
                 case "-wingmen-cliente": Modo = ModoJuego.Wingman; if (i + 1 < a.Length) ip = a[i + 1]; break;
                 case "-wingmen-auto": autoPrueba = true; break;
+                case "-wingmen-rol":
+                    if (i + 1 < a.Length)
+                        rolPedido = a[i + 1] == "ayudante" ? RolJugador.Ayudante : a[i + 1] == "cliente" ? RolJugador.Cliente
+                                  : a[i + 1] == "chef" ? RolJugador.Chef : a[i + 1] == "mesero" ? RolJugador.Mesero : a[i + 1] == "dj" ? RolJugador.DJ : RolJugador.Wingman;
+                    break;
                 case "-wingmen-relay": porRelay = true; break;
                 case "-wingmen-config": abrirConfig = true; break;
+                case "-wingmen-pos":   // pruebas: "x,z,yaw" para pararse ahí a los 3 segundos
+                    if (i + 1 < a.Length)
+                    {
+                        var v = a[i + 1].Split(',');
+                        posPrueba = new Vector3(float.Parse(v[0], System.Globalization.CultureInfo.InvariantCulture), 0.3f,
+                                                float.Parse(v[1], System.Globalization.CultureInfo.InvariantCulture));
+                        yawPrueba = float.Parse(v[2], System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                    break;
                 case "-wingmen-menu-solo": Invoke(nameof(IniciarSolo), 4f); break;   // pruebas: del menú a jugar solo
                 case "-wingmen-captura": if (i + 1 < a.Length) rutaCaptura = a[i + 1]; break;
                 case "-wingmen-segundos": if (i + 1 < a.Length) float.TryParse(a[i + 1], out capturaEn); break;
@@ -142,6 +182,7 @@ public class Red : MonoBehaviour
     public void IniciarSolo()
     {
         Modo = ModoJuego.Solo;
+        MiRol = RolJugador.Galan; RolAsignado = true;
         galanAvatar.SetActive(false);
         jugador.enabled = true;
         JugadorFPS.BloquearCursor(true);
@@ -180,14 +221,16 @@ public class Red : MonoBehaviour
         if (CodigoSala == "") transporte.SetConnectionData("0.0.0.0", Puerto, "0.0.0.0");
 
         Modo = ModoJuego.Galan;
+        MiRol = RolJugador.Galan; RolAsignado = true;
+        roles.Clear();
         if (!nm.StartHost()) { Fallo("No se pudo crear la partida. ¿El puerto 7777 está ocupado?"); return; }
         canalVoz = CodigoSala != "" ? CodigoSala : "lan" + Random.Range(100000, 999999);
         nm.CustomMessagingManager.RegisterNamedMessageHandler("senal", AlRecibirSenal);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler("rol", AlPedirRol);
         nm.OnClientConnectedCallback += id =>
         {
             if (id == nm.LocalClientId) return;
-            Debug.Log("WINGMEN-RED: se conectó el Wingman " + id);
-            cita.AvisoRed("¡Tu Wingman se conectó a la Van!");
+            Debug.Log("WINGMEN-RED: se conectó el jugador " + id);
             EnviarATodos("voz", canalVoz);
             EnviarExpediente();
             ultimoJson = "";
@@ -195,8 +238,11 @@ public class Red : MonoBehaviour
         nm.OnClientDisconnectCallback += id =>
         {
             if (id == nm.LocalClientId) return;
-            Debug.Log("WINGMEN-RED: se desconectó el Wingman " + id);
-            cita.AvisoRed("Tu Wingman se desconectó");
+            Debug.Log("WINGMEN-RED: se desconectó el jugador " + id);
+            if (roles.TryGetValue(id, out var r)) cita.AvisoRed($"Se desconectó tu {Cuerpos.NombreRol(r)} (lo cubre un NPC)");
+            roles.Remove(id);
+            Personal.I?.SoltarCarga(id);
+            Personal.I?.SoltarChef(id);
         };
 
         galanAvatar.SetActive(false);
@@ -251,6 +297,8 @@ public class Red : MonoBehaviour
             nm.CustomMessagingManager.RegisterNamedMessageHandler("foto", AlRecibirFoto);
             nm.CustomMessagingManager.RegisterNamedMessageHandler("expediente", AlRecibirExpediente);
             nm.CustomMessagingManager.RegisterNamedMessageHandler("efecto", AlRecibirEfecto);
+            nm.CustomMessagingManager.RegisterNamedMessageHandler("rol", AlRecibirRol);
+            EnviarAlHost("rol", ((int)rolPedido).ToString());
         };
         nm.OnClientDisconnectCallback += id =>
         {
@@ -259,13 +307,73 @@ public class Red : MonoBehaviour
         };
         if (!nm.StartClient()) { Fallo("No se pudo iniciar la conexión."); return; }
 
-        // El Wingman no camina por el restaurante: ve todo desde la Van.
-        jugador.gameObject.SetActive(false);
+        // Mientras llega el rol, se ve la cita de lejos; luego cada rol aparece en su lugar.
         cita.enabled = false;
         galanAvatar.SetActive(false);
         ella.mirarA = galanAvatar.transform.Find("Cabeza");
-        van.Activar();
-        if (autoPrueba) StartCoroutine(AutoWingman());
+        RolAsignado = false;
+    }
+
+    // ================= ROLES =================
+    // Host: alguien pidió un rol. Si ya está ocupado, le toca el siguiente libre (el Cliente puede repetirse).
+    void AlPedirRol(ulong quien, FastBufferReader r)
+    {
+        r.ReadValueSafe(out string texto);
+        var pedido = (RolJugador)int.Parse(texto);
+        var orden = new[] { pedido, RolJugador.Wingman, RolJugador.Ayudante, RolJugador.Chef, RolJugador.Mesero, RolJugador.DJ, RolJugador.Cliente };
+        var dado = RolJugador.Cliente;
+        foreach (var o in orden)
+            if (o != RolJugador.Galan && !roles.Values.Contains(o)) { dado = o; break; }
+        roles[quien] = dado;
+        Debug.Log($"WINGMEN-RED: el jugador {quien} pidió {pedido} y le tocó {dado}");
+        cita.AvisoRed($"¡Llegó tu {Cuerpos.NombreRol(dado)}!");
+        using (var w = new FastBufferWriter(64, Allocator.Temp))
+        {
+            w.WriteValueSafe(((int)dado).ToString());
+            nm.CustomMessagingManager.SendNamedMessage("rol", quien, w, NetworkDelivery.ReliableSequenced);
+        }
+    }
+
+    // Cliente: el host le dijo su rol.
+    void AlRecibirRol(ulong quien, FastBufferReader r)
+    {
+        r.ReadValueSafe(out string texto);
+        MiRol = (RolJugador)int.Parse(texto);
+        RolAsignado = true;
+        Debug.Log("WINGMEN-RED: mi rol es " + MiRol);
+        jugador.enabled = true;
+        JugadorFPS.BloquearCursor(true);
+        switch (MiRol)
+        {
+            case RolJugador.Wingman:
+                van.Preparar(van.puntoInicio);
+                if (autoPrueba) van.Sentarse();
+                break;
+            case RolJugador.Ayudante:
+                van.Preparar(van.puntoAyudante);
+                if (autoPrueba && Laptop.I) Laptop.I.Sentarse();
+                break;
+            case RolJugador.Chef:
+                van.Preparar(null);
+                jugador.Teletransportar(Lugares.InicioChef, Quaternion.Euler(0, 90, 0));
+                break;
+            case RolJugador.Mesero:
+                van.Preparar(null);
+                jugador.Teletransportar(Lugares.EsperaMeseros[1] + new Vector3(0.6f, 0, 0), Quaternion.Euler(0, -90, 0));
+                Interaccion.I.PonerUniforme();
+                break;
+            case RolJugador.DJ:
+                van.Preparar(null);
+                jugador.Teletransportar(Lugares.CabinaDJ + new Vector3(0, 0, -1.2f), Quaternion.identity);
+                break;
+            default:
+                van.Preparar(null);
+                Interaccion.I.SentarseEnBarra();
+                break;
+        }
+        van.Aviso($"Eres el {Cuerpos.NombreRol(MiRol)}");
+        if (rolPedido != MiRol) van.Aviso($"El rol que pediste ya estaba ocupado: te tocó {Cuerpos.NombreRol(MiRol)}");
+        if (autoPrueba && MiRol == RolJugador.Wingman) StartCoroutine(AutoWingman());
     }
 
     void Fallo(string texto)
@@ -273,6 +381,7 @@ public class Red : MonoBehaviour
         error = texto;
         Debug.LogError("WINGMEN-RED: " + texto);
         Modo = ModoJuego.Ninguno;
+        RolAsignado = false;
         if (nm) { nm.Shutdown(); Destroy(nm.gameObject); nm = null; }
         jugador.enabled = false;
         jugador.gameObject.SetActive(true);
@@ -299,9 +408,17 @@ public class Red : MonoBehaviour
             }
         }
 
+        if (posPrueba.HasValue && Modo != ModoJuego.Ninguno && RolAsignado && Time.realtimeSinceStartup > 6f)
+        {
+            jugador.Teletransportar(posPrueba.Value, Quaternion.Euler(0, yawPrueba, 0));
+            Debug.Log($"WINGMEN-RED: prueba: jugador movido a {posPrueba.Value}");
+            posPrueba = null;
+        }
+
         if (!string.IsNullOrEmpty(rutaCaptura) && Time.realtimeSinceStartup > capturaEn)
         {
             ScreenCapture.CaptureScreenshot(rutaCaptura);
+            Debug.Log($"WINGMEN-RED: jugador en {jugador.transform.position} mirando {jugador.camara.eulerAngles}");
             Debug.Log("WINGMEN-RED: captura en " + rutaCaptura);
             rutaCaptura = null;
             Invoke(nameof(Salir), 2f);
@@ -329,14 +446,25 @@ public class Red : MonoBehaviour
     void OnEnable() { Efectos.AlEstallar += ReenviarEfecto; }
     void OnDisable() { Efectos.AlEstallar -= ReenviarEfecto; }
 
-    void EnviarATodos(string nombre, string texto)
+    public void EnviarATodos(string nombre, string texto, bool soloListos = false)
     {
+        if (nm == null || !nm.IsServer) return;
         var otros = nm.ConnectedClientsIds.Where(id => id != nm.LocalClientId).ToList();
         if (otros.Count == 0) return;
         using (var w = new FastBufferWriter(1024, Allocator.Temp, 65536))
         {
             w.WriteValueSafe(texto);
             nm.CustomMessagingManager.SendNamedMessage(nombre, otros, w, NetworkDelivery.ReliableFragmentedSequenced);
+        }
+    }
+
+    public void EnviarAlHost(string nombre, string texto)
+    {
+        if (nm == null || !nm.IsConnectedClient) return;
+        using (var w = new FastBufferWriter(256, Allocator.Temp, 4096))
+        {
+            w.WriteValueSafe(texto);
+            nm.CustomMessagingManager.SendNamedMessage(nombre, NetworkManager.ServerClientId, w, NetworkDelivery.ReliableSequenced);
         }
     }
 
@@ -382,11 +510,7 @@ public class Red : MonoBehaviour
     {
         galanAvatar.SetActive(f.sentado);
         ella.hablando = f.hablando;
-        if (!string.IsNullOrEmpty(f.pj))
-        {
-            ella.tonoVoz = f.pj == "R" ? 0.85f : f.pj == "M" ? 1.25f : 1f;
-            ella.SetPersonaje(f.pj[0]);
-        }
+        if (!string.IsNullOrEmpty(f.pj)) ella.SetPersonaje(f.pj[0]);
         if ((int)ella.Actual != f.expresion) ella.Expresar((Expresion)f.expresion, 0);
     }
 
@@ -406,7 +530,7 @@ public class Red : MonoBehaviour
         float limite = Time.realtimeSinceStartup + 20f;
         while (!Conectado && Time.realtimeSinceStartup < limite) yield return null;
         yield return new WaitForSeconds(1f);
-        cita.Empezar('V');
+        cita.Empezar(Datos.Orden[Random.Range(0, Datos.Orden.Length)]);
         yield return new WaitForSeconds(1f);
         cita.Sentarse();
     }
@@ -430,24 +554,39 @@ public class Red : MonoBehaviour
         if (!blanco) { blanco = new Texture2D(1, 1); blanco.SetPixel(0, 0, Color.white); blanco.Apply(); }
         if (estilo == null)
             estilo = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = true, alignment = TextAnchor.MiddleCenter };
-        if (Modo == ModoJuego.Galan) EstadoHost();
+        if (Modo == ModoJuego.Galan && !CitaManager.EnPeriodico) EstadoHost();
         // Con Modo Ninguno, el menú lo dibuja MenuPrincipal.
     }
 
-    // Recuadro chico arriba a la derecha con la IP y si ya llegó el Wingman.
+    // Recuadro chico arriba a la derecha: el código de sala y qué está haciendo cada quien del equipo.
     void EstadoHost()
     {
         float escala = Screen.height / 720f;
         GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
         float W = Screen.width / escala;
-        string txt = Conectado ? "<color=#7CFC00>● Wingman en la Van</color>" : "<color=#FFD24C>● Esperando Wingman...</color>";
-        txt += CodigoSala != "" ? "\nCódigo de sala: <size=20><b>" + CodigoSala + "</b></size>"
-                                : "\nTu IP: " + string.Join("  ", IPsLocales());
-        float alto = CodigoSala != "" ? 58 : 48;
-        GUI.color = new Color(0, 0, 0, 0.6f); GUI.DrawTexture(new Rect(W - 330, 10, 320, alto), blanco); GUI.color = Color.white;
+        var lineas = new List<string>();
+        if (!Conectado) lineas.Add("<color=#FFD24C>● Esperando a tu equipo...</color>");
+        if (Cuerpos.I)
+            foreach (var (rol, estado, enComedor, uniforme) in Cuerpos.I.Equipo())
+            {
+                if (rol == RolJugador.Galan) continue;
+                string que = estado == EstadoCuerpo.Consola ? "<color=#7CFC00>en la radio</color>"
+                           : estado == EstadoCuerpo.Laptop ? "<color=#7CFC00>en la laptop</color>"
+                           : estado == EstadoCuerpo.Manejando ? "<color=#7CC8FF>manejando la Van</color>"
+                           : estado == EstadoCuerpo.Barra ? "<color=#7CFC00>en la barra</color>"
+                           : uniforme ? "<color=#7CC8FF>de mesero</color>"
+                           : enComedor && rol != RolJugador.Cliente ? "<color=#FF9C5C>en el comedor (¡que no lo vea!)</color>"
+                           : "<color=#FFD24C>caminando</color>";
+                lineas.Add($"● {Cuerpos.NombreRol(rol)}: {que}");
+            }
+        string txt = string.Join("\n", lineas);
+        txt += (txt != "" ? "\n" : "") + (CodigoSala != "" ? "Código de sala: <size=20><b>" + CodigoSala + "</b></size>"
+                                                         : "Tu IP: " + string.Join("  ", IPsLocales()));
+        float alto = 18 * (lineas.Count + 1) + (CodigoSala != "" ? 18 : 10);
+        GUI.color = new Color(0, 0, 0, 0.6f); GUI.DrawTexture(new Rect(W - 350, 10, 340, alto), blanco); GUI.color = Color.white;
         estilo.alignment = TextAnchor.MiddleCenter;
-        Texto(new Rect(W - 330, 10, 320, alto), txt, 13, Color.white);
-        if (!string.IsNullOrEmpty(error)) Texto(new Rect(W - 330, 10 + alto, 320, 36), error, 12, new Color(1f, 0.6f, 0.6f));
+        Texto(new Rect(W - 350, 10, 340, alto), txt, 13, Color.white);
+        if (!string.IsNullOrEmpty(error)) Texto(new Rect(W - 350, 10 + alto, 340, 36), error, 12, new Color(1f, 0.6f, 0.6f));
     }
 
     static string[] ips;

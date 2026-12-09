@@ -3,6 +3,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
+using Random = System.Random;
 
 public enum TipoResp { Acertada, Fallida, Neutral, Graciosa, Trampa, Cursi }
 public enum TipoPaso { Pregunta, Platica, Despedida }
@@ -34,10 +36,27 @@ public class Personaje
 {
     public char id;
     public string nombre, descripcion, saludo;
-    public int paciencia;
-    public float tiempo, sospechaMult;
-    public int comodinMult, menuMult;
+    public int paciencia = 70;
+    public float tiempo = 10, sospechaMult = 1;
+    public int comodinMult = 1, menuMult = 1;
     public string perfecta, victoria, derrota, descubre, vete;
+
+    // Cómo se ve y cómo suena
+    public Look look;
+    public int rostro = -1;          // detalles dibujados en la cara (0 delineado, 1 curita, 2 lentes)
+    public float tono = 1f;
+
+    // Gustos: cómo le caen los chistes, las cursilerías y lo que pidas del menú
+    public int humor = 6;
+    public Efecto cursi = new Efecto { q = 2 };
+    public Efecto flores = new Efecto { q = 3 };
+    public Efecto violinista = new Efecto { p = -5 };
+    public bool sarcastica;          // "lo que esté de moda" le choca
+    public bool amaAnimales;         // nunca es alérgica y odia a quien no quiere a los animales
+    public bool mamaIgual;           // contestarle a tu mamá no le da ternura
+
+    // Preguntas y pláticas que solo hace ella (fase 2 o 3)
+    public List<Paso> especiales = new List<Paso>();
 }
 
 public class ItemMenu
@@ -47,44 +66,471 @@ public class ItemMenu
     public string tipo; // plato, bebida, postre, flores, violinista
 }
 
-public static class Datos
+public static partial class Datos
 {
-    public static readonly Dictionary<char, Personaje> Personajes = new Dictionary<char, Personaje>
+    public static readonly Dictionary<char, Personaje> Personajes = CrearPersonajes();
+
+    // El orden en la pantalla de elegir cita
+    public static readonly char[] Orden = { 'V', 'R', 'M', 'S', 'L', 'D', 'X', 'C', 'P', 'F', 'A', 'G', 'J', 'K', 'N' };
+
+    static Paso Pr(int fase, string texto, string pista, params Opcion[] ops) =>
+        new Paso { tipo = TipoPaso.Pregunta, fase = fase, texto = texto, pista = pista, opciones = ops.ToList() };
+    static Paso Pl(int fase, string texto, string clave, string pista) =>
+        new Paso { tipo = TipoPaso.Platica, fase = fase, texto = texto, clave = clave, pista = pista };
+    static Color Col(float r, float g, float b) => new Color(r, g, b);
+    static Color Piel(int i) => Munecos.TonosPiel[i];
+
+    static Dictionary<char, Personaje> CrearPersonajes()
     {
-        ['V'] = new Personaje
+        var l = new List<Personaje>
         {
-            id = 'V', nombre = "Valeria", paciencia = 70, tiempo = 10, sospechaMult = 1, comodinMult = 1, menuMult = 1,
-            descripcion = "28 años, diseñadora. Sarcástica y difícil de impresionar.",
-            saludo = "Hola. Tú debes ser mi cita a ciegas. Llegué hace 10 minutos, pero no importa. De verdad.",
-            perfecta = "Conozco un lugar de churros que está abierto hasta las 2. ¿Vienes o te da miedo?",
-            victoria = "Ok. Te doy mi número. No lo arruines.",
-            derrota = "Fue... una noche. Cuídate.",
-            descubre = "¿Esa camioneta lleva toda la noche ahí? Wow. Wow.",
-            vete = "¿Sabes qué? Me acordé de que dejé la estufa prendida. En otra ciudad.",
-        },
-        ['R'] = new Personaje
-        {
-            id = 'R', nombre = "Renata", paciencia = 55, tiempo = 8, sospechaMult = 1, comodinMult = 2, menuMult = 2,
-            descripcion = "33 años, chef. Intensa, directa y con prisa.",
-            saludo = "Hola, perdón, vengo directo del trabajo. Tengo hambre y poca paciencia. Nada personal.",
-            perfecta = "Ya se me quitó el sueño. Vamos por un postre, yo invito el segundo.",
-            victoria = "Mándame mensaje. Pero mensaje, no audio de 5 minutos.",
-            derrota = "Gracias por la cena. Me voy, mañana entro temprano.",
-            descubre = "¿Me trajiste un equipo de producción? ¿En serio?",
-            vete = "No tengo tiempo para esto. Buenas noches.",
-        },
-        ['M'] = new Personaje
-        {
-            id = 'M', nombre = "Mariana", paciencia = 85, tiempo = 12, sospechaMult = 1.5f, comodinMult = 1, menuMult = 1,
-            descripcion = "25 años, veterinaria. Dulce, platicadora y fan del true crime.",
-            saludo = "¡Hola! Ay, qué nervios. ¿Sabías que el 40 % de las parejas se conocen así? Me lo acabo de inventar.",
-            perfecta = "¡No quiero que se acabe! ¿Vamos por un helado?",
-            victoria = "Ay, me la pasé súper bien. ¡Escríbeme cuando llegues!",
-            derrota = "Me caíste bien... como amigo. ¿Sí me entiendes?",
-            descubre = "Lo sabía. LO SABÍA. Tengo un podcast entero sobre esto.",
-            vete = "Perdón, creo que esto no está funcionando. Me voy.",
-        },
-    };
+            new Personaje
+            {
+                id = 'V', nombre = "Valeria", paciencia = 70, tiempo = 10,
+                descripcion = "28 años, diseñadora. Sarcástica y difícil de impresionar.",
+                saludo = "Hola. Tú debes ser mi cita a ciegas. Llegué hace 10 minutos, pero no importa. De verdad.",
+                perfecta = "Conozco un lugar de churros que está abierto hasta las 2. ¿Vienes o te da miedo?",
+                victoria = "Ok. Te doy mi número. No lo arruines.",
+                derrota = "Fue... una noche. Cuídate.",
+                descubre = "¿Esa camioneta lleva toda la noche ahí? Wow. Wow.",
+                vete = "¿Sabes qué? Me acordé de que dejé la estufa prendida. En otra ciudad.",
+                look = new Look { piel = Piel(0), ropa = Col(0.7f, 0.07f, 0.22f), ropa2 = Col(0.2f, 0.05f, 0.1f), pelo = Col(0.07f, 0.05f, 0.08f),
+                                  prenda = Prenda.Vestido, peinado = Peinado.Bob, accesorios = Accesorio.Arracadas, cara = "", alto = 1.06f, ancho = 0.86f },
+                rostro = 0, humor = 12, cursi = new Efecto { p = -5 }, flores = new Efecto { p = -3 }, violinista = new Efecto { q = -3, p = -5 },
+                sarcastica = true, mamaIgual = true,
+                especiales =
+                {
+                    Pr(2, "Ay, qué bueno que me trajiste a un lugar tan... tranquilo. Me encanta el olor a fritura.",
+                        "¡Es sarcasmo! Síguele el juego.",
+                        Op("Sí, pedí que le pusieran extra fritura solo para ti.", TipoResp.Acertada),
+                        Op("¿En serio te gusta? ¡Qué bueno!", TipoResp.Trampa),
+                        Op("Perdón, ¿nos cambiamos de lugar?", TipoResp.Neutral),
+                        Op("Es mi perfume, de hecho.", TipoResp.Graciosa)),
+                    Pr(3, "Wow, ¿hasta ahorita no has visto tu celular? Voy a llamar a la prensa.",
+                        "Otra vez sarcasmo.",
+                        Op("Ya avisé a los periódicos, salgo mañana en primera plana.", TipoResp.Acertada),
+                        Op("Sí, es que para mí es muy importante estar presente.", TipoResp.Trampa),
+                        Op("Jaja, perdón.", TipoResp.Neutral),
+                        Op("Lo dejé en la camioneta. Digo, en mi casa. En mi casa.", TipoResp.Graciosa, 10)),
+                },
+            },
+            new Personaje
+            {
+                id = 'R', nombre = "Renata", paciencia = 55, tiempo = 8, comodinMult = 2, menuMult = 2,
+                descripcion = "33 años, chef. Intensa, directa y con prisa.",
+                saludo = "Hola, perdón, vengo directo del trabajo. Tengo hambre y poca paciencia. Nada personal.",
+                perfecta = "Ya se me quitó el sueño. Vamos por un postre, yo invito el segundo.",
+                victoria = "Mándame mensaje. Pero mensaje, no audio de 5 minutos.",
+                derrota = "Gracias por la cena. Me voy, mañana entro temprano.",
+                descubre = "¿Me trajiste un equipo de producción? ¿En serio?",
+                vete = "No tengo tiempo para esto. Buenas noches.",
+                look = new Look { piel = Piel(1), ropa = Col(0.96f, 0.96f, 0.98f), ropa2 = Col(0.2f, 0.2f, 0.25f), pelo = Col(0.22f, 0.11f, 0.06f),
+                                  prenda = Prenda.Filipina, peinado = Peinado.ChongoLapiz, cara = "", alto = 0.9f, ancho = 1.25f },
+                rostro = 1, tono = 0.85f,
+                especiales =
+                {
+                    Pr(2, "Pregunta seria: ¿sabes cocinar?",
+                        "Es chef. No le presumas, pídele que te enseñe.",
+                        Op("Poquito, pero me encantaría que me enseñaras.", TipoResp.Acertada),
+                        Op("Sí, soy mejor que cualquier chef. Sin ofender.", TipoResp.Trampa),
+                        Op("Hago unos huevos estrellados legendarios.", TipoResp.Graciosa),
+                        Op("No, para eso existen las apps.", TipoResp.Fallida)),
+                    Pr(3, "*Se cae una copa en otra mesa.* Uy. Ese mesero no dura ni la semana en mi cocina.",
+                        "Pregúntale de su trabajo, le encanta.",
+                        Op("¿Eres de las jefas que gritan o de las que dan miedo en silencio?", TipoResp.Acertada),
+                        Op("Pobre, a cualquiera le pasa.", TipoResp.Neutral),
+                        Op("Fui yo, le metí el pie.", TipoResp.Graciosa, 5),
+                        Op("Deberías ir a ayudarle, ¿no?", TipoResp.Trampa)),
+                },
+            },
+            new Personaje
+            {
+                id = 'M', nombre = "Mariana", paciencia = 85, tiempo = 12, sospechaMult = 1.5f,
+                descripcion = "25 años, veterinaria. Dulce, platicadora y fan del true crime.",
+                saludo = "¡Hola! Ay, qué nervios. ¿Sabías que el 40 % de las parejas se conocen así? Me lo acabo de inventar.",
+                perfecta = "¡No quiero que se acabe! ¿Vamos por un helado?",
+                victoria = "Ay, me la pasé súper bien. ¡Escríbeme cuando llegues!",
+                derrota = "Me caíste bien... como amigo. ¿Sí me entiendes?",
+                descubre = "Lo sabía. LO SABÍA. Tengo un podcast entero sobre esto.",
+                vete = "Perdón, creo que esto no está funcionando. Me voy.",
+                look = new Look { piel = Piel(4), ropa = Col(1f, 0.6f, 0.75f), ropa2 = Col(0.25f, 0.42f, 0.78f), pelo = Col(0.55f, 0.32f, 0.16f),
+                                  prenda = Prenda.Overol, peinado = Peinado.Coletas, accesorios = Accesorio.OrejasGato, cara = "" },
+                rostro = 2, tono = 1.25f, cursi = new Efecto { q = 10, p = 5 }, flores = new Efecto { q = 8 }, violinista = new Efecto { q = 12 },
+                amaAnimales = true,
+                especiales =
+                {
+                    Pl(2, "...y por eso desde que se murió mi abuelita no he vuelto a hacer pan de muerto. Era nuestra tradición.",
+                        "abuelita", "Lo de su abuelita es importante, no lo olvides."),
+                    Pr(2, "Si desapareciera alguien en este restaurante, ¿quién crees que fue?",
+                        "Ama el true crime. ¡Pero no te pongas nervioso!",
+                        Op("Yo te ayudaría a resolver el caso. Tú de detective, yo de asistente.", TipoResp.Acertada),
+                        Op("El mesero. Definitivamente el mesero.", TipoResp.Graciosa),
+                        Op("Qué pregunta tan rara...", TipoResp.Fallida),
+                        Op("Nadie, aquí todo es normal, no hay nadie raro, nadie nos está viendo.", TipoResp.Trampa, 15)),
+                    Pr(3, "¿Te acuerdas de lo que te conté de mi abuelita?",
+                        "¿Qué te contó de su abuelita?",
+                        Op("Claro. Si quieres, un día hacemos pan juntos.", TipoResp.Acertada, 0, "abuelita"),
+                        Op("¿Tu abuelita la que hacía tamales?", TipoResp.Trampa),
+                        Op("Sí, sí, claro.", TipoResp.Neutral),
+                        Op("Que era bien buena para el dominó, ¿no?", TipoResp.Fallida)),
+                },
+            },
+            new Personaje
+            {
+                id = 'S', nombre = "Sofía", paciencia = 80, tiempo = 11,
+                descripcion = "30 años, tarotista. Mística, cree en las señales y en tu signo.",
+                saludo = "Hola. Antes de que digas nada: Mercurio está retrógrado, así que si me caes mal no es tu culpa.",
+                perfecta = "Las cartas dijeron que la noche no se acababa aquí. ¿Caminamos?",
+                victoria = "Te doy mi número. Lo vi venir, obvio.",
+                derrota = "No era nuestro momento. Las estrellas no se equivocan.",
+                descubre = "Sabía que sentía una energía rara... ¡era una camioneta entera!",
+                vete = "Mi péndulo dice que me vaya. Y le hago caso a mi péndulo.",
+                look = new Look { piel = Piel(1), ropa = Col(0.25f, 0.18f, 0.55f), ropa2 = Col(0.12f, 0.1f, 0.3f), pelo = Col(0.45f, 0.2f, 0.6f),
+                                  prenda = Prenda.Vestido, peinado = Peinado.Largo, accesorios = Accesorio.Arracadas | Accesorio.Collar, cara = "" },
+                tono = 1.1f, cursi = new Efecto { q = 8, p = 3 }, flores = new Efecto { q = 6 }, violinista = new Efecto { q = 5 },
+                especiales =
+                {
+                    Pr(2, "¿De qué signo eres?",
+                        "Es tarotista. Dile un signo compatible con el suyo: ¡Leo!",
+                        Op("Leo, obvio.", TipoResp.Acertada),
+                        Op("No creo en eso, es puro cuento.", TipoResp.Trampa),
+                        Op("Del signo de pesos.", TipoResp.Graciosa),
+                        Op("Ni idea, ¿cuál te gusta?", TipoResp.Neutral)),
+                    Pr(3, "Saqué una carta para nosotros: la Torre. ¿Qué crees que signifique?",
+                        "La Torre es un cambio. Dale la vuelta bonita.",
+                        Op("Que algo nuevo está empezando.", TipoResp.Acertada),
+                        Op("Que me vas a cobrar la lectura.", TipoResp.Graciosa),
+                        Op("Que nos va a caer el techo encima.", TipoResp.Fallida),
+                        Op("Que esto ya estaba escrito, mi amor.", TipoResp.Cursi)),
+                },
+            },
+            new Personaje
+            {
+                id = 'L', nombre = "Lupita", paciencia = 65, tiempo = 9, sospechaMult = 1.3f,
+                descripcion = "26 años, influencer de comida. Graba todo, hasta esta cita.",
+                saludo = "¡Hola, hola! Perdón, estoy en vivo. Saluda a los seguidores. ¡Más fuerte!",
+                perfecta = "Esto fue contenido de oro. ¿Hacemos la parte dos en una taquería?",
+                victoria = "Te sigo de regreso. Eso es más que un número, ¿eh?",
+                derrota = "Gracias, pero los comentarios votaron que no. Sorry.",
+                descubre = "¡¿Hay una cámara escondida en la planta?! ¡Me robaron el contenido!",
+                vete = "Ok, esto no está pegando. Corto la transmisión y me voy.",
+                look = new Look { piel = Piel(4), ropa = Col(1f, 0.4f, 0.75f), ropa2 = Col(0.95f, 0.85f, 0.95f), pelo = Col(0.9f, 0.75f, 0.35f),
+                                  prenda = Prenda.Blusa, peinado = Peinado.Coletas, accesorios = Accesorio.Mono, cara = "" },
+                tono = 1.3f, humor = 8, flores = new Efecto { q = 2 }, violinista = new Efecto { q = 10 },
+                especiales =
+                {
+                    Pr(2, "¿Te molesta si grabo un video de la comida?",
+                        "Vive de sus videos. Apóyala.",
+                        Op("¡Claro! ¿Quieres que te sostenga el celular?", TipoResp.Acertada),
+                        Op("¿Neta vas a grabar todo?", TipoResp.Trampa),
+                        Op("Solo si salgo de mi lado bueno.", TipoResp.Graciosa),
+                        Op("Mientras no me etiquetes...", TipoResp.Neutral)),
+                    Pr(3, "Mis seguidores votaron: ¿quién paga la cuenta?",
+                        "Es contenido. Sé caballero, pero con humor.",
+                        Op("Pago yo, y que lo sepan tus 200 mil seguidores.", TipoResp.Acertada),
+                        Op("A la mitad, somos modernos.", TipoResp.Neutral),
+                        Op("Que pague el que tenga más seguidores.", TipoResp.Fallida),
+                        Op("¿Tus seguidores también vienen a lavar los platos?", TipoResp.Graciosa)),
+                },
+            },
+            new Personaje
+            {
+                id = 'D', nombre = "Daniela", paciencia = 60, tiempo = 8, comodinMult = 2,
+                descripcion = "31 años, abogada. Competitiva: todo lo convierte en un debate.",
+                saludo = "Buenas noches. Llegaste un minuto tarde, pero no voy a presentar cargos. Todavía.",
+                perfecta = "Caso cerrado: me caes bien. ¿Un café para el alegato final?",
+                victoria = "Aquí está mi número. Esto no es un contrato. Aún.",
+                derrota = "No hay pruebas suficientes. Se levanta la sesión.",
+                descubre = "Esto es una operación encubierta. Tengo testigos. Y abogado: yo.",
+                vete = "No tengo nada más que agregar. Buenas noches.",
+                look = new Look { piel = Piel(1), ropa = Col(0.45f, 0.45f, 0.5f), ropa2 = Col(0.2f, 0.2f, 0.24f), pelo = Col(0.35f, 0.18f, 0.08f),
+                                  prenda = Prenda.Saco, peinado = Peinado.Bob, accesorios = Accesorio.Lentes, cara = "" },
+                tono = 0.95f, humor = 5, cursi = new Efecto { p = -3 }, flores = new Efecto { q = 2 }, violinista = new Efecto { p = -5 },
+                especiales =
+                {
+                    Pr(2, "Te reto: dame un argumento para quedarme al postre.",
+                        "Le encanta debatir. Dale un argumento sólido.",
+                        Op("Uno: hay pastel de tres leches. Dos: yo. Tres: el pastel.", TipoResp.Acertada),
+                        Op("Porque sí.", TipoResp.Trampa),
+                        Op("Objeción, su señoría: la pregunta es tendenciosa.", TipoResp.Graciosa),
+                        Op("Si te quieres ir, te entiendo.", TipoResp.Fallida)),
+                    Pr(3, "Honestamente, ¿qué opinas de mí hasta ahorita?",
+                        "Odia los rodeos. Sé directo.",
+                        Op("Que eres brillante y un poco aterradora. Me gusta.", TipoResp.Acertada),
+                        Op("Que eres muy linda.", TipoResp.Neutral),
+                        Op("Que deberías relajarte un poquito.", TipoResp.Trampa),
+                        Op("Que me ganarías un juicio y una carrera.", TipoResp.Graciosa)),
+                },
+            },
+            new Personaje
+            {
+                id = 'X', nombre = "Ximena", paciencia = 60, tiempo = 9,
+                descripcion = "24 años, baterista de una banda de punk. Odia todo lo fresa.",
+                saludo = "Qué onda. Si esto se pone cursi, me voy por la ventana. Es en serio.",
+                perfecta = "Mi banda toca en un bar en media hora. Vienes, ¿verdad? No era pregunta.",
+                victoria = "Va, pásame tu número. Pero no me mandes stickers.",
+                derrota = "Nah. No hubo química, carnal.",
+                descubre = "¿Esto es un reality? ¿Esa camioneta es de la tele? Me voy.",
+                vete = "Ya me aburrí. Bye.",
+                look = new Look { piel = Piel(0), ropa = Col(0.12f, 0.12f, 0.14f), ropa2 = Col(0.3f, 0.3f, 0.36f), pelo = Col(1f, 0.35f, 0.6f),
+                                  prenda = Prenda.Chamarra, peinado = Peinado.Mohicano, accesorios = Accesorio.Arracadas, cara = "" },
+                tono = 0.9f, humor = 10, cursi = new Efecto { p = -5 }, flores = new Efecto { p = -3 }, violinista = new Efecto { q = -3, p = -5 },
+                sarcastica = true, mamaIgual = true,
+                especiales =
+                {
+                    Pr(2, "¿Alguna vez has salido de un concierto con un ojo morado?",
+                        "Es baterista punk. Nada de fresa.",
+                        Op("Dos veces. Y volvería.", TipoResp.Acertada),
+                        Op("Uy no, a mí me gusta la música tranquila.", TipoResp.Fallida),
+                        Op("Me regañó mi mamá por ir a uno. ¿Cuenta?", TipoResp.Graciosa),
+                        Op("Eso suena peligroso, ¿no?", TipoResp.Trampa)),
+                    Pr(3, "Si fueras un instrumento, ¿cuál serías?",
+                        "No digas el violín, por favor.",
+                        Op("La batería: ruidoso, pero con ritmo.", TipoResp.Acertada),
+                        Op("El violín, romántico y elegante.", TipoResp.Trampa),
+                        Op("El triángulo. Discreto, pero necesario.", TipoResp.Graciosa),
+                        Op("Ninguno, no sé tocar nada.", TipoResp.Neutral)),
+                },
+            },
+            new Personaje
+            {
+                id = 'C', nombre = "Camila", paciencia = 90, tiempo = 12,
+                descripcion = "29 años, maestra de kínder. Paciente, tierna y muy observadora.",
+                saludo = "¡Hola! Perdón si huelo a plastilina, hoy hicimos dinosaurios.",
+                perfecta = "Te ganaste una estrellita dorada. ¿Vamos por un helado?",
+                victoria = "Me la pasé muy bien. Te dejo mi número, con carita feliz.",
+                derrota = "Eres lindo, pero no sé... Gracias por la cena.",
+                descubre = "¿Esa camioneta nos está siguiendo? Voy a llamar a la directora.",
+                vete = "Perdón, se me hizo tarde. Mañana tengo junta de padres.",
+                look = new Look { piel = Piel(2), ropa = Col(1f, 0.82f, 0.3f), ropa2 = Col(0.3f, 0.5f, 0.8f), pelo = Col(0.35f, 0.18f, 0.08f),
+                                  prenda = Prenda.Blusa, peinado = Peinado.Trenza, accesorios = Accesorio.Flor, cara = "" },
+                tono = 1.2f, humor = 7, cursi = new Efecto { q = 8, p = 3 }, flores = new Efecto { q = 8 }, violinista = new Efecto { q = 6 },
+                especiales =
+                {
+                    Pr(2, "Mis alumnos me preguntaron si hoy tenía una cita. ¿Qué les digo el lunes?",
+                        "Es maestra de kínder. Ternura al máximo.",
+                        Op("Que te portaste muy bien y te ganaste una estrellita.", TipoResp.Acertada),
+                        Op("Que no es asunto suyo.", TipoResp.Trampa),
+                        Op("Que saliste con un señor muy guapo y muy simpático.", TipoResp.Graciosa),
+                        Op("Lo que tú quieras.", TipoResp.Neutral)),
+                    Pr(3, "¿Tú quieres tener hijos algún día?",
+                        "Quiere una familia, pero sin presión.",
+                        Op("Algún día sí, sin prisas.", TipoResp.Acertada),
+                        Op("¡Ya! Mañana, si quieres.", TipoResp.Trampa),
+                        Op("Ya tengo tres... perros.", TipoResp.Graciosa),
+                        Op("No, los niños me dan miedo.", TipoResp.Fallida)),
+                },
+            },
+            new Personaje
+            {
+                id = 'P', nombre = "Paola", paciencia = 65, tiempo = 9, menuMult = 2,
+                descripcion = "35 años, dueña de una cadena de tamalerías. Trabajadora y nada presumida.",
+                saludo = "Buenas. Vengo de cerrar caja, así que si me ves contando con los dedos, no te asustes.",
+                perfecta = "Ven, te invito un champurrado. Del bueno, del mío.",
+                victoria = "Te doy mi número. Y un descuento del 10 %.",
+                derrota = "Buen intento, joven. Que te vaya bien.",
+                descubre = "En mi negocio sé cuando me quieren ver la cara. Y esa camioneta me la está viendo.",
+                vete = "El tiempo es dinero y esto no está rindiendo. Me voy.",
+                look = new Look { piel = Piel(3), ropa = Col(0.25f, 0.65f, 0.4f), ropa2 = Col(0.15f, 0.35f, 0.25f), pelo = Col(0.08f, 0.06f, 0.06f),
+                                  prenda = Prenda.Vestido, peinado = Peinado.Chongo, accesorios = Accesorio.Collar, cara = "", ancho = 1.15f },
+                tono = 0.9f,
+                especiales =
+                {
+                    Pr(2, "Yo empecé vendiendo tamales en una esquina. ¿Tú qué harías con un millón de pesos?",
+                        "Es empresaria. Habla de invertir, no de gastar.",
+                        Op("Lo invertiría en un negocio... ¿me asesoras?", TipoResp.Acertada),
+                        Op("Un carro deportivo y un viaje a Las Vegas.", TipoResp.Trampa),
+                        Op("Tamales. Muchos tamales.", TipoResp.Graciosa),
+                        Op("Lo guardaría en el banco.", TipoResp.Neutral)),
+                    Pr(3, "¿Verde, rojo o de rajas?",
+                        "Pregunta trampa: ella vende de los tres. ¡Di que todos!",
+                        Op("Los tres. No discrimino a ningún tamal.", TipoResp.Acertada),
+                        Op("De dulce, obvio.", TipoResp.Fallida),
+                        Op("Guajolota con atole, campeona.", TipoResp.Graciosa),
+                        Op("No me gustan los tamales.", TipoResp.Trampa)),
+                },
+            },
+            new Personaje
+            {
+                id = 'F', nombre = "Fernanda", paciencia = 70, tiempo = 10,
+                descripcion = "27 años, streamer de videojuegos. Competitiva y habla en memes.",
+                saludo = "Hola. Si te digo que tengo 40 mil suscriptores, ¿te intimida o te emociona?",
+                perfecta = "GG. ¿Vamos por unas maquinitas? Te dejo ganar una. Una.",
+                victoria = "Agrégame. Pero si me ganas, te bloqueo.",
+                derrota = "Esta partida fue puro lag. Adiós.",
+                descubre = "¡Me están espiando! ¡Esa camioneta es de la competencia!",
+                vete = "Me desconecto. Bye.",
+                look = new Look { piel = Piel(4), ropa = Col(0.5f, 0.3f, 0.85f), ropa2 = Col(0.15f, 0.15f, 0.2f), pelo = Col(0.3f, 0.5f, 0.95f),
+                                  prenda = Prenda.Sudadera, peinado = Peinado.ChonguitosDobles, accesorios = Accesorio.Audifonos, cara = "" },
+                tono = 1.15f, humor = 12, cursi = new Efecto { p = -3 }, flores = new Efecto(), violinista = new Efecto { p = -5 },
+                especiales =
+                {
+                    Pr(2, "Te reto a una partida en mi celular. El que pierda paga el postre.",
+                        "Es streamer. Acepta el reto con confianza.",
+                        Op("Acepto. Prepárate para perder con honor.", TipoResp.Acertada),
+                        Op("No juego cosas de niños.", TipoResp.Trampa),
+                        Op("Déjame ganar, es mi cumpleaños. No es mi cumpleaños.", TipoResp.Graciosa),
+                        Op("Mejor no, soy malísimo.", TipoResp.Neutral)),
+                    Pr(3, "¿Y cuál es tu personaje favorito para jugar?",
+                        "Pregunta de gamer: di tu personaje favorito con orgullo.",
+                        Op("El que esté más roto esta semana.", TipoResp.Acertada),
+                        Op("¿Personaje? Yo nomás juego al buscaminas.", TipoResp.Fallida),
+                        Op("Mi mamá: siempre me revive.", TipoResp.Graciosa),
+                        Op("Yo juego para relajarme, no tengo favorito.", TipoResp.Neutral)),
+                },
+            },
+            new Personaje
+            {
+                id = 'A', nombre = "Andrea", paciencia = 50, tiempo = 9, sospechaMult = 1.2f,
+                descripcion = "32 años, doctora de urgencias. Lleva 30 horas despierta y tiene humor negro.",
+                saludo = "Hola. Si me quedo dormida a media frase, tómame el pulso y sigue platicando.",
+                perfecta = "Me despertaste más que tres cafés. ¿Un último café, de verdad?",
+                victoria = "Este es mi número. Si te contesto a las 4 am, es normal.",
+                derrota = "Diagnóstico: cero química. Lo siento.",
+                descubre = "Tengo ojo clínico: esa camioneta está llena de gente viéndonos.",
+                vete = "Me llamaron del hospital. Bueno, no. Pero me voy.",
+                look = new Look { piel = Piel(1), ropa = Col(0.3f, 0.75f, 0.75f), ropa2 = Col(0.25f, 0.6f, 0.62f), pelo = Col(0.1f, 0.08f, 0.08f),
+                                  prenda = Prenda.Playera, peinado = Peinado.MediaCola, cara = "" },
+                tono = 0.95f, humor = 10,
+                especiales =
+                {
+                    Pr(2, "Llevo 30 horas despierta. Si me duermo en el postre, no lo tomes personal.",
+                        "Viene de guardia. Sé comprensivo.",
+                        Op("Te pido un café doble y te cuido el sueño.", TipoResp.Acertada),
+                        Op("¿Tan aburrido estoy?", TipoResp.Fallida),
+                        Op("Si te duermes, te despierto con el desfibrilador.", TipoResp.Graciosa),
+                        Op("Deberías haber cancelado.", TipoResp.Trampa)),
+                    Pr(3, "¿Te desmayas con la sangre?",
+                        "Es doctora. No le cuentes tus achaques.",
+                        Op("Un poquito. Pero por ti aguanto.", TipoResp.Acertada),
+                        Op("Oye, ya que eres doctora, me duele aquí...", TipoResp.Trampa),
+                        Op("Solo con la mía.", TipoResp.Graciosa),
+                        Op("No sé, nunca he visto.", TipoResp.Neutral)),
+                },
+            },
+            new Personaje
+            {
+                id = 'G', nombre = "Gaby", paciencia = 80, tiempo = 11,
+                descripcion = "23 años, estudiante de arte. Distraída, poética y muy dramática.",
+                saludo = "Hola... perdón, estaba viendo cómo la luz de la vela pinta tu cara. Hola.",
+                perfecta = "Quiero pintar esta noche entera. ¿Me acompañas a ver el amanecer?",
+                victoria = "Te dejo mi número escrito en una servilleta. Es arte, no la tires.",
+                derrota = "Fue bonito, como un boceto que no se terminó.",
+                descubre = "¿Esto es un performance? ¿Me están filmando para una instalación?",
+                vete = "Necesito ir a llorar a mi taller. Adiós.",
+                look = new Look { piel = Piel(3), ropa = Col(1f, 0.8f, 0.25f), ropa2 = Col(0.3f, 0.45f, 0.75f), pelo = Col(0.75f, 0.2f, 0.15f),
+                                  prenda = Prenda.Overol, peinado = Peinado.Rizos, accesorios = Accesorio.Diadema, cara = "" },
+                tono = 1.2f, cursi = new Efecto { q = 10, p = 5 }, flores = new Efecto { q = 8 }, violinista = new Efecto { q = 12 },
+                especiales =
+                {
+                    Pr(2, "Si nuestra cita fuera una pintura, ¿de qué color sería?",
+                        "Es artista. Contesta con imaginación.",
+                        Op("Rosa con dorado, como la luz de la vela.", TipoResp.Acertada),
+                        Op("Café, como la mesa.", TipoResp.Fallida),
+                        Op("Gris, como mi cuenta del banco.", TipoResp.Graciosa),
+                        Op("No sé nada de arte.", TipoResp.Trampa)),
+                    Pr(3, "¿Me dejarías dibujarte?",
+                        "Quiere dibujarte. Di que sí, con gusto.",
+                        Op("Me encantaría. ¿Poso así?", TipoResp.Acertada),
+                        Op("Solo si me dibujas más guapo.", TipoResp.Graciosa),
+                        Op("¿Cuánto me vas a cobrar?", TipoResp.Fallida),
+                        Op("Mejor otro día, me da pena.", TipoResp.Neutral)),
+                },
+            },
+            new Personaje
+            {
+                id = 'J', nombre = "Jimena", paciencia = 70, tiempo = 8,
+                descripcion = "28 años, coach de crossfit. Energía infinita: todo es un reto.",
+                saludo = "¡Hola! Vine corriendo. Literal, vine corriendo desde mi casa. ¿Calentamos?",
+                perfecta = "Esto merece otra ronda. ¿Vamos a caminar al parque? ¡Rápido!",
+                victoria = "Toma mi número. Mañana te mando la rutina.",
+                derrota = "No te veo con condición para esto. ¡Suerte!",
+                descubre = "¡Esa camioneta lleva 40 minutos estacionada! Yo cuento los minutos, siempre.",
+                vete = "Se me enfrió el músculo. Me voy.",
+                look = new Look { piel = Piel(2), ropa = Col(0.95f, 0.3f, 0.3f), ropa2 = Col(0.15f, 0.15f, 0.2f), pelo = Col(0.85f, 0.65f, 0.3f),
+                                  prenda = Prenda.Playera, peinado = Peinado.MediaCola, accesorios = Accesorio.Diadema, cara = "", ancho = 1.15f },
+                tono = 1.05f, humor = 7, cursi = new Efecto { q = 2 },
+                especiales =
+                {
+                    Pr(2, "¿Cuántas lagartijas haces seguidas?",
+                        "Es coach. Ni presumas ni te achiques.",
+                        Op("Las suficientes. Pero me encantaría que me entrenaras.", TipoResp.Acertada),
+                        Op("Cien, sin sudar.", TipoResp.Trampa),
+                        Op("Una, y me tomo una foto.", TipoResp.Graciosa),
+                        Op("Uff, ninguna.", TipoResp.Fallida)),
+                    Pr(3, "Mañana a las 6 de la mañana entreno en el parque. ¿Vienes?",
+                        "Acepta, aunque sufras.",
+                        Op("Ahí estaré. Con café, pero ahí estaré.", TipoResp.Acertada),
+                        Op("¿Las 6 de la mañana existen?", TipoResp.Graciosa),
+                        Op("Mejor otro plan, ¿no?", TipoResp.Fallida),
+                        Op("Solo si después vamos por tacos.", TipoResp.Neutral)),
+                },
+            },
+            new Personaje
+            {
+                id = 'K', nombre = "Karla", paciencia = 70, tiempo = 10, sospechaMult = 2f,
+                descripcion = "34 años, investigadora de fraudes. Desconfiada: nota TODO.",
+                saludo = "Hola. Te reconocí por la descripción. Aunque en la foto eras más alto.",
+                perfecta = "Me convenciste. Y eso es muy difícil. ¿Seguimos la plática en otro lado?",
+                victoria = "Mi número. Ya revisé tus redes, por cierto. Pasaste.",
+                derrota = "Caso archivado. Cuídate.",
+                descubre = "Camioneta sin placas, cámara en la planta, audífono en tu oreja. Caso resuelto.",
+                vete = "Algo no me cuadra. Me voy.",
+                look = new Look { piel = Piel(0), ropa = Col(0.75f, 0.62f, 0.42f), ropa2 = Col(0.3f, 0.25f, 0.2f), pelo = Col(0.55f, 0.25f, 0.12f),
+                                  prenda = Prenda.Chamarra, peinado = Peinado.Bob, cara = "" },
+                tono = 0.9f, humor = 6, cursi = new Efecto { q = 2 },
+                especiales =
+                {
+                    Pr(2, "Trabajo investigando fraudes. Siempre sé cuándo alguien me miente.",
+                        "¡Cuidado! Es investigadora. No exageres nada.",
+                        Op("Entonces sabrás que estoy nervioso de verdad.", TipoResp.Acertada),
+                        Op("Yo nunca he mentido en mi vida.", TipoResp.Trampa, 10),
+                        Op("Pues yo soy agente secreto. Es broma. ¿O no?", TipoResp.Graciosa, 10),
+                        Op("Qué interesante tu trabajo.", TipoResp.Neutral)),
+                    Pr(3, "¿Por qué volteas tanto hacia la ventana?",
+                        "¡Notó algo! Distráela, no te pongas nervioso.",
+                        Op("Porque tu reflejo se ve muy bonito ahí.", TipoResp.Acertada),
+                        Op("¿Yo? No volteo a ningún lado. Nada. Nadie.", TipoResp.Trampa, 15),
+                        Op("Estaba viendo si sigue mi carro.", TipoResp.Neutral, 5),
+                        Op("Hay un gato espiándonos.", TipoResp.Graciosa)),
+                },
+            },
+            new Personaje
+            {
+                id = 'N', nombre = "Natalia", paciencia = 75, tiempo = 10,
+                descripcion = "26 años, bailarina de cumbia. Alegre, y no soporta a los aburridos.",
+                saludo = "¡Hola! Ay, ¿oyes esa música? No puedo estar quieta, perdón.",
+                perfecta = "¡Vámonos a bailar! Conozco un salón que cierra hasta que salga el sol.",
+                victoria = "Toma mi número. Y practica tus pasos, eh.",
+                derrota = "No hubo ritmo, ¿verdad? Nos vemos.",
+                descubre = "¿Ustedes me están grabando para un concurso de baile? ¡¿Sin avisarme?!",
+                vete = "Me voy, aquí ni la música me ayuda.",
+                look = new Look { piel = Piel(2), ropa = Col(0.9f, 0.15f, 0.25f), ropa2 = Col(0.4f, 0.05f, 0.1f), pelo = Col(0.1f, 0.07f, 0.06f),
+                                  prenda = Prenda.Vestido, peinado = Peinado.Largo, accesorios = Accesorio.Flor | Accesorio.Arracadas, cara = "" },
+                tono = 1.1f, humor = 8, cursi = new Efecto { q = 5 }, flores = new Efecto { q = 5 }, violinista = new Efecto { q = 3 },
+                especiales =
+                {
+                    Pr(2, "¿Sabes bailar?",
+                        "Es bailarina. Muestra ganas, aunque no sepas.",
+                        Op("Poquito, pero tú me enseñas, ¿va?", TipoResp.Acertada),
+                        Op("No, bailar es ridículo.", TipoResp.Trampa),
+                        Op("Solo el baile del gusanito.", TipoResp.Graciosa),
+                        Op("Mmm, más o menos.", TipoResp.Neutral)),
+                    Pr(3, "Si suena una cumbia ahorita, ¿te paras a bailar conmigo?",
+                        "¡Di que sí!",
+                        Op("Ya me estoy parando.", TipoResp.Acertada),
+                        Op("Aquí no, qué pena.", TipoResp.Fallida),
+                        Op("Solo si nadie nos graba. Bueno, que nos graben.", TipoResp.Graciosa),
+                        Op("Mejor en otra ocasión.", TipoResp.Neutral)),
+                },
+            },
+        };
+        var d = new Dictionary<char, Personaje>();
+        foreach (var x in l) d[x.id] = x;
+        return d;
+    }
+
+    public static string[] OpcionesDe(string clave) => Valores.TryGetValue(clave, out var v) ? v : new string[0];
 
     static readonly Dictionary<string, string[]> Valores = new Dictionary<string, string[]>
     {
@@ -152,7 +598,7 @@ public static class Datos
     {
         var e = new Dictionary<string, string>();
         foreach (var kv in Valores) e[kv.Key] = Elegir(r, kv.Value);
-        if (pj == 'M') while (e["mascota"] == "es alérgica") e["mascota"] = Elegir(r, Valores["mascota"]);
+        if (Personajes[pj].amaAnimales) while (e["mascota"] == "es alérgica") e["mascota"] = Elegir(r, Valores["mascota"]);
         while (e["odia"] == e["comida"] || Contiene_(e["odia"], e["comida"])) e["odia"] = Elegir(r, Valores["odia"]);
         return e;
     }
@@ -165,6 +611,13 @@ public static class Datos
             pasos.Add(new Paso { tipo = TipoPaso.Pregunta, fase = fase, texto = texto, pista = pista, opciones = Barajar(r, ops.ToList()) });
         void PL(int fase, string texto, string clave, string pista) =>
             pasos.Add(new Paso { tipo = TipoPaso.Platica, fase = fase, texto = texto, clave = clave, pista = pista });
+        void Especiales(int fase)
+        {
+            foreach (var x in Personajes[pj].especiales)
+                if (x.fase == fase)
+                    pasos.Add(new Paso { tipo = x.tipo, fase = x.fase, texto = x.texto, clave = x.clave, pista = x.pista,
+                                         opciones = x.opciones != null ? Barajar(r, x.opciones) : null });
+        }
 
         // ---------- FASE 1 ----------
         var platosOk = Valores["comida"].Where(c => c != e["comida"] && !Contiene_(e["odia"], c)).ToList();
@@ -187,20 +640,22 @@ public static class Datos
             Op("¡Shots para todos! Hoy invito yo... bueno, tú.", TipoResp.Trampa));
 
         P(1, "Bueno, ¿y qué música escuchas?",
-            $"Escucha {e["musica"]}." + (pj == 'V' ? " Odia a la gente sin personalidad." : ""),
+            $"Escucha {e["musica"]}." + (Personajes[pj].sarcastica ? " Odia a la gente sin personalidad." : ""),
             Op($"Últimamente mucho {e["musica"]}.", TipoResp.Acertada),
             Op($"Puro {Otro(r, Valores["musica"], e["musica"])}, sin pena.", TipoResp.Fallida),
-            Op("Lo que esté de moda, no me complico.", pj == 'V' ? TipoResp.Trampa : TipoResp.Neutral),
+            Op("Lo que esté de moda, no me complico.", Personajes[pj].sarcastica ? TipoResp.Trampa : TipoResp.Neutral),
             Op("Solo escucho el sonido de mi propio éxito.", TipoResp.Graciosa));
 
         string m = e["mascota"];
         TipoResp Masc(bool ok) => ok ? TipoResp.Acertada : TipoResp.Fallida;
         P(1, "¿Te gustan los animales?",
-            $"Ella {m}." + (pj == 'M' ? " ¡Es veterinaria!" : ""),
+            $"Ella {m}." + (Personajes[pj].amaAnimales ? " ¡Ama a los animales!" : ""),
             Op("Soy más de perros, la verdad.", Masc(m == "tiene perro" || m == "quiere un perro")),
             Op("Soy de gatos, sin duda.", Masc(m == "tiene gato")),
             Op("Mi sueño es tener un ajolote.", Masc(m == "tiene un ajolote")),
-            Op("Los animales están bien... pero lejos.", m == "es alérgica" ? TipoResp.Acertada : (pj == 'M' ? TipoResp.Trampa : TipoResp.Fallida)));
+            Op("Los animales están bien... pero lejos.", m == "es alérgica" ? TipoResp.Acertada : (Personajes[pj].amaAnimales ? TipoResp.Trampa : TipoResp.Fallida)));
+
+        Extras(pasos, 1, 2, pj, e, r);
 
         // ---------- FASE 2 ----------
         string exFrase = e["ex"] == "su compañero de trabajo" ? "mi compañero de trabajo" : e["ex"];
@@ -255,38 +710,11 @@ public static class Datos
             Op("¿Cuál de todas?", TipoResp.Trampa),
             Op("Solo para devolverle su ajolote.", TipoResp.Graciosa));
 
-        if (pj == 'V')
-        {
-            P(2, "Ay, qué bueno que me trajiste a un lugar tan... tranquilo. Me encanta el olor a fritura.",
-                "¡Es sarcasmo! Síguele el juego.",
-                Op("Sí, pedí que le pusieran extra fritura solo para ti.", TipoResp.Acertada),
-                Op("¿En serio te gusta? ¡Qué bueno!", TipoResp.Trampa),
-                Op("Perdón, ¿nos cambiamos de lugar?", TipoResp.Neutral),
-                Op("Es mi perfume, de hecho.", TipoResp.Graciosa));
-        }
-        else if (pj == 'R')
-        {
-            P(2, "Pregunta seria: ¿sabes cocinar?",
-                "Es chef. No le presumas, pídele que te enseñe.",
-                Op("Poquito, pero me encantaría que me enseñaras.", TipoResp.Acertada),
-                Op("Sí, soy mejor que cualquier chef. Sin ofender.", TipoResp.Trampa),
-                Op("Hago unos huevos estrellados legendarios.", TipoResp.Graciosa),
-                Op("No, para eso existen las apps.", TipoResp.Fallida));
-        }
-        else
-        {
-            PL(2, "...y por eso desde que se murió mi abuelita no he vuelto a hacer pan de muerto. Era nuestra tradición.",
-                "abuelita", "Lo de su abuelita es importante, no lo olvides.");
-            P(2, "Si desapareciera alguien en este restaurante, ¿quién crees que fue?",
-                "Ama el true crime. ¡Pero no te pongas nervioso!",
-                Op("Yo te ayudaría a resolver el caso. Tú de detective, yo de asistente.", TipoResp.Acertada),
-                Op("El mesero. Definitivamente el mesero.", TipoResp.Graciosa),
-                Op("Qué pregunta tan rara...", TipoResp.Fallida),
-                Op("Nadie, aquí todo es normal, no hay nadie raro, nadie nos está viendo.", TipoResp.Trampa, 15));
-        }
+        Especiales(2);
+        Extras(pasos, 2, 3, pj, e, r);
 
         P(2, "¿Y qué buscas tú en una relación?",
-            pj == 'M' ? "Le encantan las cursilerías." : "Sé tú mismo. Nada de cursilerías.",
+            Personajes[pj].cursi.q >= 8 ? "Le encantan las cursilerías." : "Sé tú mismo. Nada de cursilerías.",
             Op("Alguien con quien pueda ser yo mismo.", TipoResp.Acertada),
             Op("Alguien que me haga de comer y no pregunte mucho.", TipoResp.Trampa),
             Op("Encontrar a mi alma gemela... y creo que ya la vi.", TipoResp.Cursi),
@@ -325,33 +753,8 @@ public static class Datos
             Op("Mi sueño ya se está cumpliendo esta noche.", TipoResp.Cursi),
             Op("Ganarle a mi primo en FIFA. Algún día.", TipoResp.Graciosa));
 
-        if (pj == 'V')
-        {
-            P(3, "Wow, ¿hasta ahorita no has visto tu celular? Voy a llamar a la prensa.",
-                "Otra vez sarcasmo.",
-                Op("Ya avisé a los periódicos, salgo mañana en primera plana.", TipoResp.Acertada),
-                Op("Sí, es que para mí es muy importante estar presente.", TipoResp.Trampa),
-                Op("Jaja, perdón.", TipoResp.Neutral),
-                Op("Lo dejé en la camioneta. Digo, en mi casa. En mi casa.", TipoResp.Graciosa, 10));
-        }
-        else if (pj == 'R')
-        {
-            P(3, "*Se cae una copa en otra mesa.* Uy. Ese mesero no dura ni la semana en mi cocina.",
-                "Pregúntale de su trabajo, le encanta.",
-                Op("¿Eres de las jefas que gritan o de las que dan miedo en silencio?", TipoResp.Acertada),
-                Op("Pobre, a cualquiera le pasa.", TipoResp.Neutral),
-                Op("Fui yo, le metí el pie.", TipoResp.Graciosa, 5),
-                Op("Deberías ir a ayudarle, ¿no?", TipoResp.Trampa));
-        }
-        else
-        {
-            P(3, "¿Te acuerdas de lo que te conté de mi abuelita?",
-                "¿Qué te contó de su abuelita?",
-                Op("Claro. Si quieres, un día hacemos pan juntos.", TipoResp.Acertada, 0, "abuelita"),
-                Op("¿Tu abuelita la que hacía tamales?", TipoResp.Trampa),
-                Op("Sí, sí, claro.", TipoResp.Neutral),
-                Op("Que era bien buena para el dominó, ¿no?", TipoResp.Fallida));
-        }
+        Especiales(3);
+        Extras(pasos, 3, 2, pj, e, r);
 
         pasos.Add(new Paso { tipo = TipoPaso.Despedida, fase = 3 });
         return pasos;
@@ -365,9 +768,9 @@ public static class Datos
             case TipoResp.Acertada: return new Efecto { q = 10, p = 5 };
             case TipoResp.Fallida: return new Efecto { p = -3 };
             case TipoResp.Neutral: return new Efecto { q = 2 };
-            case TipoResp.Graciosa: return pj == 'V' ? new Efecto { q = 12, p = 3 } : new Efecto { q = 6, p = 3 };
+            case TipoResp.Graciosa: return new Efecto { q = Personajes[pj].humor, p = 3 };
             case TipoResp.Trampa: return new Efecto { q = -5, rf = 1 };
-            case TipoResp.Cursi: return pj == 'M' ? new Efecto { q = 10, p = 5 } : pj == 'V' ? new Efecto { p = -5 } : new Efecto { q = 2 };
+            case TipoResp.Cursi: return Personajes[pj].cursi;
         }
         return new Efecto();
     }
@@ -379,7 +782,7 @@ public static class Datos
         {
             case "plato":
                 if (it.nombre == e["comida"]) return new Efecto { q = 8 * mult };
-                if (Contiene_(e["odia"], it.nombre)) return new Efecto { rf = 1, p = pj.id == 'R' ? -5 : 0 };
+                if (Contiene_(e["odia"], it.nombre)) return new Efecto { rf = 1, p = pj.menuMult > 1 ? -5 : 0 };
                 return new Efecto();
             case "bebida":
                 bool noToma = e["bebida"] == "sin alcohol";
@@ -388,8 +791,8 @@ public static class Datos
                 if (it.nombre == e["bebida"]) return new Efecto { q = 8 * mult };
                 return new Efecto();
             case "postre": return new Efecto { q = 3 * mult };
-            case "flores": return pj.id == 'M' ? new Efecto { q = 8 } : pj.id == 'V' ? new Efecto { p = -3 } : new Efecto { q = 3 };
-            case "violinista": return pj.id == 'M' ? new Efecto { q = 12 } : pj.id == 'V' ? new Efecto { q = -3, p = -5 } : new Efecto { p = -5 };
+            case "flores": return pj.flores;
+            case "violinista": return pj.violinista;
         }
         return new Efecto();
     }
@@ -402,9 +805,11 @@ public static class Datos
             case TipoResp.Acertada: l = new[] { "¡No manches, yo también!", "Ok, me caes bien.", "¡Exacto! Por fin alguien que entiende." }; break;
             case TipoResp.Fallida: l = new[] { "Ah... ok.", "Mmm, yo no tanto.", "Bueno... cada quien." }; break;
             case TipoResp.Neutral: l = new[] { "Ajá.", "Mmm, ok.", "Ya veo." }; break;
-            case TipoResp.Graciosa: l = pj == 'V' ? new[] { "Jajaja, ok, eso sí me dio risa.", "Eres raro. Me gusta." } : new[] { "¡Jajaja! ¿Qué?", "Ay, no, jajaja." }; break;
+            case TipoResp.Graciosa: l = Personajes[pj].humor >= 10 ? new[] { "Jajaja, ok, eso sí me dio risa.", "Eres raro. Me gusta." } : new[] { "¡Jajaja! ¿Qué?", "Ay, no, jajaja." }; break;
             case TipoResp.Trampa: l = new[] { "...ok.", "Wow. Ok.", "Eso fue... interesante. Y no en el buen sentido." }; break;
-            default: l = pj == 'M' ? new[] { "¡Aaay, qué lindo!" } : pj == 'V' ? new[] { "Ugh. No." } : new[] { "Je. Ok." }; break;
+            default:
+                var c = Personajes[pj].cursi;
+                l = c.q >= 8 ? new[] { "¡Aaay, qué lindo!", "Ay, me derrito." } : c.p < 0 ? new[] { "Ugh. No.", "¿Neta?" } : new[] { "Je. Ok." }; break;
         }
         return Elegir(r, l);
     }

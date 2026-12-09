@@ -11,13 +11,10 @@ public class Ella : MonoBehaviour
     public Transform cabeza;
     public Renderer caraOjos, caraBoca, caraRostro;
     public Transform mirarA;
+    [HideInInspector] public Transform mirarAlterno;   // a veces voltea a otro lado (la ventana)
 
-    [Header("Cada personaje (0 Valeria, 1 Renata, 2 Mariana)")]
-    public GameObject[] looks;        // cuerpo, ropa y brazos
-    public GameObject[] peinados;     // pelo y accesorios (van dentro de la cabeza)
-    public Transform[] cuerpos;
-    public float[] alturaCabeza;
-    public Texture2D[] rostros;       // delineado, curita, lentes...
+    [Header("Detalles dibujados de la cara: 0 Valeria, 1 Renata, 2 Mariana")]
+    public Texture2D[] rostros;
 
     [Header("Caras dibujadas, en el orden de Expresion")]
     public Texture2D[] ojos, ojosCerrados, bocas, bocasAbiertas;
@@ -27,7 +24,8 @@ public class Ella : MonoBehaviour
     public bool hablando;
 
     public Expresion Actual { get; private set; }
-    public int Personaje { get; private set; } = -1;
+    public char Personaje { get; private set; }
+    PartesMuneco partes;
 
     Transform cuerpo;
     Vector3 cuerpoEscala, cuerpoPos, cabezaEscala;
@@ -40,7 +38,7 @@ public class Ella : MonoBehaviour
     {
         mpb = new MaterialPropertyBlock();
         cabezaEscala = cabeza.localScale;
-        if (Personaje < 0) SetPersonaje('V');
+        if (Personaje == default(char)) SetPersonaje('V');
     }
 
     void Start()
@@ -50,22 +48,24 @@ public class Ella : MonoBehaviour
         Expresar(Expresion.Neutral, 0);
     }
 
-    // Cambia el cuerpo, peinado y detalles de la cara según la cita elegida.
+    // Arma el cuerpo, la ropa y el peinado de la cita elegida con la fábrica de muñecos.
     public void SetPersonaje(char id)
     {
-        int i = id == 'R' ? 1 : id == 'M' ? 2 : 0;
-        if (i == Personaje) return;
-        Personaje = i;
-        for (int k = 0; k < looks.Length; k++)
-        {
-            looks[k].SetActive(k == i);
-            peinados[k].SetActive(k == i);
-        }
-        cuerpo = cuerpos[i];
+        if (id == Personaje) return;
+        if (!Datos.Personajes.TryGetValue(id, out var pj)) return;
+        Personaje = id;
+        tonoVoz = pj.tono;
+        if (partes == null) partes = Munecos.Partes(transform);
+        Munecos.Vestir(partes, pj.look, Pose.SentadoMesa);
+        cabeza.localRotation = Quaternion.identity;
+        cuerpo = partes.cuerpo;
         cuerpoEscala = cuerpo.localScale; cuerpoPos = cuerpo.localPosition; cuerpoRot = cuerpo.localRotation;
-        cabeza.localPosition = new Vector3(0, alturaCabeza[i], 0);
-        Poner(caraRostro, rostros[i]);
+        Poner(caraRostro, pj.rostro >= 0 && pj.rostro < rostros.Length ? rostros[pj.rostro] : null);
+        mirada = cabeza.GetComponentInChildren<Mirada>();
+        if (!mirada && partes != null && partes.cabeza) mirada = partes.cabeza.GetComponent<Mirada>();
+        if (caraRostro) { var lp = caraRostro.transform.localPosition; lp.z = Munecos.TamCabeza.z / 2 + 0.05f; caraRostro.transform.localPosition = lp; }
     }
+    Mirada mirada;
 
     public void Expresar(Expresion e, float duracion = 2.5f)
     {
@@ -87,6 +87,7 @@ public class Ella : MonoBehaviour
     // Reacción completa a una respuesta: cara, partículas y sonido.
     public void Reaccionar(TipoResp tipo, char personaje)
     {
+        var cursi = Datos.Personajes[personaje].cursi;
         Vector3 sobreCabeza = cabeza.position + Vector3.up * 0.4f;
         switch (tipo)
         {
@@ -101,8 +102,8 @@ public class Ella : MonoBehaviour
                 StartCoroutine(Reir());
                 break;
             case TipoResp.Cursi:
-                if (personaje == 'M') { Expresar(Expresion.Enamorada, 3.5f); Efectos.Estallido(sobreCabeza, TipoEfecto.Corazones, 14); Sonidos.I?.Ding(); }
-                else if (personaje == 'V') { Expresar(Expresion.Molesta); Efectos.Estallido(sobreCabeza, TipoEfecto.Gota, 3); }
+                if (cursi.q >= 8) { Expresar(Expresion.Enamorada, 3.5f); Efectos.Estallido(sobreCabeza, TipoEfecto.Corazones, 14); Sonidos.I?.Ding(); }
+                else if (cursi.p < 0) { Expresar(Expresion.Molesta); Efectos.Estallido(sobreCabeza, TipoEfecto.Gota, 3); }
                 else Expresar(Expresion.Neutral);
                 break;
             case TipoResp.Fallida:
@@ -136,6 +137,7 @@ public class Ella : MonoBehaviour
 
         // ---- Cara ----
         int e = (int)Actual;
+        if (mirada) { mirada.objetivo = mirarAlterno ? mirarAlterno : mirarA; mirada.Preset(Actual); }
         if (Time.time > siguienteParpadeo) { parpadeo = 0.12f; siguienteParpadeo = Time.time + Random.Range(2f, 5f); }
         parpadeo -= Time.deltaTime;
         var ojosAhora = parpadeo > 0 ? ojosCerrados[e] : ojos[e];
@@ -146,9 +148,10 @@ public class Ella : MonoBehaviour
         if (bocaAhora != bocaPuesta) { Poner(caraBoca, bocaAhora); bocaPuesta = bocaAhora; }
 
         // ---- Cabeza: te ve, ladea la cabeza y rebota al cambiar de cara ----
-        if (mirarA)
+        var mira = mirarAlterno ? mirarAlterno : mirarA;
+        if (mira)
         {
-            Vector3 d = mirarA.position - cabeza.position;
+            Vector3 d = mira.position - cabeza.position;
             d.y *= 0.5f;
             if (d.sqrMagnitude > 0.01f)
             {
@@ -183,7 +186,7 @@ public class Ella : MonoBehaviour
     public void VistaPrevia(char id, Expresion e, bool bocaAbierta = false)
     {
         if (mpb == null) mpb = new MaterialPropertyBlock();
-        Personaje = -1;
+        Personaje = default(char);
         SetPersonaje(id);
         Actual = e;
         Poner(caraOjos, ojos[(int)e]);

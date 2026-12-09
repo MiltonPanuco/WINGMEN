@@ -41,3 +41,7 @@ Capturas/
 
 # Juego armado
 Build/
+
+# Modelos de voz de Whisper: pesan demasiado para GitHub (ver StreamingAssets/whisper/LEEME.txt)
+WingmenUnity/Assets/StreamingAssets/whisper/*.bin
+WingmenUnity/Assets/StreamingAssets/whisper/*.bin.meta

@@ -24,7 +24,7 @@ public class Globo : MonoBehaviour
         transform.localScale = escala * (k * pop);
         transform.localPosition = basePos + Vector3.up * Mathf.Sin(Time.time * 2f + fase) * 0.03f;
 
-        var cam = Camera.main ? Camera.main.transform : camaraExtra;
+        var cam = Camara.Activa ? Camara.Activa : camaraExtra;
         if (cam) transform.rotation = Quaternion.LookRotation(transform.position - cam.position);
     }
 }

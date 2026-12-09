@@ -16,10 +16,11 @@ public class MenuPrincipal : MonoBehaviour
     };
     const float DuracionToma = 11f;
     const float Fundido = 0.6f;
-    const string Version = "Prototipo 0.4";
+    const string Version = "Prototipo 0.5";
 
     Pantalla pantalla = Pantalla.Principal;
     string codigo = "";
+    RolJugador rolElegido = RolJugador.Wingman;
     Camera camMenu, camPrincipal;
     AudioSource musica;
     float volumenMusica = 1f;
@@ -131,7 +132,7 @@ public class MenuPrincipal : MonoBehaviour
                   new Color(1f, 0.85f, 0.4f), TextAnchor.MiddleCenter);
         }
         else if (pantalla == Pantalla.Principal) BotonesPrincipales(x, y, ancho);
-        else PantallaWingman(x, y, ancho);
+        else PantallaWingman(x, 262, ancho);
 
         if (!string.IsNullOrEmpty(Red.I.Error))
             Texto(new Rect(x, H - 120, ancho, 50), Red.I.Error, 15, new Color(1f, 0.6f, 0.6f), TextAnchor.MiddleCenter);
@@ -146,7 +147,7 @@ public class MenuPrincipal : MonoBehaviour
         if (Boton(new Rect(x, y, ancho, 64), "Ser el Galán", "Creas la sala y vas a la cita", new Color(0.85f, 0.15f, 0.4f)))
             Red.I.CrearSala();
         y += 76;
-        if (Boton(new Rect(x, y, ancho, 64), "Unirme como Wingman", "Te subes a la Van con el código de sala", new Color(0.15f, 0.45f, 0.75f)))
+        if (Boton(new Rect(x, y, ancho, 64), "Unirme al equipo", "Wingman, Ayudante o Cliente de la barra", new Color(0.15f, 0.45f, 0.75f)))
             pantalla = Pantalla.Wingman;
         y += 76;
         if (Boton(new Rect(x, y, ancho, 50), "Practicar solo", "", new Color(1, 1, 1, 0.14f)))
@@ -161,7 +162,7 @@ public class MenuPrincipal : MonoBehaviour
 
     void PantallaWingman(float x, float y, float ancho)
     {
-        Caja(new Rect(x, y, ancho, 230), new Color(0.08f, 0.1f, 0.2f, 0.85f), 16);
+        Caja(new Rect(x, y, ancho, 394), new Color(0.08f, 0.1f, 0.2f, 0.85f), 16);
         Texto(new Rect(x + 24, y + 14, ancho - 48, 30), "<b>Código de sala</b>", 20, Color.white, TextAnchor.MiddleLeft);
         Texto(new Rect(x + 24, y + 42, ancho - 48, 24), "Pídeselo al Galán. Sin internet, escribe su IP.", 14,
               new Color(1, 1, 1, 0.65f), TextAnchor.MiddleLeft);
@@ -172,12 +173,32 @@ public class MenuPrincipal : MonoBehaviour
 
         var e = Event.current;
         bool enter = e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter);
-        if (Boton(new Rect(x + 24, y + 146, ancho - 48 - 130, 60), "Entrar a la Van", "", new Color(0.15f, 0.45f, 0.75f)) || enter)
+        // Rol que quieres (si ya está ocupado, el Galán te da otro)
+        Texto(new Rect(x + 24, y + 140, ancho - 48, 24), "<b>¿Qué quieres ser?</b>", 15, Color.white, TextAnchor.MiddleLeft);
+        var roles = new[] { (RolJugador.Wingman, "Wingman", "La consola de la Van: ves y oyes la cita"),
+                            (RolJugador.Ayudante, "Ayudante", "Descifras el expediente en la laptop"),
+                            (RolJugador.Chef, "Chef", "Cocinas lo de la cita: ni crudo ni quemado"),
+                            (RolJugador.Mesero, "Mesero", "Solo tú le llevas los platillos a la cita"),
+                            (RolJugador.DJ, "DJ", "Música y luces desde tu cabina"),
+                            (RolJugador.Cliente, "Cliente", "Te sientas en la barra, cerquita de la cita") };
+        float bw = (ancho - 48 - 16) / 3f;
+        for (int i = 0; i < roles.Length; i++)
+        {
+            var r = new Rect(x + 24 + (i % 3) * (bw + 8), y + 168 + (i / 3) * 76, bw, 70);
+            bool sel = rolElegido == roles[i].Item1;
+            bool encima = r.Contains(e.mousePosition);
+            Caja(r, sel ? new Color(0.95f, 0.7f, 0.2f) : encima ? new Color(1, 1, 1, 0.22f) : new Color(1, 1, 1, 0.1f), 12);
+            Texto(new Rect(r.x, r.y + 8, r.width, 26), roles[i].Item2, 18, sel ? Color.black : Color.white, TextAnchor.MiddleCenter, Fuentes.Titulo);
+            Texto(new Rect(r.x + 6, r.y + 32, r.width - 12, 38), roles[i].Item3, 11, sel ? new Color(0, 0, 0, 0.8f) : new Color(1, 1, 1, 0.7f), TextAnchor.UpperCenter);
+            if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { rolElegido = roles[i].Item1; Sonidos.I?.Pop(); }
+        }
+
+        if (Boton(new Rect(x + 24, y + 324, ancho - 48 - 130, 54), "Entrar", "", new Color(0.15f, 0.45f, 0.75f)) || enter)
         {
             if (enter) e.Use();
-            Red.I.Unirse(codigo);
+            Red.I.Unirse(codigo, rolElegido);
         }
-        if (Boton(new Rect(x + ancho - 24 - 120, y + 146, 120, 60), "Volver", "", new Color(1, 1, 1, 0.14f)))
+        if (Boton(new Rect(x + ancho - 24 - 120, y + 324, 120, 54), "Volver", "", new Color(1, 1, 1, 0.14f)))
             pantalla = Pantalla.Principal;
     }
 
