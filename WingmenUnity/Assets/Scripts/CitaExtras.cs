@@ -115,7 +115,7 @@ public partial class CitaManager
     {
         eventosHechos++;
         siguienteEvento = Time.time + Random.Range(70f, 110f);
-        var lista = new List<int> { 0, 1, 2, 3 };
+        var lista = new List<int> { 0, 1, 2, 3, 4, 5 };
         lista.RemoveAll(e => eventosUsados.Contains(e));
         if (Mundo.I == null) lista.Remove(2);
         if (lista.Count == 0) yield break;
@@ -126,6 +126,8 @@ public partial class CitaManager
             case 0: yield return EventoEx(); break;
             case 1: yield return EventoMesero(); break;
             case 2: yield return EventoApagon(); break;
+            case 4: yield return EventoMariachi(); break;
+            case 5: yield return EventoRosas(); break;
             default: yield return EventoRocola(); break;
         }
     }
@@ -141,18 +143,10 @@ public partial class CitaManager
     IEnumerator EventoEx()
     {
         string ex = exp != null && exp.TryGetValue("ex", out var e) ? e : "un tipo raro";
-        // Entra por la puerta y se sienta en la barra
-        var look = new Look
-        {
-            piel = Munecos.TonosPiel[rng.Next(Munecos.TonosPiel.Length)], pelo = new Color(0.1f, 0.07f, 0.05f), prenda = Prenda.Saco,
-            ropa = new Color(0.75f, 0.2f, 0.25f), ropa2 = new Color(0.15f, 0.15f, 0.2f), peinado = Peinado.Copete,
-            accesorios = Accesorio.LentesSol, cara = "galan", ancho = 1.05f, alto = 1.05f,
-        };
-        var p = Munecos.Construir(transform, "Su ex", look);
-        exObj = p.raiz.gameObject;
-        var c = exObj.AddComponent<Caminante>();
+        // Entra por la puerta y se sienta en la barra (el muñeco se manda por red: todo el equipo lo ve)
         var puerta = new Vector3(13.4f, 0, -1.2f);
-        c.Iniciar(p, puerta, 0);
+        var c = Extras.Agregar(Extras.Ex, puerta, 0);
+        exObj = c.gameObject;
         StartCoroutine(CaminarEx(c, new[] { new Vector3(13.4f, 0, 0.9f), new Vector3(13.5f, 0, 11.2f), new Vector3(11.2f, 0, 12.9f), Lugares.Bancos[3] }));
 
         ella.Expresar(Expresion.Sorprendida, 3f);
@@ -331,6 +325,16 @@ public partial class CitaManager
         Estilo.Texto(new Rect(x, r.y + 112, w, 82), Titular(), 34, col, TextAnchor.MiddleCenter, true);
         Estilo.Texto(new Rect(x + 40, r.y + 194, w - 80, 44), $"“{finFrase}”, declaró {pj.nombre} a este diario.", 17, tinta, TextAnchor.MiddleCenter, false);
         Estilo.Rect(new Rect(x, r.y + 246, w, 1), tinta);
+        if (s >= 100)
+        {
+            // Sello de exclusiva: "fotos de nuestros lectores"
+            var sello = new Rect(r.xMax - 270, r.y + 440, 210, 56);
+            var ms = GUI.matrix; GUIUtility.RotateAroundPivot(12f, sello.center);
+            Estilo.Rect(sello, new Color(0.75f, 0.1f, 0.12f, 0.9f), 6);
+            Estilo.Texto(new Rect(sello.x, sello.y + 4, sello.width, 28), "¡EXCLUSIVA!", 22, Estilo.Crema, TextAnchor.MiddleCenter, true);
+            Estilo.Texto(new Rect(sello.x, sello.y + 30, sello.width, 20), "Fotos de nuestros lectores", 12, Estilo.Crema, TextAnchor.MiddleCenter, true);
+            GUI.matrix = ms;
+        }
 
         // Columna 1: la crónica
         float cx = x, cw = w * 0.42f, top = r.y + 258;
@@ -382,6 +386,7 @@ public partial class CitaManager
         Estilo.Rect(new Rect(x, r.yMax - 76, w, 1), tinta);
         if (gano && ronda == 0)
         {
+            if (resumenProgreso != "") Estilo.Texto(new Rect(x, r.yMax - 100, w, 22), resumenProgreso, 14, new Color(0.1f, 0.4f, 0.2f), TextAnchor.MiddleLeft, true);
             Estilo.Texto(new Rect(x, r.yMax - 72, w * 0.55f, 60), $"<b>PRÓXIMAMENTE:</b> la segunda cita. {pj.nombre} ya te conoce, así que será más exigente.", 14, tinta, TextAnchor.MiddleLeft, false);
             float a = Estilo.Ficha(0, -100, "S", "Segunda cita", true), b = Estilo.Ficha(0, -100, "R", "Otra persona");
             Estilo.Ficha(x + w - a - b - 16, r.yMax - 56, "S", "Segunda cita", true);
@@ -389,6 +394,7 @@ public partial class CitaManager
         }
         else
         {
+            if (resumenProgreso != "") Estilo.Texto(new Rect(x, r.yMax - 100, w, 22), resumenProgreso, 14, new Color(0.1f, 0.4f, 0.2f), TextAnchor.MiddleLeft, true);
             Estilo.Texto(new Rect(x, r.yMax - 72, w * 0.6f, 60), gano ? "Esta historia continuará... fuera de este periódico." : "La colonia ya está comentando. Mejor suerte en la próxima.", 14, tinta, TextAnchor.MiddleLeft, false);
             float b = Estilo.Ficha(0, -100, "R", "Jugar otra vez", true);
             Estilo.Ficha(x + w - b, r.yMax - 56, "R", "Jugar otra vez", true);
@@ -421,7 +427,8 @@ public partial class CitaManager
         risas = acertadas = escuchas = rellenos = datosAbiertos = 0; ronda = 0;
         comidaFav = musicaFav = platoPerfecto = cachadoCel = false;
         eventosHechos = 0; eventosUsados.Clear(); apagon = false;
-        if (exObj) { Destroy(exObj); exObj = null; }
+        ReiniciarEscandalo(); resumenProgreso = "";
+        if (exObj) { Extras.Quitar(exObj.GetComponent<Caminante>()); exObj = null; }
         if (Mundo.I != null) Mundo.I.Estado.luces = 0;
     }
 

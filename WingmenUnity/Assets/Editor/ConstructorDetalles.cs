@@ -229,23 +229,23 @@ public static partial class ConstructorEscena
         {
             var m = dama ? rosa : azulB;
             var c = dama ? new Color(1f, 0.55f, 0.8f) : new Color(0.55f, 0.8f, 1f);
-            Caja("Placa letrero", new Vector3(x, 2.85f, 10.36f), new Vector3(1.5f, 0.75f, 0.04f), placa, t, false);
-            Monito(t, new Vector3(x - 0.5f, 2.87f, 10.32f), Vector3.back, dama, m);
-            Rotulo(t, dama ? "DAMAS" : "CABALLEROS", new Vector3(x + 0.18f, 2.85f, 10.32f), Vector3.back, dama ? 0.032f : 0.022f, c);
+            Caja("Placa letrero", new Vector3(x, 2.85f, 10.27f), new Vector3(1.5f, 0.75f, 0.04f), placa, t, false);
+            Monito(t, new Vector3(x - 0.5f, 2.87f, 10.235f), Vector3.back, dama, m);
+            Rotulo(t, dama ? "DAMAS" : "CABALLEROS", new Vector3(x + 0.18f, 2.85f, 10.24f), Vector3.back, dama ? 0.032f : 0.022f, c);
             // Marco de la puerta de color
-            Caja("Marco puerta", new Vector3(x - 0.52f, 1.2f, 10.36f), new Vector3(0.06f, 2.4f, 0.08f), m, t, false);
-            Caja("Marco puerta", new Vector3(x + 0.52f, 1.2f, 10.36f), new Vector3(0.06f, 2.4f, 0.08f), m, t, false);
-            Caja("Marco puerta", new Vector3(x, 2.42f, 10.36f), new Vector3(1.1f, 0.06f, 0.08f), m, t, false);
+            Caja("Marco puerta", new Vector3(x - 0.53f, 1.2f, 10.27f), new Vector3(0.06f, 2.4f, 0.08f), m, t, false);
+            Caja("Marco puerta", new Vector3(x + 0.53f, 1.2f, 10.27f), new Vector3(0.06f, 2.4f, 0.08f), m, t, false);
+            Caja("Marco puerta", new Vector3(x, 2.43f, 10.27f), new Vector3(1.12f, 0.06f, 0.08f), m, t, false);
             // Adentro, un letrero igual (por si entras y dudas)
             Monito(t, new Vector3(dama ? 15.2f : 25.85f, 2.2f, 14.6f), dama ? Vector3.right : Vector3.left, dama, m);
         }
         Caja("Piso damas", new Vector3(17.75f, 0.045f, 13.2f), new Vector3(5.4f, 0.01f, 5.5f), Mat("Piso damas", new Color(1f, 0.75f, 0.85f), contorno: 0), t, false);
         Caja("Piso caballeros", new Vector3(23.25f, 0.045f, 13.2f), new Vector3(5.4f, 0.01f, 5.5f), Mat("Piso caballeros", new Color(0.65f, 0.8f, 1f), contorno: 0), t, false);
         // En el comedor: "BAÑOS" con flecha, junto a la entrada del pasillo
-        Caja("Placa baños comedor", new Vector3(14.93f, 2.75f, 9.3f), new Vector3(0.04f, 0.5f, 1.6f), placa, t, false);
-        Rotulo(t, "BAÑOS", new Vector3(14.89f, 2.75f, 9.3f), Vector3.left, 0.022f, new Color(1f, 0.85f, 0.4f));
-        Monito(t, new Vector3(14.89f, 2.2f, 9.0f), Vector3.left, true, rosa);
-        Monito(t, new Vector3(14.89f, 2.2f, 9.6f), Vector3.left, false, azulB);
+        Caja("Placa baños comedor", new Vector3(14.87f, 2.75f, 9.3f), new Vector3(0.04f, 0.5f, 1.6f), placa, t, false);
+        Rotulo(t, "BAÑOS", new Vector3(14.84f, 2.75f, 9.3f), Vector3.left, 0.022f, new Color(1f, 0.85f, 0.4f));
+        Monito(t, new Vector3(14.86f, 2.2f, 9.0f), Vector3.left, true, rosa);
+        Monito(t, new Vector3(14.86f, 2.2f, 9.6f), Vector3.left, false, azulB);
 
         var blanco = Mat("Porcelana", new Color(0.97f, 0.97f, 1f));
         var negro = Mat("Asiento WC", new Color(0.2f, 0.2f, 0.25f));

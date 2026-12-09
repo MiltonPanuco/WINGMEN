@@ -13,7 +13,9 @@ public partial class CitaManager : MonoBehaviour
 
     enum Estado { Lobby, Eligiendo, Explorando, Cita, Fin }
     public static bool PintaMicro;   // durante la cita el marcador ya muestra el micro
-    public static bool EnPeriodico;  // la nota del final ocupa la pantalla: nada encima
+    public static bool EnPeriodico;
+    // ¿Hay algún menú de la cita abierto? (ESC lo cierra en vez de abrir la pausa)
+    public bool PanelAbierto => menuAbierto || celularAbierto || iniMenu != 0 || GalanEscribiendo;  // la nota del final ocupa la pantalla: nada encima
     Estado estado = Estado.Lobby;
 
     // Red
@@ -146,11 +148,14 @@ public partial class CitaManager : MonoBehaviour
             case Estado.Cita:
                 EntradaCita();
                 RevisarMetas();
+                RevisarAntojo();
+                RevisarImpostor();
                 MientrasApagon();
                 RevisarTutorial();
                 break;
 
             case Estado.Fin:
+                if (votando) { VotoGalan(); break; }
                 if (Input.GetKeyDown(KeyCode.R)) Reiniciar();
                 else if (Input.GetKeyDown(KeyCode.S)) SegundaCita();
                 break;
@@ -167,7 +172,7 @@ public partial class CitaManager : MonoBehaviour
     void Reiniciar()
     {
         StopAllCoroutines();
-        q = p = rf = s = cuenta = 0; dinero = 800;
+        q = p = rf = s = cuenta = 0; dinero = Progreso.DineroInicial;
         asintio.Clear(); avisos.Clear();
         subQuien = subTexto = wingman = ""; wingmanHasta = 0;
         pasoActual = null; mostrarOpciones = ventanaAsentir = asintioAhora = ellaMirando = false;
@@ -189,9 +194,10 @@ public partial class CitaManager : MonoBehaviour
     {
         pj = Datos.Personajes[id];
         exp = Datos.GenerarExpediente(id, rng);
+        Red.I?.LimpiarListos();
         IaCita.NuevaCita();
         pasos = Datos.GenerarPasos(id, exp, rng);
-        q = 30; p = pj.paciencia; rf = 0; s = 0;
+        q = 30 + Progreso.QuimicaExtra; p = pj.paciencia + Progreso.PacienciaExtra; rf = 0; s = 0;
         ella.SetPersonaje(id);
         estado = Estado.Explorando;
         JugadorFPS.BloquearCursor(true);
@@ -223,11 +229,17 @@ public partial class CitaManager : MonoBehaviour
         if (OidoGalan.I) { OidoGalan.I.AlDecir = Dicho; OidoGalan.I.Encender(); }
         inicioCita = Time.time;
         ElegirMetas();
+        ElegirImpostor();
         siguienteEvento = Time.time + Random.Range(55f, 80f); eventosHechos = 0;
+        ReiniciarAntojos();
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-carta") >= 0) StartCoroutine(PruebaCarta());
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-violin") >= 0 && Personal.I) Personal.I.LlamarViolinista(null);
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-cel") >= 0) StartCoroutine(PruebaCel());
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-fin") >= 0) StartCoroutine(PruebaFin());
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-escandalo") >= 0) StartCoroutine(PruebaEscandalo());
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-ex") >= 0) { siguienteEvento = float.MaxValue; StartCoroutine(PruebaEx()); }
+        int ie = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-evento");   // pruebas: -wingmen-evento 4
+        if (ie >= 0 && ie + 1 < System.Environment.GetCommandLineArgs().Length) { siguienteEvento = float.MaxValue; StartCoroutine(PruebaEvento(int.Parse(System.Environment.GetCommandLineArgs()[ie + 1]))); }
         StartCoroutine(Cita());
         StartCoroutine(Celular());
     }
@@ -250,7 +262,7 @@ public partial class CitaManager : MonoBehaviour
         if (Fuera) MientrasFuera();
         else
         {
-            if (Input.GetKeyDown(KeyCode.B)) IrAlBano();
+            if (Mando.Tecla(KeyCode.B)) IrAlBano();
             EntradaIniciativa();
         }
 
@@ -258,8 +270,8 @@ public partial class CitaManager : MonoBehaviour
         if (mostrarOpciones)
         {
             for (int i = 0; i < 4; i++)
-                if (Input.GetKeyDown(KeyCode.Alpha1 + i) && i < pasoActual.opciones.Count) elegida = i;
-            if (Input.GetKeyDown(KeyCode.C))
+                if (Mando.Tecla(KeyCode.Alpha1 + i) && i < pasoActual.opciones.Count) elegida = i;
+            if (Mando.Tecla(KeyCode.C))
             {
                 tiempo += 5f;
                 Aplicar(new Efecto { p = -5 * pj.comodinMult }, "Comodín: \"jaja, buena pregunta...\"");
@@ -267,10 +279,10 @@ public partial class CitaManager : MonoBehaviour
         }
 
         // Asentir
-        if (ventanaAsentir && Input.GetKeyDown(KeyCode.Space)) asintioAhora = true;
+        if (ventanaAsentir && Mando.Tecla(KeyCode.Space)) asintioAhora = true;
 
         // Menú
-        if (Input.GetKeyDown(KeyCode.M) && !Fuera)
+        if (Mando.Tecla(KeyCode.M) && !Fuera)
         {
             if (menuAbierto) menuAbierto = false;
             else if (cartaEnMesa) AbrirCarta();
@@ -285,13 +297,13 @@ public partial class CitaManager : MonoBehaviour
         if (esperandoCarta && Time.time - cartaPedida > 18f) CartaLlego();
         if (menuAbierto && !celularAbierto)
         {
-            if (Input.GetKeyDown(KeyCode.UpArrow)) menuSel = (menuSel + Datos.Menu.Count - 1) % Datos.Menu.Count;
-            if (Input.GetKeyDown(KeyCode.DownArrow)) menuSel = (menuSel + 1) % Datos.Menu.Count;
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) Pedir(Datos.Menu[menuSel]);
+            if (Mando.Tecla(KeyCode.UpArrow)) menuSel = (menuSel + Datos.Menu.Count - 1) % Datos.Menu.Count;
+            if (Mando.Tecla(KeyCode.DownArrow)) menuSel = (menuSel + 1) % Datos.Menu.Count;
+            if (Mando.Tecla(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) Pedir(Datos.Menu[menuSel]);
         }
 
         // Celular: se ve mientras mantienes TAB
-        bool abierto = Input.GetKey(KeyCode.Tab);
+        bool abierto = Input.GetKey(KeyCode.Tab) || Mando.Gatillo(false) > 0.5f;   // control: mantener LT
         if (abierto && !celularAbierto) cachadoEstaVez = false;
         celularAbierto = abierto;
 
@@ -315,7 +327,7 @@ public partial class CitaManager : MonoBehaviour
 
             if (alertaActiva && alertaMama)
             {
-                if (Input.GetKeyDown(KeyCode.Return))
+                if (Mando.Tecla(KeyCode.Return))
                 {
                     alertaActiva = false;
                     if (pj.mamaIgual) Aviso($"Contestaste a tu mamá. A {pj.nombre} le da igual.", Color.white);
@@ -326,7 +338,7 @@ public partial class CitaManager : MonoBehaviour
             {
                 for (int i = 0; i < 4; i++)
                 {
-                    if (!Input.GetKeyDown(Flechas[i])) continue;
+                    if (!Mando.Tecla(Flechas[i])) continue;
                     if (Flechas[i] == secuencia[secIdx])
                     {
                         secIdx++;
@@ -359,6 +371,14 @@ public partial class CitaManager : MonoBehaviour
             yield return MomentoLibre(5f);
             if (estado != Estado.Cita) yield break;
 
+            // A veces se le antoja algo
+            if (TocaAntojo)
+            {
+                yield return PedirAntojo();
+                if (estado != Estado.Cita) yield break;
+                yield return MomentoLibre(3f);
+            }
+
             // A veces pasa algo: llega su ex, se va la luz...
             if (TocaEvento)
             {
@@ -375,15 +395,18 @@ public partial class CitaManager : MonoBehaviour
         ellaMirando = true;
         subQuien = quien; subTexto = texto;
         IaCita.Anotar(quien == pj.nombre ? "assistant" : "user", texto);
-        if (quien == pj.nombre) ella.hablando = true;
+        if (quien == pj.nombre) { ella.hablando = true; ella.dicho = texto; }
         yield return new WaitForSeconds(duracion);
+        // Con voz real: no se le corta a media frase (máximo 12 s más)
+        float hasta = Time.time + 12f;
+        while (quien == pj.nombre && ella.VozOcupada && Time.time < hasta) yield return null;
         ella.hablando = false;
     }
 
     IEnumerator Pregunta(Paso paso)
     {
         pasoActual = paso;
-        elegida = -1; fraseDicha = null;
+        elegida = -1; fraseDicha = null; ultimoTipo = TipoResp.Neutral; respondio = false;
         yield return Decir(pj.nombre, paso.texto, 1.5f);
 
         mostrarOpciones = true;
@@ -431,6 +454,7 @@ public partial class CitaManager : MonoBehaviour
             if (estado != Estado.Cita) yield break;
             if (ia != null) { tipo = ia.tipo; sosp = Mathf.Max(sosp, ia.sospecha); reaccion = ia.respuesta; }
         }
+        ultimoTipo = tipo; respondio = true;
         var ef = Datos.EfectoBase(tipo, pj.id);
         ef.s += sosp;
         Aplicar(ef, NombreTipo(tipo));
@@ -472,7 +496,24 @@ public partial class CitaManager : MonoBehaviour
         else Terminar("Derrota: no hubo química", pj.derrota, false);
     }
 
+    // Si hubo impostor y hay equipo, primero se vota y luego sale el periódico
     void Terminar(string titulo, string frase, bool gane)
+    {
+        if (escandalo && !escandaloListo) return;   // primero se arma el chisme
+        if (HayQueVotar && !votando)
+        {
+            pendiente = (titulo, frase, gane);
+            estado = Estado.Fin;
+            StopAllCoroutines();
+            OidoGalan.I?.Apagar();
+            GalanEscribiendo = false; menuAbierto = alertaActiva = false;
+            StartCoroutine(Votacion());
+            return;
+        }
+        TerminarDeVerdad(titulo, frase, gane);
+    }
+
+    void TerminarDeVerdad(string titulo, string frase, bool gane)
     {
         estado = Estado.Fin;
         StopAllCoroutines();
@@ -481,10 +522,14 @@ public partial class CitaManager : MonoBehaviour
         iniMenu = 0; libre = iniOcupado = false;
         if (Fuera) { Fuera = false; }
         finTitulo = titulo; finFrase = frase; gano = gane;
+        // Se guarda el progreso (solo en la compu del Galán; los compañeros lo ven en el periódico)
+        int totalPuntos = puntosEquipo; foreach (var v in puntosRol.Values) totalPuntos += v;
+        resumenProgreso = Progreso.Registrar(gane, s >= 100, q, dinero, totalPuntos);
         mostrarOpciones = ventanaAsentir = menuAbierto = alertaActiva = false;
         ellaMirando = false;
         ella.hablando = false;
         subQuien = pj.nombre; subTexto = frase;
+        ella.Pronunciar(frase);
         Vector3 sobre = ella.cabeza.position + Vector3.up * 0.35f;
         if (gane) { ella.Expresar(q >= 90 ? Expresion.Enamorada : Expresion.Feliz, 0); Efectos.Estallido(sobre, TipoEfecto.Corazones, 20); Sonidos.I?.Ding(); }
         else { ella.Expresar(Expresion.Molesta, 0); Efectos.Estallido(sobre, TipoEfecto.Nube, 8); Sonidos.I?.Buzzer(); }
@@ -525,22 +570,22 @@ public partial class CitaManager : MonoBehaviour
     {
         if (iniMenu == 0)
         {
-            if (!Input.GetKeyDown(KeyCode.I)) return;
+            if (!Mando.Tecla(KeyCode.I)) return;
             if (!libre || iniOcupado) { Aviso("Espera a que ella termine de hablar", Color.gray); return; }
             if (Time.time < iniListo) { Aviso($"Dale un respiro ({iniListo - Time.time:0} s)", Color.gray); return; }
             iniMenu = 1; menuAbierto = false;
             return;
         }
-        if (Input.GetKeyDown(KeyCode.I) || Input.GetKeyDown(KeyCode.Escape) || !libre) { iniMenu = 0; return; }
+        if (Mando.Tecla(KeyCode.I) || Input.GetKeyDown(KeyCode.Escape) || !libre) { iniMenu = 0; return; }
         if (iniMenu == 1)
         {
             for (int i = 0; i < Iniciativas.Nombres.Length; i++)
-                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) AbrirIniciativa((TipoIni)i);
+                if (Mando.Tecla(KeyCode.Alpha1 + i)) AbrirIniciativa((TipoIni)i);
         }
         else
         {
             for (int i = 0; i < iniOpciones.Count; i++)
-                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) { StartCoroutine(HacerIniciativa(iniOpciones[i])); return; }
+                if (Mando.Tecla(KeyCode.Alpha1 + i)) { StartCoroutine(HacerIniciativa(iniOpciones[i])); return; }
         }
     }
 
@@ -971,8 +1016,16 @@ public partial class CitaManager : MonoBehaviour
     public void Servido(ItemMenu it, bool porJugador, float espera, int calidad = 0)
     {
         if (estado != Estado.Cita && estado != Estado.Explorando) return;
+        if (it.tipo != "bebida" && it.tipo != "violinista" && ChileEnElPlato())
+        {
+            calidad = -2;
+            Aviso("¡¿Qué le echaron?! Pica horrible...", new Color(1f, .5f, .3f));
+            Sonidos.I?.Suspiro(1.3f);
+            ella.Expresar(Expresion.Sorprendida, 2.5f);
+        }
         var ef = Datos.EfectoMenu(it, pj, exp);
         if (it.tipo == "bebida") bebidaServida = true;
+        if (it.tipo != "violinista") { Sonidos.I?.Plato(); if (calidad >= 0) ella.Aplaudir(calidad > 0 ? 1.6f : 0.9f); }
         if (espera > 50f) { ef.p -= 5; Aviso("La comida tardó muchísimo...", new Color(1f, .6f, .6f)); }
         if (porJugador) { ef.q += 3; Puntos(RolJugador.Mesero, 15, "Servicio volando"); }
         string extra = "";
@@ -1004,6 +1057,21 @@ public partial class CitaManager : MonoBehaviour
         else { Aplicar(new Efecto { p = -5 }, "Luces de antro en plena cena..."); Puntos(RolJugador.DJ, -5, "Luces fuera de lugar"); }
     }
 
+    // El DJ rayó el disco en la tornamesa. A las risueñas les encanta (una vez); repetirlo cansa.
+    float rayonListo, ultimoRayon;
+    public void Rayar()
+    {
+        if (estado != Estado.Cita) return;
+        bool seguido = Time.time - ultimoRayon < 25f;
+        ultimoRayon = Time.time;
+        if (Time.time < rayonListo && !seguido) return;
+        rayonListo = Time.time + 20f;
+        if (seguido) { Aplicar(new Efecto { p = -4 }, "Otra vez el disco rayado... ya cansa"); ella.Expresar(Expresion.Molesta, 2f); Puntos(RolJugador.DJ, -5, "Rayones de más"); }
+        else if (pj.humor >= 7) { Aplicar(new Efecto { q = 5 }, $"¡Wika-wika! A {pj.nombre} le dio risa el DJ"); ella.Expresar(Expresion.Risa, 2.5f); risas++; Puntos(RolJugador.DJ, 10, "Rayón con estilo"); }
+        else if (pj.cursi.q > 0) { Aplicar(new Efecto { p = -3 }, "El DJ rayó el disco en plena plática romántica"); ella.Expresar(Expresion.Confundida, 2f); }
+        else Aviso($"{pj.nombre} voltea a ver al DJ...", Color.white);
+    }
+
     // Un jugador con uniforme de mesero rellenó las copas.
     public void Rellenar()
     {
@@ -1031,12 +1099,14 @@ public partial class CitaManager : MonoBehaviour
     }
 
     // ================= MEDIDORES =================
+    float suspiroListo;
     void Aplicar(Efecto ef, string motivo)
     {
         if (estado != Estado.Cita && estado != Estado.Explorando) return;
-        int sos = Mathf.RoundToInt(ef.s * pj.sospechaMult);
+        int sos = Mathf.RoundToInt(ef.s * pj.sospechaMult * (ef.s > 0 ? Progreso.MultSospecha : 1f));
         q = Mathf.Clamp(q + ef.q, 0, 100);
         p = Mathf.Clamp(p + ef.p, 0, 100);
+        if (ef.p <= -5 && Time.time > suspiroListo && ella) { suspiroListo = Time.time + 8f; Sonidos.I?.Suspiro(ella.tonoVoz); }
         rf = Mathf.Clamp(rf + ef.rf, 0, 5);
         s = Mathf.Clamp(s + sos, 0, 100);
         dinero += ef.dinero;
@@ -1052,7 +1122,7 @@ public partial class CitaManager : MonoBehaviour
         Aviso(motivo + (partes.Count > 0 ? "  (" + string.Join(", ", partes) + ")" : ""),
               malo ? new Color(1f, 0.5f, 0.5f) : new Color(0.6f, 1f, 0.6f));
 
-        if (s >= 100) Terminar("Derrota: descubrió al equipo", pj.descubre, false);
+        if (s >= 100) Descubrir();
         else if (rf >= 5) Terminar("Derrota: demasiadas red flags", pj.vete, false);
         else if (p <= 0) Terminar("Derrota: se le acabó la paciencia", pj.vete, false);
     }
@@ -1085,6 +1155,7 @@ public partial class CitaManager : MonoBehaviour
             sentado = (estado == Estado.Cita && !Fuera) || (estado == Estado.Fin && jugador.Sentado),
             hablando = ella.hablando, expresion = (int)ella.Actual,
             finTitulo = finTitulo, finFrase = finFrase, gano = gano,
+            audifono = Time.time < wingmanHasta ? wingman : "",
             metas = MetasTexto(), metasOk = MetasHechas(),
         };
         if (mostrarOpciones && pasoActual != null)
@@ -1108,6 +1179,8 @@ public partial class CitaManager : MonoBehaviour
 
     // Para la red: ¿ya está sentado en la cita? y subir la sospecha cuando Ella ve a alguien del equipo.
     public bool EnCita => estado == Estado.Cita;
+    public bool Eligiendo => estado == Estado.Eligiendo;
+    string resumenProgreso = "";
     public bool Explorando => estado == Estado.Explorando;
     bool HayWingmanReal => enLinea && Red.I && Red.I.HayJugador(RolJugador.Wingman);
     public void Sospecha(int cantidad, string motivo) => Aplicar(new Efecto { s = cantidad }, motivo);
@@ -1199,7 +1272,7 @@ public partial class CitaManager : MonoBehaviour
 
         PintaMicro = estado == Estado.Cita || estado == Estado.Eligiendo;
         EnPeriodico = estado == Estado.Fin;
-        if (estado == Estado.Fin) PintarPeriodico(W, H);
+        if (estado == Estado.Fin && !votando) PintarPeriodico(W, H);
     }
 
     // ================= ELEGIR CITA =================
@@ -1209,6 +1282,7 @@ public partial class CitaManager : MonoBehaviour
 
     void PintarEleccion(float W, float H)
     {
+        PintaMicro = enLinea;   // en línea, el micrófono se ve en la tarjeta "Tu equipo"
         if (!Retratos.Listos && ella) StartCoroutine(Retratos.Tomar(ella));
         Estilo.Rect(new Rect(0, 0, W, H), new Color(0.42f, 0.27f, 0.17f));
         // Textura de corcho: puntitos fijos
@@ -1225,7 +1299,7 @@ public partial class CitaManager : MonoBehaviour
         Estilo.Texto(new Rect(tit.x, tit.y + 38, tit.width, 20), "Cada una tiene sus gustos, sus manías y sus preguntas", 14, Estilo.Crema, TextAnchor.MiddleCenter, true);
         GUI.matrix = m0;
 
-        int columnas = 5, n = Datos.Orden.Length;
+        int n = Datos.Orden.Length, columnas = Mathf.Max(5, Mathf.CeilToInt(n / 3f));
         float ancho = Mathf.Min(214f, (W - 60) / columnas - 18), alto = 176;
         float x0 = W / 2 - (columnas * (ancho + 18) - 18) / 2, y0 = 96;
         var raton = Event.current.mousePosition;
@@ -1257,17 +1331,52 @@ public partial class CitaManager : MonoBehaviour
 
         // Abajo: botón de cita sorpresa y la nota de cómo se juega
         float yb = y0 + 3 * (alto + 14) + 2;
-        var azar = new Rect(W / 2 - 160, yb, 320, 46);
+        var azar = new Rect(W - 330, H - 60, 310, 46);
         bool enAzar = azar.Contains(raton);
         Estilo.Tarjeta(azar, enAzar ? Estilo.Mostaza : Estilo.Rosa, 23, 5, 3);
         Estilo.Texto(azar, "¡CITA SORPRESA!  <size=14>(al azar)</size>", 21, Estilo.Tinta, TextAnchor.MiddleCenter, true);
         if (GUI.Button(azar, GUIContent.none, GUIStyle.none)) { Empezar(Datos.Orden[Random.Range(0, Datos.Orden.Length)]); return; }
 
-        var nota = new Rect(W / 2 - 430, H - 62, 860, 50);
+        // Arriba a la izquierda: tu carrera (ahorros, reputación) y el botón de mejoras
+        var carrera = new Rect(16, 16, 230, 70);
+        bool enCarrera = carrera.Contains(raton);
+        Estilo.Tarjeta(carrera, enCarrera ? Estilo.Mostaza : Estilo.Crema, 10, 4, 2);
+        Estilo.Texto(new Rect(carrera.x + 12, carrera.y + 6, carrera.width - 24, 24), $"Ahorros <b>${Progreso.Ahorros:N0}</b>  ·  Rep. <b>{Progreso.Reputacion}</b>", 14, Estilo.Tinta, TextAnchor.MiddleLeft);
+        Estilo.Texto(new Rect(carrera.x + 12, carrera.y + 34, carrera.width - 24, 28), "<b>U</b>  Mejoras y ropa", 16, Estilo.Vino, TextAnchor.MiddleLeft, true);
+        if (GUI.Button(carrera, GUIContent.none, GUIStyle.none)) { Sonidos.I?.Pop(); PanelProgreso.Abierto = true; }
+
+        // Arriba a la derecha: quién está en la sala y quién ya dijo "listo"
+        if (enLinea && Red.I != null)
+        {
+            var eq = Red.I.Equipo();
+            int listosN = 0; var nombres = new System.Text.StringBuilder();
+            foreach (var (nom, rol, listo) in eq)
+            {
+                if (rol == RolJugador.Galan) continue;
+                if (listo) listosN++;
+                if (nombres.Length > 0) nombres.Append("   ");
+                nombres.Append(listo ? $"<color=#2E7D32>✓ {nom}</color>" : $"<color=#8A6D3B>… {nom}</color>");
+                if (eq.Count <= 3) nombres.Append($" <size=11>({Cuerpos.NombreRol(rol)})</size>");
+            }
+            int compas = eq.Count - 1;
+            float altoNombres = compas == 0 ? 0 : Mathf.Min(Estilo.Alto(nombres.ToString(), 13, 230), 36);
+            float altoEq = compas == 0 ? 34 : 34 + altoNombres + 2;   // cabe arriba de las fotos
+            var sala = new Rect(W - 270, 12, 254, altoEq);
+            Estilo.Tarjeta(sala, Estilo.Crema, 10, 4, 2);
+            Estilo.Texto(new Rect(sala.x + 12, sala.y + 6, sala.width - 24, 22), compas == 0 ? "Esperando a tu equipo..." : $"TU EQUIPO · {listosN}/{compas} listos", 14, Estilo.Vino, TextAnchor.MiddleLeft, true);
+            // Tu micrófono: puntito y la tecla para silenciarlo
+            bool mudo = Voz.I && Voz.I.Silenciado, habla = Voz.I && Voz.I.Hablando;
+            Estilo.Rect(new Rect(sala.xMax - 64, sala.y + 11, 12, 12), mudo ? Estilo.Rojo : habla ? Estilo.Verde : new Color(.6f, .6f, .6f), 6);
+            Estilo.Texto(new Rect(sala.xMax - 48, sala.y + 6, 40, 22), mudo ? "<size=11>V</size> mic" : "<size=11>V</size> mic", 12, Estilo.Tinta, TextAnchor.MiddleLeft, true);
+            if (compas > 0) Estilo.Texto(new Rect(sala.x + 12, sala.y + 30, 230, altoNombres), nombres.ToString(), 13, Estilo.Tinta, TextAnchor.UpperLeft, false);
+        }
+
+        var nota = new Rect(20, H - 62, W - 370, 50);
         Estilo.Tarjeta(nota, new Color(1f, 0.96f, 0.6f), 3, 4, 0);
         Estilo.Texto(new Rect(nota.x + 14, nota.y + 4, nota.width - 28, nota.height - 8),
-            (enLinea ? "Llegas con <b>$800</b>. Tu equipo está en la Van y en el restaurante: escúchalos." :
-                       "Llegas con <b>$800</b>. Te ayuda un Wingman por el audífono, pero no siempre alcanza a oír.") +
+            (enLinea ? $"Llegas con <b>${Progreso.DineroInicial}</b>. Tu equipo está en la Van y en el restaurante: escúchalos.   " +
+                       (Red.I.CodigoSala != "" ? "Código de sala: <b>" + Red.I.CodigoSala + "</b>" : "Tu IP: <b>" + string.Join("  ", Red.IPsLocales()) + "</b>") :
+                       $"Llegas con <b>${Progreso.DineroInicial}</b>. Te ayuda un Wingman por el audífono, pero no siempre alcanza a oír.") +
             "\nEn la mesa: 1-4 o en voz alta para responder · ENTER escribirle · I iniciativa · M carta · TAB celular",
             13, Estilo.Tinta, TextAnchor.MiddleCenter, false);
     }
@@ -1294,7 +1403,7 @@ public partial class CitaManager : MonoBehaviour
         Estilo.Rect(cinta, x.look.ropa, 3);
         Estilo.Rect(cinta, Estilo.Tinta, 3, 1.5f);
         bool claro = x.look.ropa.r * 0.3f + x.look.ropa.g * 0.59f + x.look.ropa.b * 0.11f > 0.55f;
-        Estilo.Texto(cinta, x.nombre.ToUpper(), 16, claro ? Estilo.Tinta : Color.white, TextAnchor.MiddleCenter, true);
+        Estilo.Texto(cinta, x.nombre.ToUpper(), x.nombre.Length > 7 ? 13 : 16, claro ? Estilo.Tinta : Color.white, TextAnchor.MiddleCenter, true);
         // Paciencia (relojitos) y tiempo para contestar
         Estilo.Texto(new Rect(r.x + 94, r.y + 46, 70, 16), "PACIENCIA", 10, new Color(0, 0, 0, 0.55f), TextAnchor.MiddleLeft, true);
         int pac = Mathf.Clamp(Mathf.RoundToInt(x.paciencia / 20f), 1, 5);

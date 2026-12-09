@@ -16,7 +16,7 @@ public class MenuPrincipal : MonoBehaviour
     };
     const float DuracionToma = 11f;
     const float Fundido = 0.6f;
-    const string Version = "Prototipo 0.5";
+    static string Version => "Versión " + Application.version;
 
     Pantalla pantalla = Pantalla.Principal;
     string codigo = "";

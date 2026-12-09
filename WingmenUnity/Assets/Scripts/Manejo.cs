@@ -1,5 +1,5 @@
 // Manejar la Van. Cualquiera del equipo (menos el Galán) se sube al volante desde adentro con E y la mueve
-// por la calle con WASD; ESPACIO para bajarse. Sirve para quitarla de la ventana cuando Ella voltea.
+// por la calle con WASD (o el control); ESPACIO freno de mano, E para bajarse. Sirve para quitarla de la ventana cuando Ella voltea.
 // Si la alejas demasiado, las cámaras ocultas pierden la señal.
 // Quien esté adentro de la Van (parado o sentado en la consola o la laptop) se mueve con ella.
 using UnityEngine;
@@ -12,6 +12,7 @@ public class Manejo : MonoBehaviour
     public Transform volante;        // donde se para uno para subirse a manejar (adentro, junto a la cabina)
 
     public bool Manejando { get; private set; }
+    public float BajoEn { get; private set; } = -10f;   // para que la misma E no lo vuelva a subir
 
     const float MitadLargo = 2.7f, MitadAncho = 1.45f;
     float velocidad, siguienteEnvio;
@@ -40,7 +41,7 @@ public class Manejo : MonoBehaviour
         long c = Mundo.I.Conductor;
         if (c >= 0 && Unity.Netcode.NetworkManager.Singleton && c != (long)Unity.Netcode.NetworkManager.Singleton.LocalClientId) return;
         Manejando = true;
-        velocidad = 0;
+        velocidad = 0; volanteAng = 0; subidoEn = Time.time;
         Red.I.jugador.enabled = false;
         camPos = Red.I.jugador.camara.position;
         Sonidos.I?.Pop();
@@ -49,7 +50,7 @@ public class Manejo : MonoBehaviour
     public void Bajar()
     {
         if (!Manejando) return;
-        Manejando = false;
+        Manejando = false; BajoEn = Time.time;
         Mundo.I.Accion("bajar");
         var j = Red.I.jugador;
         j.Teletransportar(volante.position, Quaternion.LookRotation(-carroceria.right));
@@ -57,39 +58,75 @@ public class Manejo : MonoBehaviour
         Sonidos.I?.Pop();
     }
 
+    // Modelo de bicicleta: el volante gira poco a poco, la Van dobla según su velocidad y la distancia entre ejes,
+    // frena fuerte, y al pegar con la banqueta resbala a lo largo en vez de quedarse trabada.
+    const float EntreEjes = 3.7f, MaxVolante = 34f, MaxAdelante = 12f, MaxReversa = 4.5f;
+    float volanteAng, subidoEn, giroLlantas;
+    readonly System.Collections.Generic.List<Transform> llantas = new System.Collections.Generic.List<Transform>();
+    readonly System.Collections.Generic.List<Quaternion> basesLlantas = new System.Collections.Generic.List<Quaternion>();
+
+    bool Valida(Vector3 pos, Quaternion rot)
+    {
+        var frente = rot * Vector3.right * 2.1f;
+        if (!Lugares.EnLaCalle(pos + frente, 1.0f) || !Lugares.EnLaCalle(pos - frente, 1.0f)) return false;
+        if (Trafico.I && (Trafico.I.Choca(pos + frente * 0.8f, 0.9f) || Trafico.I.Choca(pos - frente * 0.8f, 0.9f))) return false;
+        return true;
+    }
+
     void Update()
     {
         if (prueba && !Manejando && Red.I.RolAsignado && Red.I.MiRol != RolJugador.Galan && Time.realtimeSinceStartup > 9f) Subir();
         if (!Manejando) return;
-        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Escape)) { Bajar(); return; }
+        if (Time.time - subidoEn > 0.3f && (Input.GetKeyDown(KeyCode.E) || Mando.Boton(Mando.B.B))) { Bajar(); return; }
         float dt = Time.deltaTime;
-        float acel = prueba ? 1f : Input.GetAxisRaw("Vertical");
-        float giro = Input.GetAxisRaw("Horizontal");
-        if (acel != 0) velocidad += acel * (Mathf.Sign(acel) != Mathf.Sign(velocidad) && Mathf.Abs(velocidad) > 0.1f ? 14f : 6f) * dt;
-        else velocidad = Mathf.MoveTowards(velocidad, 0, 5f * dt);
-        velocidad = Mathf.Clamp(velocidad, -3.5f, 9f);
+        float acel = prueba ? 1f : Mathf.Clamp(Input.GetAxisRaw("Vertical") + Mando.Gatillo(true) - Mando.Gatillo(false), -1f, 1f);
+        float giro = Mathf.Clamp(Input.GetAxisRaw("Horizontal") + Mando.StickIzq.x, -1f, 1f);
+        bool freno = Input.GetKey(KeyCode.Space) || Mando.Boton(Mando.B.A, true);
 
-        float yaw = carroceria.eulerAngles.y + giro * 70f * dt * Mathf.Clamp(velocidad / 3f, -1f, 1f);
-        var rot = Quaternion.Euler(0, yaw, 0);
-        var pos = carroceria.position + rot * Vector3.right * velocidad * dt;
-        // Solo por la calle: se revisan el frente y la cola de la Van; si se saldría, choca y se detiene.
-        var frente = rot * Vector3.right * 1.9f;
-        var limitada = pos;
-        if (!Lugares.EnLaCalle(pos + frente, 1.1f) || !Lugares.EnLaCalle(pos - frente, 1.1f))
+        // Acelerar / frenar / reversa
+        if (freno) velocidad = Mathf.MoveTowards(velocidad, 0, 18f * dt);
+        else if (acel != 0)
         {
-            if (Mathf.Abs(velocidad) > 4f) { Temblor.Temblar(0.04f, 0.25f); Sonidos.I?.Buzzer(); }
-            velocidad = -velocidad * 0.2f;
-            limitada = carroceria.position;
-            // girar sin avanzar solo si no se mete a la banqueta
-            if (!Lugares.EnLaCalle(limitada + frente, 1.1f) || !Lugares.EnLaCalle(limitada - frente, 1.1f)) rot = carroceria.rotation;
+            bool frenando = Mathf.Sign(acel) != Mathf.Sign(velocidad) && Mathf.Abs(velocidad) > 0.2f;
+            float fuerza = frenando ? 16f : acel > 0 ? Mathf.Lerp(7f, 2.5f, velocidad / MaxAdelante) : 4f;
+            velocidad += acel * fuerza * dt;
         }
-        carroceria.SetPositionAndRotation(limitada, rot);
+        else velocidad = Mathf.MoveTowards(velocidad, 0, (2.5f + Mathf.Abs(velocidad) * 0.15f) * dt);
+        velocidad = Mathf.Clamp(velocidad, -MaxReversa, MaxAdelante);
+
+        // Volante: se mueve suave y gira menos a alta velocidad (para que no se voltee de lado)
+        float maximo = Mathf.Lerp(MaxVolante, 14f, Mathf.Abs(velocidad) / MaxAdelante);
+        volanteAng = Mathf.MoveTowards(volanteAng, giro * maximo, (giro != 0 ? 110f : 160f) * dt);
+
+        float giroYaw = velocidad / EntreEjes * Mathf.Tan(volanteAng * Mathf.Deg2Rad) * Mathf.Rad2Deg * dt;
+        var rot = Quaternion.Euler(0, carroceria.eulerAngles.y + giroYaw, 0);
+        var paso = rot * Vector3.right * velocidad * dt;
+        var pos = carroceria.position + paso;
+
+        bool atorada = !Valida(carroceria.position, carroceria.rotation);   // si ya está mal puesta, se deja salir
+        if (!atorada && !Valida(pos, rot))
+        {
+            // Resbala: intenta moverse solo en X o solo en Z, conservando el giro si se puede
+            var px = carroceria.position + new Vector3(paso.x, 0, 0);
+            var pz = carroceria.position + new Vector3(0, 0, paso.z);
+            if (Mathf.Abs(velocidad) > 5f) { Temblor.Temblar(0.04f, 0.25f); Sonidos.I?.Buzzer(); }
+            if (Valida(px, rot)) pos = px;
+            else if (Valida(pz, rot)) pos = pz;
+            else if (Valida(carroceria.position, rot)) pos = carroceria.position;
+            else { pos = carroceria.position; rot = carroceria.rotation; }
+            velocidad *= 0.55f;
+            if (pos == carroceria.position) velocidad = -velocidad * 0.15f;
+        }
+        float avance = Vector3.Dot(pos - carroceria.position, carroceria.right);
+        carroceria.SetPositionAndRotation(pos, rot);
+        if (llantas.Count == 0) Autos.BuscarLlantas(carroceria, llantas, basesLlantas);
+        Autos.GirarLlantas(llantas, basesLlantas, avance, volanteAng, ref giroLlantas);
 
         if (Time.time > siguienteEnvio)
         {
             siguienteEnvio = Time.time + 1f / 15f;
             var ci = System.Globalization.CultureInfo.InvariantCulture;
-            Mundo.I.Accion($"van {limitada.x.ToString("0.###", ci)} {limitada.z.ToString("0.###", ci)} {carroceria.eulerAngles.y.ToString("0.#", ci)}");
+            Mundo.I.Accion($"van {pos.x.ToString("0.###", ci)} {pos.z.ToString("0.###", ci)} {carroceria.eulerAngles.y.ToString("0.#", ci)}");
         }
     }
 
@@ -108,11 +145,15 @@ public class Manejo : MonoBehaviour
 
         if (Manejando && j)
         {
-            // Cámara detrás de la Van, en tercera persona
-            var meta = carroceria.position + carroceria.rotation * new Vector3(-7.5f, 4.2f, 0);
-            camPos = Vector3.Lerp(camPos, meta, Time.deltaTime * 5f);
+            // Cámara detrás de la Van: se aleja con la velocidad, se adelanta un poco hacia donde da vuelta
+            // y no se mete a los edificios (se queda sobre la calle).
+            float lejos = 7f + Mathf.Abs(velocidad) * 0.25f;
+            var atras = velocidad < -0.5f ? 1f : -1f;
+            var meta = carroceria.position + carroceria.rotation * new Vector3(atras * lejos, 3.6f, -volanteAng * 0.04f);
+            camPos = Vector3.Lerp(camPos, meta, 1f - Mathf.Exp(-Time.deltaTime * 4f));
             j.camara.position = camPos;
-            j.camara.rotation = Quaternion.LookRotation(carroceria.position + Vector3.up * 1.2f + carroceria.right * 2f - camPos);
+            var mira = carroceria.position + Vector3.up * 1.1f + carroceria.right * (2f + velocidad * 0.25f) * -atras;
+            j.camara.rotation = Quaternion.Slerp(j.camara.rotation, Quaternion.LookRotation(mira - camPos), 1f - Mathf.Exp(-Time.deltaTime * 8f));
         }
     }
 
@@ -148,6 +189,6 @@ public class Manejo : MonoBehaviour
             GUI.Label(a, $"¡Ella va a voltear a la calle en {e.ventanaQueda:0} s!", estilo);
         }
         estilo.fontSize = 13; estilo.normal.textColor = new Color(1, 1, 1, 0.7f);
-        GUI.Label(new Rect(0, 720 - 34, W, 24), "W/S acelerar y frenar  ·  A/D girar  ·  ESPACIO bajarse", estilo);
+        GUI.Label(new Rect(0, 720 - 34, W, 24), Mando.Conectado ? "RT acelerar  ·  LT frenar/reversa  ·  stick girar  ·  A freno de mano  ·  B bajarse" : "W/S acelerar y frenar  ·  A/D girar  ·  ESPACIO freno de mano  ·  E bajarse", estilo);
     }
 }

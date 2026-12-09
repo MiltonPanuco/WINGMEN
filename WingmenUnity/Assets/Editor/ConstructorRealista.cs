@@ -154,6 +154,7 @@ public static partial class ConstructorEscena
 
         CabinaDJ(t);
         CajaFusibles(t);
+        PuestoFlores(raiz);
     }
 
     // ================= LA CABINA DEL DJ =================
@@ -195,6 +196,50 @@ public static partial class ConstructorEscena
     }
 
     static Color Estilo3(int i) => i == 0 ? new Color(1f, 0.3f, 0.4f) : i == 1 ? new Color(0.3f, 1f, 0.6f) : new Color(0.3f, 0.7f, 1f);
+
+    // ================= EL PUESTO DE FLORES (para los antojos) =================
+    static void PuestoFlores(Transform raiz)
+    {
+        var g = Grupo("Puesto de flores", raiz);
+        var c = new Vector3(-3.6f, 0.08f, -0.45f);
+        var madera = Mat("Madera puesto", new Color(0.55f, 0.35f, 0.2f));
+        var lona = Mat("Lona puesto", new Color(0.95f, 0.35f, 0.5f));
+        var lona2 = Mat("Lona puesto 2", new Color(1f, 0.95f, 0.9f));
+        Caja("Mostrador flores", c + new Vector3(0, 0.45f, 0), new Vector3(1.6f, 0.9f, 0.6f), madera, g);
+        foreach (var x in new[] { -0.75f, 0.75f })
+            Cilindro("Poste toldo", c + new Vector3(x, 1.2f, 0.25f), 0.05f, 2.4f, madera, g, false);
+        for (int i = 0; i < 6; i++)
+            Caja("Toldo", c + new Vector3(-0.68f + i * 0.27f, 2.35f, -0.05f), new Vector3(0.27f, 0.05f, 0.9f), i % 2 == 0 ? lona : lona2, g, false).transform.rotation = Quaternion.Euler(-12, 0, 0);
+        var colores = new[] { new Color(1f, 0.2f, 0.35f), new Color(1f, 0.85f, 0.2f), new Color(0.95f, 0.5f, 0.9f), new Color(1f, 1f, 1f), new Color(1f, 0.5f, 0.2f) };
+        var tallo = Mat("Tallo flor", new Color(0.2f, 0.55f, 0.25f));
+        for (int i = 0; i < 5; i++)
+        {
+            var cubeta = c + new Vector3(-0.6f + i * 0.3f, 0.9f, 0.05f);
+            Cilindro("Cubeta", cubeta + Vector3.up * 0.12f, 0.24f, 0.24f, Mat("Cubeta", new Color(0.4f, 0.55f, 0.75f)), g, false);
+            var flor = Mat("Flor " + i, colores[i], emision: 0.3f);
+            for (int k = 0; k < 5; k++)
+            {
+                var off = new Vector3(Mathf.Cos(k * 1.3f) * 0.06f, 0, Mathf.Sin(k * 1.3f) * 0.06f);
+                Cilindro("Tallo", cubeta + off + Vector3.up * 0.35f, 0.015f, 0.4f, tallo, g, false);
+                Esfera("Flor", cubeta + off + Vector3.up * 0.57f, 0.09f, flor, g, false);
+            }
+        }
+        // Globos de corazón amarrados al poste
+        foreach (var (dx, col) in new[] { (-0.2f, new Color(1f, 0.15f, 0.3f)), (0.05f, new Color(1f, 0.4f, 0.6f)), (0.25f, new Color(0.95f, 0.15f, 0.25f)) })
+        {
+            var gl = Esfera("Globo", c + new Vector3(-0.75f + dx, 2.9f + dx, 0.25f), 0.32f, Mat("Globo " + col, col, emision: 0.4f), g, false);
+            gl.transform.localScale = new Vector3(0.32f, 0.36f, 0.22f);
+            Cilindro("Hilo", c + new Vector3(-0.75f + dx * 0.5f, 2.4f + dx * 0.5f, 0.25f), 0.008f, 0.9f, Mat("Hilo", Color.white), g, false);
+        }
+        Rotulo(g, "FLORES DOÑA LUPE", c + new Vector3(0, 2.05f, -0.52f), Vector3.back, 0.02f, new Color(1f, 0.95f, 0.6f));
+        var lupe = Munecos.Construir(g, "Doña Lupe", new Look
+        {
+            piel = Munecos.TonosPiel[2], ropa = new Color(0.25f, 0.55f, 0.85f), ropa2 = new Color(0.3f, 0.2f, 0.3f), pelo = new Color(0.75f, 0.75f, 0.78f),
+            prenda = Prenda.Playera, peinado = Peinado.Chongo, cara = "feliz", ancho = 1.1f,
+        });
+        lupe.raiz.SetPositionAndRotation(c + new Vector3(0.1f, -0.08f, 0.55f), Quaternion.LookRotation(Vector3.back));
+        Vida(lupe);
+    }
 
     // ================= LA CAJA DE FUSIBLES =================
     static void CajaFusibles(Transform t)

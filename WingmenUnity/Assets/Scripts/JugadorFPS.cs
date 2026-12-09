@@ -73,7 +73,7 @@ public class JugadorFPS : MonoBehaviour
 
     void Update()
     {
-        if (PanelConfig.Abierto) return;
+        if (PanelConfig.Abierto || MenuPausa.Abierta) return;
         if (Input.GetKeyDown(KeyCode.Escape)) BloquearCursor(false);
         if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked) BloquearCursor(true);
 
@@ -83,6 +83,10 @@ public class JugadorFPS : MonoBehaviour
             mx = Input.GetAxis("Mouse X") * Config.Sensibilidad;
             my = Input.GetAxis("Mouse Y") * Config.Sensibilidad;
         }
+        // Control: stick derecho para mirar (con curva para apuntar fino)
+        var sd = Mando.StickDer;
+        mx += Mathf.Sign(sd.x) * sd.x * sd.x * 160f * Config.Sensibilidad * 0.5f * Time.deltaTime;
+        my += Mathf.Sign(sd.y) * sd.y * sd.y * 110f * Config.Sensibilidad * 0.5f * Time.deltaTime;
 
         if (Sentado)
         {
@@ -97,9 +101,10 @@ public class JugadorFPS : MonoBehaviour
         pitch = Mathf.Clamp(pitch - my, -80f, 80f);
         camara.localRotation = Quaternion.Euler(pitch, 0, 0);
 
-        Vector3 mov = transform.right * Input.GetAxisRaw("Horizontal") + transform.forward * Input.GetAxisRaw("Vertical");
+        var si = Mando.StickIzq;
+        Vector3 mov = transform.right * Mathf.Clamp(Input.GetAxisRaw("Horizontal") + si.x, -1, 1) + transform.forward * Mathf.Clamp(Input.GetAxisRaw("Vertical") + si.y, -1, 1);
         if (mov.sqrMagnitude > 1f) mov.Normalize();
-        float v = velocidad * (Input.GetKey(KeyCode.LeftShift) ? 1.7f : 1f);
+        float v = velocidad * (Input.GetKey(KeyCode.LeftShift) || Mando.Boton(Mando.B.L3, true) ? 1.7f : 1f);
 
         if (cc.isGrounded) velY = -1f;
         else velY += Physics.gravity.y * Time.deltaTime;

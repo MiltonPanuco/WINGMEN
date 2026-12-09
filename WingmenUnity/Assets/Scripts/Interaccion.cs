@@ -25,15 +25,17 @@ public class Interaccion : MonoBehaviour
     void Awake() { I = this; }
 
     static Red R => Red.I;
+    static bool pruebaListo = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-listo") >= 0;
     static bool Activo => R && R.Modo == ModoJuego.Wingman && R.RolAsignado && R.MiRol != RolJugador.Galan;
     static ulong MiId => Unity.Netcode.NetworkManager.Singleton ? Unity.Netcode.NetworkManager.Singleton.LocalClientId : 0;
 
-    bool Ocupado => R.van.EnConsola || (Laptop.I && Laptop.I.Sentado) || (Manejo.I && Manejo.I.Manejando) || (Rocola.I && Rocola.I.Abierta) || PanelConfig.Abierto || R.van.Escribiendo || CitaManager.GalanEscribiendo;
+    bool Ocupado => MenuPausa.Abierta || R.van.EnConsola || (Laptop.I && Laptop.I.Sentado) || (Manejo.I && (Manejo.I.Manejando || Time.time - Manejo.I.BajoEn < 0.35f)) || (Rocola.I && Rocola.I.Abierta) || PanelConfig.Abierto || R.van.Escribiendo || CitaManager.GalanEscribiendo;
 
     void Update()
     {
         if (!Activo) return;
         var e = Mundo.I.Estado;
+        if (R.UltimaFoto != null && R.UltimaFoto.fase == 0 && (Input.GetKeyDown(KeyCode.L) || Mando.Boton(Mando.B.Y) || pruebaListo)) { pruebaListo = false; R.AlternarListo(); }
         if (e.avisoId != avisoVisto) { avisoVisto = e.avisoId; if (e.aviso != "") { toast = e.aviso; toastHasta = Time.time + 5f; } }
 
         // El platillo que llevo en las manos (en primera persona)
@@ -58,7 +60,8 @@ public class Interaccion : MonoBehaviour
         }
         if (Ocupado || !R.jugador.enabled) { actual = null; return; }
         actual = Buscar();
-        if (actual.HasValue && Input.GetKeyDown(KeyCode.E)) actual.Value.hacer();
+        if (actual.HasValue && (Input.GetKeyDown(KeyCode.E) || Mando.Boton(Mando.B.A))) actual.Value.hacer();
+        if (sabotaje.HasValue && Input.GetKeyDown(KeyCode.F)) Sabotaje(sabotaje.Value.tipo);
     }
 
     Opcion? Buscar()
@@ -108,12 +111,72 @@ public class Interaccion : MonoBehaviour
         }
         Si(Uniformado && !llevo, Lugares.MesaCita, 2.1f, "Rellenar las copas de la cita", () => { Mundo.I.Accion("rellenar"); Sonidos.I?.Pop(); });
         Si(true, Lugares.Rocola, 1.6f, "Poner una canción en la rocola", () => Rocola.I.Abrir());
+
+        // Impostor: sabotajes con F (solo los ve el impostor; la E sigue haciendo lo normal)
+        sabotaje = null;
+        if (PanelImpostor.SoyImpostor && Mundo.I.Estado.sabotajeListo <= 0)
+        {
+            void Sab(bool cond, Vector3 lugar, float alcance, string texto, string tipo)
+            {
+                if (cond && Lugares.DistPlano(pos, lugar) < alcance) sabotaje = (texto, tipo);
+            }
+            Sab(true, Lugares.PaseCocina, 1.8f, "Echarle chile de más al platillo", "chile");
+            Sab(true, Lugares.PaseComedor, 1.8f, "Echarle chile de más al platillo", "chile");
+            Sab(true, Lugares.Rocola, 1.6f, "Poner música que ella odia", "musica");
+            Sab(Mundo.I.Estado.luces != 3, Lugares.Fusibles, 1.6f, "Bajar los fusibles", "luz");
+        }
+
+        // Antojos: comprar en la tienda / la barra y llevarlo a la mesa
+        var est = Mundo.I.Estado;
+        int traigo = MiAntojo();
+        int tienda = Antojos.TiendaCerca(pos);
+        if (tienda >= 0 && est.antojo >= 0 && traigo < 0)
+        {
+            var a = Antojos.Lista[est.antojo];
+            int precio = a.precios[tienda];
+            if (precio > 0) Si(true, Antojos.Mostrador[tienda], 2f, $"Comprar {a.nombre} (${precio})", () => { Mundo.I.Accion("comprar " + est.antojo); Sonidos.I?.Pop(); });
+            else Si(true, Antojos.Mostrador[tienda], 2f, $"Aquí no venden {a.nombre}", () => Toast($"Busca {a.nombre} en: {Antojos.Donde(est.antojo)}"));
+        }
+        if (traigo >= 0) Si(true, Lugares.MesaCita, 2.4f, $"Darle {Antojos.Lista[traigo].articulo} {Antojos.Lista[traigo].nombre}", () => { Mundo.I.Accion("entregar"); Sonidos.I?.Pop(); });
         var banco = Lugares.Bancos[Lugares.BancoCliente];
         Si(!llevo && (R.MiRol == RolJugador.Cliente || !(Gente.I && Gente.I.clienteBarra && Gente.I.clienteBarra.activeSelf)), banco, 1.2f, "Sentarte en la barra", SentarseEnBarra);
 
         Opcion? mejor = null;
         foreach (var o in lista) if (!mejor.HasValue || o.dist < mejor.Value.dist) mejor = o;
         return mejor;
+    }
+
+    (string texto, string tipo)? sabotaje;
+    void Sabotaje(string t) { Mundo.I.Accion("sabotaje " + t); Sonidos.I?.Pop(); Toast("Hecho. Ahora disimula..."); }
+
+    int MiAntojo()
+    {
+        var e = Mundo.I.Estado;
+        if (e.antojoIds == null) return -1;
+        for (int i = 0; i < e.antojoIds.Length; i++) if ((ulong)e.antojoIds[i] == MiId) return e.antojoItems[i];
+        return -1;
+    }
+
+    // Tarjeta del antojo: qué quiere, dónde hay y cuánto falta
+    void PintarAntojo(float W, float H)
+    {
+        var e = Mundo.I.Estado;
+        int traigo = MiAntojo();
+        if (e.antojo < 0 && traigo < 0) return;
+        var r = new Rect(W - 318, 300, 300, traigo >= 0 ? 74 : 132);
+        Estilo.Tarjeta(r, Estilo.Crema, 10, 4, 2);
+        Estilo.Rect(new Rect(r.x, r.y, r.width, 30), Estilo.Rosa, 10);
+        if (traigo >= 0)
+        {
+            Estilo.Texto(new Rect(r.x + 12, r.y, r.width - 24, 30), "LLEVAS EN LAS MANOS", 14, Estilo.Crema, TextAnchor.MiddleLeft, true);
+            Estilo.Texto(new Rect(r.x + 12, r.y + 34, r.width - 24, 34), $"{Antojos.Lista[traigo].nombre} → a la mesa de la cita", 15, Estilo.Tinta, TextAnchor.MiddleLeft, true);
+            return;
+        }
+        var a = Antojos.Lista[e.antojo];
+        Estilo.Texto(new Rect(r.x + 12, r.y, r.width - 24, 30), "SE LE ANTOJÓ", 14, Estilo.Crema, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 12, r.y, r.width - 24, 30), $"{(int)e.antojoQueda / 60}:{(int)e.antojoQueda % 60:00}", 15, e.antojoQueda < 30 ? Estilo.Mostaza : Estilo.Crema, TextAnchor.MiddleRight, true);
+        Estilo.Texto(new Rect(r.x + 12, r.y + 34, r.width - 24, 26), $"{a.articulo} {a.nombre}".ToUpper(), 18, Estilo.Vino, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 12, r.y + 60, r.width - 24, 70), "Hay en: " + Antojos.Donde(e.antojo), 13, Estilo.Tinta, TextAnchor.UpperLeft, false);
     }
 
     public void PonerUniforme()
@@ -178,6 +241,12 @@ public class Interaccion : MonoBehaviour
             float w = Estilo.Ancho(actual.Value.texto, 16, true) + 70;
             Estilo.Ficha(W / 2 - w / 2, H / 2 + 44, "E", actual.Value.texto, true);
         }
+        if (sabotaje.HasValue)
+        {
+            string t = "Sabotaje: " + sabotaje.Value.texto;
+            float w = Estilo.Ancho(t, 16, true) + 70;
+            Estilo.Ficha(W / 2 - w / 2, H / 2 + 80, "F", t, true);
+        }
         if (Time.time < toastHasta)
         {
             var r = new Rect(W - 456, 16, 440, 58);
@@ -203,7 +272,9 @@ public class Interaccion : MonoBehaviour
         for (int i = fichas.Length - 1; i >= 0; i--) { Estilo.Ficha(W - 18, yF, fichas[i].Item1, fichas[i].Item2, false, true); yF -= 30; }
 
         PintarMetasEquipo();
+        PintarEspera(W, H);
         PintarIntroRol(W, H);
+        PintarAntojo(W, H);
         if (R.MiRol == RolJugador.Chef) PintarComanda(W, H);
         if (R.MiRol == RolJugador.Mesero && Personal.I.HayEnPase() && Personal.I.Carga(MiId) < 0)
             Estilo.Etiqueta(20, 166, "¡Hay platillos en el pase!", Estilo.Mostaza, Estilo.Tinta, 15);
@@ -224,7 +295,7 @@ public class Interaccion : MonoBehaviour
     {
         var f = R.UltimaFoto;
         if (f == null || f.fase != 2 || f.metas == null || f.metas.Length == 0) return;
-        var r = new Rect(20, 58, 250, 30 + f.metas.Length * 22);
+        var r = new Rect(20, 76, 250, 30 + f.metas.Length * 22);
         Estilo.Tarjeta(r, new Color(0.97f, 0.92f, 0.82f, 0.95f), 6, 3, 2);
         Estilo.Texto(new Rect(r.x + 10, r.y + 4, r.width - 20, 22), "METAS DEL EQUIPO", 12, Estilo.Morado, TextAnchor.MiddleLeft, true);
         for (int i = 0; i < f.metas.Length; i++)
@@ -235,41 +306,88 @@ public class Interaccion : MonoBehaviour
         }
     }
 
-    // La primera vez que juegas un rol: qué hace
-    static readonly Dictionary<RolJugador, string> Intro = new Dictionary<RolJugador, string>
+    // La primera vez que juegas un rol: una serie corta de consejos (los de su rol y los que valen para todos)
+    static readonly Dictionary<RolJugador, string[]> Intro = new Dictionary<RolJugador, string[]>
     {
-        [RolJugador.Wingman] = "Siéntate en la consola de la Van: ves la cita en los monitores y le mandas pistas al Galán. Que Ella no vea la Van por la ventana.",
-        [RolJugador.Ayudante] = "En la laptop de la Van descifras el expediente de la cita: lo que le gusta, lo que odia, su ex. Cada dato ayuda al Galán.",
-        [RolJugador.Chef] = "Las comandas de la cita llegan a tu ticket: refri, picar (E varias veces), estufa (sácalo en la zona verde) y al pase.",
-        [RolJugador.Mesero] = "Solo tú llevas los platillos de la cita: recógelos en el pase y sírvelos rápido. Rellena copas con E en su mesa, pero no te quedes ahí.",
-        [RolJugador.DJ] = "Tu cabina está junto a la rocola: pon su música favorita y cambia las luces. Si se va la luz, ¡fusibles en la pared, junto a los baños!",
-        [RolJugador.Cliente] = "Siéntate en la barra y oye la cita de cerca. Pon canciones y ayuda en lo que puedas... sin quedarte viendo.",
+        [RolJugador.Wingman] = new[] {
+            "Siéntate en la consola de la Van: ves la cita en los monitores y le mandas pistas al Galán. Que Ella no vea la Van por la ventana.",
+            "La Van se maneja con E en la puerta del conductor. Entre más cerca de la mesa, mejor se oye el audífono; muy lejos, se corta.",
+        },
+        [RolJugador.Ayudante] = new[] {
+            "En la laptop de la Van descifras el expediente de la cita: lo que le gusta, lo que odia, su ex. Cada dato ayuda al Galán.",
+            "Si ella pide un antojo, a ti te toca correr: hay tiendita en la gasolinera, abarrotes y el puesto de flores de Doña Lupe.",
+        },
+        [RolJugador.Chef] = new[] {
+            "Las comandas de la cita llegan a tu ticket: refri, picar (E varias veces), estufa (sácalo en la zona verde) y al pase.",
+            "Ojo con el pase: si alguien le echa chile a su plato, ella lo va a notar. El impostor anda suelto.",
+        },
+        [RolJugador.Mesero] = new[] {
+            "Solo tú llevas los platillos de la cita: recógelos en el pase y sírvelos rápido. Rellena copas con E en su mesa, pero no te quedes ahí.",
+            "En la barra venden algunos antojos más baratos que afuera, pero no todo: si no hay, te dice dónde buscar.",
+        },
+        [RolJugador.DJ] = new[] {
+            "Tu cabina está junto a la rocola: pon su música favorita y cambia las luces. Si se va la luz, ¡fusibles en la pared, junto a los baños!",
+            "En la cabina: Q y E cambian de disco y R hace un rayón. A ella le puede encantar... o no, depende de su humor.",
+        },
+        [RolJugador.Cliente] = new[] {
+            "Siéntate en la barra y oye la cita de cerca. Pon canciones y ayuda en lo que puedas... sin quedarte viendo.",
+        },
     };
-    float introHasta = -1;
+    static readonly string[] IntroTodos = {
+        "Si ella dice \"se me antoja...\", alguien tiene que comprarlo y dárselo en la mesa antes de que se acabe el tiempo.",
+        "Cuidado: uno de ustedes (o alguien del restaurante) es un impostor que sabotea. Al final votan quién fue.",
+    };
+    float introHasta = -1; int introPaso; string[] introLista;
+    const float SegundosConsejo = 9f;
 
     void PintarIntroRol(float W, float H)
     {
-        if (!Intro.TryGetValue(R.MiRol, out var texto)) return;
+        if (!Intro.TryGetValue(R.MiRol, out var propios)) return;
         if (introHasta < 0)
         {
             string vistos = PlayerPrefs.GetString("wingmen_roles_vistos", "");
+            bool pruebaIntro = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-intro") >= 0;   // pruebas: verlos otra vez
+            if (pruebaIntro) vistos = "";
             if (vistos.Contains("|" + R.MiRol)) { introHasta = 0; return; }
-            PlayerPrefs.SetString("wingmen_roles_vistos", vistos + "|" + R.MiRol); PlayerPrefs.Save();
-            introHasta = Time.time + 14f;
+            var l = new List<string>(propios);
+            if (!vistos.Contains("|todos")) l.AddRange(IntroTodos);
+            if (!pruebaIntro) { PlayerPrefs.SetString("wingmen_roles_vistos", vistos + "|" + R.MiRol + (vistos.Contains("|todos") ? "" : "|todos")); PlayerPrefs.Save(); }
+            introLista = l.ToArray(); introPaso = 0;
+            introHasta = Time.time + SegundosConsejo;
         }
-        if (Time.time > introHasta) return;
-        float w = 420, alto = Estilo.Alto(texto, 16, w - 36) + 54;
+        if (introLista == null || introPaso >= introLista.Length) return;
+        if (Time.time > introHasta) { introPaso++; introHasta = Time.time + SegundosConsejo; if (introPaso >= introLista.Length) return; }
+        string texto = introLista[introPaso];
+        float w = 440, alto = Estilo.Alto(texto, 16, w - 36) + 54;
         var r = new Rect(W / 2 - w / 2, H - 200 - alto, w, alto);
         Estilo.Tarjeta(r, Estilo.Mostaza, 8, 5, 2.5f);
         Estilo.Texto(new Rect(r.x + 18, r.y + 8, r.width - 36, 24), "ERES EL " + Cuerpos.NombreRol(R.MiRol).ToUpper(), 14, Estilo.Vino, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 18, r.y + 8, r.width - 36, 24), $"{introPaso + 1}/{introLista.Length}", 13, Estilo.Vino, TextAnchor.MiddleRight, true);
         Estilo.Texto(new Rect(r.x + 18, r.y + 34, r.width - 36, alto - 42), texto, 16, Estilo.Tinta, TextAnchor.UpperLeft, false);
+        // Barrita de cuánto le queda a este consejo
+        float k = Mathf.Clamp01((introHasta - Time.time) / SegundosConsejo);
+        Estilo.Rect(new Rect(r.x + 18, r.yMax - 8, (r.width - 36) * k, 3), Estilo.Vino);
+    }
+
+    // Mientras el Galán elige con quién sale: avísale que ya estás en tu lugar
+    void PintarEspera(float W, float H)
+    {
+        var f = R.UltimaFoto;
+        if (f == null || f.fase != 0) return;
+        var r = new Rect(W / 2 - 230, 70, 460, 92);
+        Estilo.Tarjeta(r, R.YoListo ? new Color(0.75f, 0.92f, 0.7f) : Estilo.Crema, 10, 5, 2.5f);
+        Estilo.Texto(new Rect(r.x, r.y + 8, r.width, 26), "El Galán está eligiendo la cita...", 18, Estilo.Vino, TextAnchor.MiddleCenter, true);
+        var b = new Rect(r.x + 90, r.y + 42, r.width - 180, 40);
+        Estilo.Tarjeta(b, R.YoListo ? new Color(0.25f, 0.6f, 0.35f) : Estilo.Mostaza, 20, 3, 2);
+        Estilo.Texto(b, R.YoListo ? "✓ ¡Listo!  <size=13>(L para quitar)</size>" : "L  ·  Ya estoy en mi lugar", 17, R.YoListo ? Color.white : Estilo.Tinta, TextAnchor.MiddleCenter, true);
+        if (GUI.Button(b, GUIContent.none, GUIStyle.none)) R.AlternarListo();
     }
 
     // La comanda del Chef: un ticket de papel con los pasos y la barra de cocción
     void PintarComanda(float W, float H)
     {
         var per = Personal.I;
-        var r = new Rect(20, 166, 250, per.ChefPaso == 3 ? 236 : 196);
+        var r = new Rect(20, 184, 250, per.ChefPaso == 3 ? 236 : 196);
         Estilo.Tarjeta(r, Estilo.Crema, 4, 4, 2);
         Estilo.Rect(new Rect(r.x, r.y, r.width, 34), Estilo.Vino, 4);
         Estilo.Texto(new Rect(r.x + 12, r.y, r.width - 24, 34), per.ChefPaso == 0 ? $"COMANDAS DE LA CITA: {per.ComandasCita}" : "COMANDA · MESA DE LA CITA", 14, Estilo.Crema, TextAnchor.MiddleLeft, true);

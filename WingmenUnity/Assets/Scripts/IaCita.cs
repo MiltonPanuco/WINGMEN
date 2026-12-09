@@ -29,7 +29,36 @@ public static class IaCita
             return k.Trim();
         }
     }
-    public static bool Activa => Clave.Length > 20 && PlayerPrefs.GetInt("wingmen_ia_on", 1) == 1;
+    public static bool Activa => (Clave.Length > 20 || HayServidor) && PlayerPrefs.GetInt("wingmen_ia_on", 1) == 1;
+
+    // Servidor intermedio opcional (ver la carpeta ServidorIA del repo): el juego le manda la petición sin clave
+    // y el servidor la reenvía a Anthropic con la clave del dueño, con límite de gasto. Se configura con la
+    // variable WINGMEN_IA_URL o con StreamingAssets/servidor_ia.txt. Vacío = no se usa.
+    static string servidor;
+    public static string Servidor
+    {
+        get
+        {
+            if (servidor != null) return servidor;
+            servidor = (System.Environment.GetEnvironmentVariable("WINGMEN_IA_URL") ?? "").Trim();
+            var archivo = System.IO.Path.Combine(Application.streamingAssetsPath, "servidor_ia.txt");
+            if (servidor == "" && System.IO.File.Exists(archivo))
+                foreach (var l in System.IO.File.ReadAllLines(archivo))
+                    if (l.Trim().StartsWith("http")) { servidor = l.Trim().TrimEnd('/'); break; }
+            return servidor;
+        }
+    }
+    public static bool HayServidor => Servidor.Length > 0;
+    // Identificador anónimo de esta instalación (para que el servidor reparta el límite por jugador)
+    public static string Instalacion
+    {
+        get
+        {
+            var id = PlayerPrefs.GetString("wingmen_instalacion", "");
+            if (id == "") { id = System.Guid.NewGuid().ToString("N"); PlayerPrefs.SetString("wingmen_instalacion", id); }
+            return id;
+        }
+    }
     public static bool ClaveGuardada => PlayerPrefs.GetString(ClaveIa, "").Trim().Length > 20;
     public static bool ClaveDeEntorno => !ClaveGuardada && (System.Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY") ?? "").Length > 20;
 
@@ -77,13 +106,15 @@ public static class IaCita
         for (int intento = 0; intento < 2; intento++)
         {
             string cuerpo = Cuerpo(Sistema(pj, exp, momento));
-            using (var req = new UnityWebRequest(Url, "POST"))
+            bool porServidor = Clave.Length <= 20 && HayServidor;   // la clave propia del jugador tiene prioridad
+            using (var req = new UnityWebRequest(porServidor ? Servidor + "/v1/messages" : Url, "POST"))
             {
                 req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(cuerpo));
                 req.downloadHandler = new DownloadHandlerBuffer();
                 req.timeout = 15;
                 req.SetRequestHeader("content-type", "application/json");
-                req.SetRequestHeader("x-api-key", Clave);
+                if (porServidor) req.SetRequestHeader("x-wingmen-jugador", Instalacion);
+                else req.SetRequestHeader("x-api-key", Clave);
                 req.SetRequestHeader("anthropic-version", "2026-10-21");
                 if (!sinRespaldo) req.SetRequestHeader("anthropic-beta", "server-side-fallback-2026-07-01");
                 yield return req.SendWebRequest();

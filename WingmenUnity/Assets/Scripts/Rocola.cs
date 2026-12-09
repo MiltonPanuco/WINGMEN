@@ -38,6 +38,13 @@ public class Rocola : MonoBehaviour
             fuente.Play();
         }
         fuente.volume = 0.6f * Config.Musica;
+        if (e != null && e.rayones != rayonesVistos)
+        {
+            if (rayonesVistos >= 0) { Sonidos.I?.Rayon(); rayandoHasta = Time.time + 0.45f; fuente.pitch = 0.6f; }
+            rayonesVistos = e.rayones;
+        }
+        if (Time.time > rayandoHasta) fuente.pitch = Mathf.MoveTowards(fuente.pitch, 1f, Time.deltaTime * 3f);
+        GirarDiscos();
 
         if (!Abierta) return;
         for (int i = 0; i < Mundo.Generos.Length; i++)
@@ -47,6 +54,9 @@ public class Rocola : MonoBehaviour
             if (Input.GetKeyDown(KeyCode.Z)) Luz(0);
             if (Input.GetKeyDown(KeyCode.X)) Luz(1);
             if (Input.GetKeyDown(KeyCode.C)) Luz(2);
+            if (Input.GetKeyDown(KeyCode.R)) Rayar();
+            if (Input.GetKeyDown(KeyCode.Q)) CambiarDisco(-1);
+            if (Input.GetKeyDown(KeyCode.E)) CambiarDisco(1);
         }
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Space) ||
             Lugares.DistPlano(Red.I.jugador.transform.position, dj ? Lugares.CabinaDJ : Lugares.Rocola) > 2.5f) Cerrar();
@@ -65,6 +75,28 @@ public class Rocola : MonoBehaviour
 
     void Luz(int i) { Mundo.I.Accion("luces " + i); Sonidos.I?.Pop(); }
 
+    // ================= LA TORNAMESA =================
+    int rayonesVistos = -1; float rayandoHasta;
+    readonly List<Transform> discos = new List<Transform>();
+    void Rayar() { Mundo.I.Accion("rayar"); }
+    void CambiarDisco(int d)
+    {
+        int actual = Mundo.I.Estado.rocola < 0 ? 0 : Mundo.I.Estado.rocola;
+        Elegir((actual + d + Mundo.Generos.Length) % Mundo.Generos.Length);
+    }
+
+    // Los discos giran mientras suena algo; al rayar van y vienen
+    void GirarDiscos()
+    {
+        if (discos.Count == 0)
+            foreach (var g in FindObjectsByType<Girador>(FindObjectsSortMode.None))
+                if (g.name == "Disco") { discos.Add(g.transform); g.enabled = false; }
+        bool suena = fuente.isPlaying;
+        float vel = Time.time < rayandoHasta ? Mathf.Sin(Time.time * 30f) * 900f : suena ? 200f : 0f;
+        for (int i = 0; i < discos.Count; i++)
+            if (discos[i]) discos[i].Rotate(Vector3.up, (i == 0 ? vel : (suena ? 200f : 0f)) * Time.deltaTime, Space.Self);
+    }
+
     // ================= INTERFAZ =================
     Texture2D blanco; GUIStyle estilo;
     void OnGUI()
@@ -75,7 +107,7 @@ public class Rocola : MonoBehaviour
         float escala = Screen.height / 720f;
         GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
         float W = Screen.width / escala;
-        var r = new Rect(W / 2 - 230, dj ? 90 : 150, 460, 90 + Mundo.Generos.Length * 52 + (dj ? 110 : 0));
+        var r = new Rect(W / 2 - 230, dj ? 60 : 150, 460, 90 + Mundo.Generos.Length * 52 + (dj ? 200 : 0));
         GUI.DrawTexture(r, blanco, ScaleMode.StretchToFill, true, 0, new Color(0.35f, 0.1f, 0.5f, 0.96f), 0, 16);
         Txt(new Rect(r.x, r.y + 12, r.width, 30), dj ? "<b>CABINA DEL DJ</b>  ·  tú mandas el ambiente" : "<b>ROCOLA</b>  ·  $0, la casa invita", 20, TextAnchor.MiddleCenter);
         if (dj)
@@ -93,6 +125,18 @@ public class Rocola : MonoBehaviour
                 GUI.DrawTexture(b, blanco, ScaleMode.StretchToFill, true, 0, sel ? new Color(1f, 0.45f, 0.7f) : encima ? new Color(1f, 0.85f, 0.3f) : new Color(1, 1, 1, 0.15f), 0, 10);
                 Txt(b, luces[i], 15, TextAnchor.MiddleCenter, encima && !sel ? Color.black : Color.white);
                 if (GUI.Button(b, GUIContent.none, GUIStyle.none)) Luz(i);
+            }
+            // La tornamesa
+            float y1 = y0 + 84;
+            Txt(new Rect(r.x + 24, y1, r.width - 48, 24), "<b>Tornamesa</b>", 14, TextAnchor.MiddleLeft, new Color(1f, 0.85f, 0.4f));
+            string[] tb = { "Q  ◀ Disco", "R  ¡Rayar!", "E  Disco ▶" };
+            for (int i = 0; i < 3; i++)
+            {
+                var b = new Rect(r.x + 24 + i * (bw + 8), y1 + 30, bw, 44);
+                bool encima = b.Contains(Event.current.mousePosition);
+                GUI.DrawTexture(b, blanco, ScaleMode.StretchToFill, true, 0, encima ? new Color(1f, 0.85f, 0.3f) : i == 1 ? new Color(0.9f, 0.2f, 0.5f) : new Color(1, 1, 1, 0.15f), 0, 10);
+                Txt(b, tb[i], 15, TextAnchor.MiddleCenter, encima ? Color.black : Color.white);
+                if (GUI.Button(b, GUIContent.none, GUIStyle.none)) { if (i == 1) Rayar(); else CambiarDisco(i == 0 ? -1 : 1); }
             }
         }
         for (int i = 0; i < Mundo.Generos.Length; i++)

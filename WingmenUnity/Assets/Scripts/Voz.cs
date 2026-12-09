@@ -31,18 +31,41 @@ public class Voz : MonoBehaviour
     readonly Dictionary<ulong, Altavoz> altavoces = new Dictionary<ulong, Altavoz>();
 
     void Awake() { I = this; Config.MicroCambiado += Reabrir; }
-    void OnDestroy() { Config.MicroCambiado -= Reabrir; }
+    void Start() { Abrir(); }
+    void OnDestroy() { Config.MicroCambiado -= Reabrir; if (micro != null) Microphone.End(dispositivo); }
 
-    // Cambiaron el micrófono en Configuración: se cierra el actual y se abre el nuevo
-    void Reabrir()
+    // El micrófono se abre siempre (también jugando solo y en el menú, para probarlo en F1).
+    // Mandar la voz por la red es aparte: eso empieza con Entrar().
+    public bool MicAbierto => micro != null;
+    public string Problema { get; private set; }   // por qué no se oye nada (para mostrarlo en F1)
+    float sinAvanzar, soloCeros, ultimaRevision; int ultimaPos = -1;
+
+    void Abrir()
     {
-        if (EstadoActual != Estado.Lista) return;
-        Microphone.End(dispositivo);
+        if (micro != null) Microphone.End(dispositivo);
+        micro = null; Problema = null; sinAvanzar = soloCeros = 0; ultimaPos = -1;
+        if (!Config.HayMicro) { Problema = "Windows no ve ningún micrófono conectado."; Debug.LogWarning("WINGMEN-VOZ: no hay micrófono"); return; }
         dispositivo = Config.Microfono;
         micro = Microphone.Start(dispositivo, true, 2, Frecuencia);
         leido = 0;
-        Debug.Log("WINGMEN-VOZ: micrófono " + dispositivo);
+        if (micro == null) Problema = "No se pudo abrir el micrófono. Prueba con otro en F1.";
+        Debug.Log("WINGMEN-VOZ: micrófono " + (dispositivo ?? "predeterminado") + " · dispositivos: " + string.Join(" | ", Microphone.devices));
     }
+
+    // Cambiaron el micrófono en Configuración: se cierra el actual y se abre el nuevo
+    void Reabrir() => Abrir();
+
+    // Detecta los dos fallos típicos: el micro no avanza (otro programa lo tiene o se desconectó)
+    // o solo manda silencio exacto (Windows bloquea el micrófono a las apps de escritorio).
+    void Revisar(float rmsCrudo)
+    {
+        if (rmsCrudo < 1e-6f) soloCeros += Time.unscaledDeltaTime; else { soloCeros = 0; if (Problema != null && Problema.StartsWith("Solo llega")) Problema = null; }
+        if (soloCeros > 4f)
+            Problema = "Solo llega silencio. Revisa en Windows: Configuración › Privacidad › Micrófono › " +
+                       "\"Permitir que las apps de escritorio accedan\", que no esté silenciado, o elige otro micrófono aquí.";
+    }
+
+    public void Reintentar() => Abrir();
 
     // Cada cuadro de 20 ms del micrófono (el reconocedor de voz del Galán lo escucha de aquí)
     public static event System.Action<float[], bool> AlCuadro;
@@ -51,12 +74,9 @@ public class Voz : MonoBehaviour
     public void Entrar(string sala, string nombre)
     {
         if (EstadoActual == Estado.Lista) return;
-        if (Microphone.devices.Length == 0) { EstadoActual = Estado.SinMicro; Debug.LogWarning("WINGMEN-VOZ: no hay micrófono"); return; }
-        dispositivo = Config.Microfono;
-        micro = Microphone.Start(dispositivo, true, 2, Frecuencia);
-        leido = 0;
+        if (micro == null) Abrir();
+        if (micro == null) { EstadoActual = Estado.SinMicro; return; }
         EstadoActual = Estado.Lista;
-        Debug.Log("WINGMEN-VOZ: micrófono " + dispositivo);
     }
 
     public void AlternarMicro()
@@ -68,21 +88,21 @@ public class Voz : MonoBehaviour
     void Update()
     {
         bool escribiendo = (Red.I && Red.I.van && Red.I.van.Escribiendo) || CitaManager.GalanEscribiendo;
-        if (!escribiendo && !PanelConfig.Abierto && Input.GetKeyDown(KeyCode.V)) AlternarMicro();
+        if (!escribiendo && !PanelConfig.Abierto && (Input.GetKeyDown(KeyCode.V) || Mando.Boton(Mando.B.Arriba) && !(Red.I && Red.I.cita && Red.I.cita.EnCita))) AlternarMicro();
 
         var nm = NetworkManager.Singleton;
-        if (nm == null || !nm.IsListening)
+        bool enRed = nm != null && nm.IsListening;
+        if (!enRed)
         {
             registrado = null;
             if (altavoces.Count > 0) { foreach (var a in altavoces.Values) if (a) Destroy(a.gameObject); altavoces.Clear(); }
-            return;
         }
-        if (nm != registrado)
+        else if (nm != registrado)
         {
             registrado = nm;
             nm.CustomMessagingManager.RegisterNamedMessageHandler("habla", AlRecibir);
         }
-        if (EstadoActual == Estado.Lista) Grabar(nm);
+        if (micro != null) Grabar(enRed && EstadoActual == Estado.Lista ? nm : null);
     }
 
     // ================= GRABAR Y MANDAR =================
@@ -90,6 +110,10 @@ public class Voz : MonoBehaviour
     {
         int pos = Microphone.GetPosition(dispositivo);
         int largo = micro.samples;
+        // ¿El micro avanza? Si en 2 s no se mueve, algo lo tiene agarrado
+        if (pos == ultimaPos) { sinAvanzar += Time.unscaledDeltaTime; if (sinAvanzar > 2f) Problema = "El micrófono no responde: puede que otro programa (Discord, Zoom…) lo tenga ocupado o se desconectó. Elige otro o toca Reintentar."; }
+        else { sinAvanzar = 0; if (Problema != null && Problema.StartsWith("El micrófono no responde")) Problema = null; }
+        ultimaPos = pos;
         int disponibles = (pos - leido + largo) % largo;
         while (disponibles >= Cuadro)
         {
@@ -97,16 +121,17 @@ public class Voz : MonoBehaviour
             leido = (leido + Cuadro) % largo;
             disponibles -= Cuadro;
 
-            float suma = 0;
-            for (int i = 0; i < Cuadro; i++) suma += cuadro[i] * cuadro[i];
-            float rms = Mathf.Sqrt(suma / Cuadro);
+            float suma = 0, g = Config.GananciaMicro;
+            for (int i = 0; i < Cuadro; i++) { suma += cuadro[i] * cuadro[i]; cuadro[i] = Mathf.Clamp(cuadro[i] * g, -1f, 1f); }
+            float crudo = Mathf.Sqrt(suma / Cuadro), rms = crudo * g;
+            Revisar(crudo);
             Nivel = Mathf.Lerp(Nivel, rms, 0.3f);
             AlCuadro?.Invoke(cuadro, Silenciado);
             if (rms > Umbral) hablandoHasta = Time.time + 0.35f;
-            if (!Hablando) continue;
+            if (!Hablando || nm == null) continue;
 
             var datos = new byte[Cuadro];
-            for (int i = 0; i < Cuadro; i++) datos[i] = MuLaw.Codificar(cuadro[i] * 1.6f);
+            for (int i = 0; i < Cuadro; i++) datos[i] = MuLaw.Codificar(cuadro[i] * 1.1f);
             if (nm.IsServer) Reenviar(nm, nm.LocalClientId, datos, ulong.MaxValue);
             else Mandar(nm, NetworkManager.ServerClientId, ulong.MaxValue, datos);
         }
@@ -176,7 +201,8 @@ public class Voz : MonoBehaviour
         float H = 720, W = Screen.width / escala;
 
         string txt;
-        if (EstadoActual == Estado.SinMicro) txt = "<color=#FF8080>No hay micrófono</color> <size=11>(solo escuchas)</size>";
+        if (EstadoActual == Estado.SinMicro) txt = "<color=#FF8080>No hay micrófono</color> <size=11>(solo escuchas · F1)</size>";
+        else if (Problema != null) txt = "<color=#FF8080>Micrófono sin señal</color> <size=11>[F1 para revisarlo]</size>";
         else if (Silenciado) txt = "<color=#FF8080>Micrófono apagado</color> <size=11>[V]</size>";
         else txt = (Hablando ? "<color=#7CFC00>● Hablando</color>" : "<color=#9AD99A>Micrófono abierto</color>") + " <size=11>[V silenciar]</size>";
         foreach (var a in altavoces.Values)
@@ -188,7 +214,8 @@ public class Voz : MonoBehaviour
         float alto = 10 + 20 * lineas;
         // El Galán tiene la tarjeta de la cita arriba a la izquierda: su micrófono va debajo
         bool galan = Red.I && (Red.I.Modo == ModoJuego.Galan || Red.I.Modo == ModoJuego.Solo);
-        var r = arriba ? new Rect(W / 2 + 130, 6, 250, alto) : galan ? new Rect(20, 240, 280, alto) : new Rect(16, 16, 250, alto);
+        bool pizarra = galan && Red.I.cita && Red.I.cita.Eligiendo;   // eligiendo cita: abajo a la derecha, sin tapar fotos
+        var r = arriba ? new Rect(W / 2 + 130, 6, 250, alto) : pizarra ? new Rect(W - 330, H - 72 - alto, 310, alto) : galan ? new Rect(20, 240, 280, alto) : new Rect(16, 16, 250, alto);
         Estilo.Tarjeta(r, Silenciado ? new Color(.95f, .8f, .8f) : Estilo.Crema, 12, 4, 2);
         Estilo.Rect(new Rect(r.x + 8, r.y + 7, 12, 12), Silenciado || EstadoActual == Estado.SinMicro ? Estilo.Rojo : Hablando ? Estilo.Verde : new Color(.6f, .6f, .6f), 6);
         if (!Silenciado && EstadoActual == Estado.Lista)

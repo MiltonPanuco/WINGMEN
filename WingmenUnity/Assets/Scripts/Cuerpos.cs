@@ -267,7 +267,7 @@ public class AvatarJugador : MonoBehaviour
     Look lookBase;
 
     public static Look LookDe(RolJugador r) =>
-        r == RolJugador.Galan ? Looks.Galan : r == RolJugador.Wingman ? Looks.Wingman : r == RolJugador.Ayudante ? Looks.Ayudante
+        r == RolJugador.Galan ? Progreso.AplicarRopa(Looks.Galan, Red.I == null || Red.I.Modo != ModoJuego.Wingman) : r == RolJugador.Wingman ? Looks.Wingman : r == RolJugador.Ayudante ? Looks.Ayudante
         : r == RolJugador.Chef ? Looks.Cocinero(3) : r == RolJugador.Mesero ? Looks.Mesero(2) : r == RolJugador.DJ ? Looks.DJ : Looks.Cliente;
 
     public static AvatarJugador Crear(Transform padre, ulong id, Cuerpo c)

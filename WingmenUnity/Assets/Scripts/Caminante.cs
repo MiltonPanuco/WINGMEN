@@ -102,14 +102,29 @@ public class Caminante : MonoBehaviour
             default:
                 Girar(partes.caderaIzq, paso); Girar(partes.caderaDer, -paso);
                 if (cargando) { Girar(partes.hombroIzq, -80f); Girar(partes.hombroDer, -80f); }
-                else { Girar(partes.hombroIzq, -paso * 0.8f); Girar(partes.hombroDer, paso * 0.8f); }
+                else
+                {
+                    // Brazos sueltos: se balancean contrarios a las piernas y un poco hacia afuera
+                    float k = Mathf.Clamp01(rapidez / 2.2f);
+                    Girar3(partes.hombroIzq, new Vector3(-paso * 0.9f, 0, -6f * k - 2f));
+                    Girar3(partes.hombroDer, new Vector3(paso * 0.9f, 0, 6f * k + 2f));
+                }
                 break;
         }
         if (partes.cabeza) partes.cabeza.localRotation = animo == Animo.Violin
             ? Quaternion.Euler(8f + Mathf.Sin(Time.time * 0.8f) * 4f, -12f, 18f)   // recargado en el violín, sintiendo la música
             : Quaternion.Euler(Mathf.Clamp(cabeceo, -40f, 40f), 0, 0);
-        if (partes.cuerpo && rapidez > 0.3f)   // rebotito al caminar
-            partes.cuerpo.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(fase) * 3f);
+        // Al caminar: rebota en cada paso, se inclina un poquito hacia adelante y la cadera se mece
+        if (partes.cuerpo && animo != Animo.Violin)
+        {
+            if (!baseCuerpoLista) { baseCuerpo = partes.cuerpo.localPosition; baseCuerpoLista = true; }
+            float k = Mathf.Clamp01(rapidez / 2.2f);
+            bool caminando = animo == Animo.Parado || animo == Animo.Caminando;
+            if (!caminando) k = 0;
+            partes.cuerpo.localPosition = baseCuerpo + Vector3.up * Mathf.Abs(Mathf.Sin(fase)) * 0.05f * k;
+            partes.cuerpo.localRotation = Quaternion.Slerp(partes.cuerpo.localRotation,
+                Quaternion.Euler(5f * k, Mathf.Sin(fase) * 5f * k, Mathf.Sin(fase) * 3f * k), Time.deltaTime * 12f);
+        }
 
         // El platillo en las manos
         if (plato != platoPuesto)
@@ -121,6 +136,8 @@ public class Caminante : MonoBehaviour
         }
         if (platoVis) platoVis.SetActive(visible);
     }
+
+    Vector3 baseCuerpo; bool baseCuerpoLista;
 
     void Girar3(Transform t, Vector3 e, float vel = 14f)
     {

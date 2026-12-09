@@ -397,21 +397,10 @@ public static partial class ConstructorEscena
 
     static void Coche(Transform t, Vector3 p, Color color, float yaw)
     {
-        var g = Grupo("Coche", t);
+        var g = Autos.Construir(t, "Coche", color, Mathf.Abs((int)(p.x * 7 + p.z * 3)) % 3);
         g.position = p; g.rotation = Quaternion.Euler(0, yaw, 0);
-        var m = Munecos.Toon(color, 1.6f);
-        Munecos.Pieza("Carroceria", g, new Vector3(0, 0.6f, 0), new Vector3(3.6f, 0.8f, 1.7f), m, radio: 0.35f);
-        Munecos.Pieza("Cabina", g, new Vector3(-0.2f, 1.2f, 0), new Vector3(2f, 0.6f, 1.5f), m, radio: 0.3f, arriba: 0.8f);
-        var llanta = Mat("Llanta", new Color(0.08f, 0.08f, 0.1f));
-        foreach (var x in new[] { -1.2f, 1.2f })
-            foreach (var z in new[] { -0.85f, 0.85f })
-            {
-                var l = Cilindro("Llanta", Vector3.zero, 0.6f, 0.22f, llanta, g, false);
-                l.transform.localPosition = new Vector3(x, 0.3f, z);
-                l.transform.localRotation = Quaternion.Euler(90, 0, 0);
-            }
         var col = g.gameObject.AddComponent<BoxCollider>();
-        col.center = new Vector3(0, 0.8f, 0); col.size = new Vector3(3.6f, 1.6f, 1.7f);
+        col.center = new Vector3(0, 0.8f, 0); col.size = new Vector3(4.2f, 1.6f, 1.8f);
     }
 
     static void Letrero(Transform t, Vector3 p, string nombre)

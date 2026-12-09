@@ -1,0 +1,16 @@
+{
+  "name": "flores-y-plomeria-servidor-ia",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor intermedio opcional para la IA de la cita: guarda la clave, pone límites de gasto y por jugador.",
+  "type": "module",
+  "main": "servidor.js",
+  "scripts": {
+    "start": "node servidor.js",
+    "prueba": "node prueba.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest"
+  }
+}

@@ -21,6 +21,7 @@ public class EstadoMundo
     public string abiertos = "";
     public int rocola = -1, rocolaVez;
     public string aviso = ""; public int avisoId;
+    public float alcance = 1f; public string ropaGalan = "";   // mejoras del Galán (progreso guardado en su compu)
     public bool ventana; public float ventanaQueda;
     public bool galanFuera;     // el Galán se levantó (al baño): Ella se queda viendo su celular
     public PersonalRed[] personal;
@@ -29,6 +30,14 @@ public class EstadoMundo
     public long[] cargaIds; public int[] cargaItems;
     public int chefPaso, chefItem = -1, chefPicadas, comandasCita; public float chefCoccion;
     public int luces;           // 0 normales, 1 románticas, 2 fiesta, 3 apagón
+    public ExtraRed[] extras;
+    public int rayones;
+    public int antojo = -1; public float antojoQueda;      // lo que se le antojó a ella y cuánto le queda
+    public long[] antojoIds; public int[] antojoItems;      // quién trae qué de la tienda
+    // El impostor (impostorId solo lo "ve" el propio impostor; -1 si es de la computadora)
+    public string[] sospechosos; public long impostorId = -1; public float sabotajeListo;
+    public bool votando, atrapado; public float votoQueda; public int revelado = -1;
+    public long[] votosIds; public int[] votosA;         // cada vez que el DJ raya el disco (todos lo oyen y ven el disco ir y venir)   // muñecos de evento (el ex) que todos tienen que ver
 }
 
 public class Mundo : MonoBehaviour
@@ -56,7 +65,8 @@ public class Mundo : MonoBehaviour
     public bool Abierto(string clave) => abiertos.Contains(clave);
     public long Conductor => Estado.conductor;
 
-    void Awake() { I = this; gameObject.AddComponent<Luces>(); }
+    void Awake() { I = this; gameObject.AddComponent<Luces>();
+        if (!GetComponent<Trafico>()) new GameObject("Trafico").AddComponent<Trafico>(); }
 
     void Start()
     {
@@ -144,6 +154,36 @@ public class Mundo : MonoBehaviour
                 cita.Luces(n);
                 break;
             }
+            case "rayar":
+                if (!Cerca(quien, Lugares.CabinaDJ, 2.5f)) return;
+                Estado.rayones++;
+                cita.Rayar();
+                break;
+            case "comprar":
+            {
+                int t = -1;
+                for (int k = 0; k < Antojos.Mostrador.Length; k++) if (Cerca(quien, Antojos.Mostrador[k], 2.2f)) { t = k; break; }
+                if (t < 0) return;
+                string r = cita.Comprar(quien, t, int.Parse(p[1]));
+                if (r != "") AvisoA(quien, r);
+                break;
+            }
+            case "votar":
+                cita.Votar(quien, int.Parse(p[1]));
+                break;
+            case "sabotaje":
+            {
+                string t = p[1];
+                bool ok = t == "consejo" ||
+                          (t == "chile" && (Cerca(quien, Lugares.PaseCocina, 2.2f) || Cerca(quien, Lugares.PaseComedor, 2.2f) || Cerca(quien, Lugares.Estufas[0], 2.4f))) ||
+                          (t == "musica" && (Cerca(quien, Lugares.Rocola, 2f) || Cerca(quien, Lugares.CabinaDJ, 2.2f))) ||
+                          (t == "luz" && Cerca(quien, Lugares.Fusibles, 2.2f));
+                if (ok) cita.SabotajeDe(quien, t);
+                break;
+            }
+            case "entregar":
+                if (Cerca(quien, Lugares.MesaCita, 2.6f)) cita.Entregar(quien);
+                break;
             case "fusibles":
                 if (Estado.luces == 3 && Cerca(quien, Lugares.Fusibles, 2.2f)) { Estado.luces = 0; cita.FinApagon(true); }
                 break;
@@ -244,6 +284,10 @@ public class Mundo : MonoBehaviour
         else { ventanaActiva = false; Estado.ventana = false; Estado.ventanaQueda = 0; }
 
         Personal.I?.Escribir(Estado);
+        Extras.Escribir(Estado);
+        Estado.alcance = Progreso.MultAlcance;
+        var ropa = Progreso.RopaPuesta(); Estado.ropaGalan = ropa != null ? ropa.id : "";
+        if (Red.I && Red.I.cita) { Red.I.cita.EscribirAntojos(Estado); Red.I.cita.EscribirImpostor(Estado); }
 
         if (nm == null || !nm.IsListening || !nm.IsServer || Time.time < siguienteEnvio) return;
         siguienteEnvio = Time.time + 0.1f;
@@ -261,9 +305,11 @@ public class Mundo : MonoBehaviour
         get
         {
             float d = Lugares.DistPlano(carroceria.position, Lugares.MesaCita);
-            if (d <= Lugares.SenalCompleta) return 1f;
-            if (d >= Lugares.AlcanceSenal) return 0f;
-            return Mathf.Lerp(1f, 0.3f, (d - Lugares.SenalCompleta) / (Lugares.AlcanceSenal - Lugares.SenalCompleta));
+            float k = Estado != null && Estado.alcance > 0 ? Estado.alcance : 1f;   // audífono profesional
+            float completa = Lugares.SenalCompleta * k, alcance = Lugares.AlcanceSenal * k;
+            if (d <= completa) return 1f;
+            if (d >= alcance) return 0f;
+            return Mathf.Lerp(1f, 0.3f, (d - completa) / (alcance - completa));
         }
     }
 
@@ -302,6 +348,8 @@ public class Mundo : MonoBehaviour
         if (!string.IsNullOrEmpty(e.abiertos)) foreach (var k in e.abiertos.Split(',')) abiertos.Add(k);
         if (Gente.I) Gente.I.Poblar(e.semilla);
         Personal.I?.Leer(e);
+        Extras.Leer(e);
+        Progreso.PuestaRemota = e.ropaGalan ?? "";
         if (e.avisoId != avisoVisto) { avisoVisto = e.avisoId; if (e.aviso != "") van.Aviso(e.aviso); }
     }
 }

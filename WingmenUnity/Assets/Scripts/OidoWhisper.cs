@@ -115,7 +115,7 @@ public partial class OidoGalan
     void ActualizarWhisper()
     {
         if (!whisperListo) return;
-        bool vozLista = Voz.I && Voz.I.EstadoActual == Voz.Estado.Lista;
+        bool vozLista = Voz.I && Voz.I.MicAbierto;
         if (vozLista)
         {
             if (micPropio) { Microphone.End(micNombre); micPropio = null; }
