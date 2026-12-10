@@ -32,16 +32,19 @@ public class MenuPausa : MonoBehaviour
             if (Input.GetKeyDown(KeyCode.UpArrow) || Mando.Boton(Mando.B.Arriba)) sel = (sel + n - 1) % n;
             if (Input.GetKeyDown(KeyCode.Return) || Mando.Boton(Mando.B.A) && !CursorMando.Activo) Elegir(sel);
         }
-        else if (tecla && !otraVentanaAntes) Abrir();
+        else if (tecla && !otraVentanaAntes && Application.isFocused && Time.unscaledTime - enfocadoDesde > 1f) Abrir();
         if (Mando.Boton(Mando.B.Back) && !PanelConfig.Abierto) PanelConfig.I?.Abrir();
     }
 
     void LateUpdate() => otraVentanaAntes = OtraVentana();
+    // Al cambiar de ventana Windows a veces manda un ESC "fantasma": no abrir la pausa por eso
+    float enfocadoDesde;
+    void OnApplicationFocus(bool f) { enfocadoDesde = Time.unscaledTime; }
 
     public void Abrir()
     {
         Abierta = true; eligiendoRol = false; sel = 0;
-        Debug.Log("WINGMEN-PAUSA: abierta (" + (Input.GetKey(KeyCode.Escape) ? "ESC" : Mando.Boton(Mando.B.Start, true) ? "Start del mando: " + string.Join(", ", Input.GetJoystickNames()) : "prueba") + ")");
+        Debug.Log($"WINGMEN-PAUSA: t={Time.unscaledTime:0.00} foco={Application.isFocused} abierta (" + (Input.GetKey(KeyCode.Escape) ? "ESC" : Mando.Boton(Mando.B.Start, true) ? "Start del mando: " + string.Join(", ", Input.GetJoystickNames()) : "prueba") + ")");
         cursorAntes = Cursor.lockState == CursorLockMode.Locked;
         JugadorFPS.BloquearCursor(false);
         if (Red.I.Modo == ModoJuego.Solo) { tiempoAntes = Time.timeScale; Time.timeScale = 0f; }

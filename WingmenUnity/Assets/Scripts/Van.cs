@@ -43,15 +43,17 @@ public class Van : MonoBehaviour
     // Se llama cuando el Wingman entra a la partida: prende cámaras y pantallas y lo pone en la Van.
     public void Preparar(Transform inicio)
     {
+        // Se puede llamar otra vez (al cambiar de rol en la pausa): se reusa lo que ya había
         preparada = true;
-        rtMesa = new RenderTexture(1280, 720, 24) { name = "Camara mesa" };
-        rtComedor = new RenderTexture(640, 360, 24) { name = "Camara comedor" };
+        if (!rtMesa) rtMesa = new RenderTexture(1280, 720, 24) { name = "Camara mesa" };
+        if (!rtComedor) rtComedor = new RenderTexture(640, 360, 24) { name = "Camara comedor" };
         camaraMesa.targetTexture = rtMesa;
         camaraComedor.targetTexture = rtComedor;
         camaraMesa.enabled = camaraComedor.enabled = true;
         if (monitorMesa) monitorMesa.material.SetTexture("_BaseMap", rtMesa);
         if (monitorComedor) monitorComedor.material.SetTexture("_BaseMap", rtComedor);
-        microfono = camaraMesa.gameObject.AddComponent<AudioListener>(); // el micrófono escondido en la mesa
+        microfono = camaraMesa.GetComponent<AudioListener>();
+        if (!microfono) microfono = camaraMesa.gameObject.AddComponent<AudioListener>(); // el micrófono escondido en la mesa
         microfono.enabled = false;
         oidos = Jugador.camara.GetComponent<AudioListener>();
         Globo.camaraExtra = camaraMesa.transform;

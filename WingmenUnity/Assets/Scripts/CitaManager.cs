@@ -48,6 +48,16 @@ public partial class CitaManager : MonoBehaviour
     GameObject cartaObj;
 
     // Prueba: suena el celular y lo saca (para capturas)
+    // Pruebas: -wingmen-escribir abre la caja con texto, y a los 4 s lo "dice" como si dieras ENTER
+    IEnumerator PruebaEscribir()
+    {
+        while (estado != Estado.Cita) yield return null;
+        yield return new WaitForSeconds(4f);
+        GalanEscribiendo = true; mensajeGalan = "Oye, ¿te gustan los tacos al pastor?"; escribiendoDesde = Time.frameCount;
+        yield return new WaitForSeconds(4f);
+        escribirPendiente = 1;
+    }
+
     IEnumerator PruebaCel()
     {
         while (estado != Estado.Cita) yield return null;
@@ -99,6 +109,7 @@ public partial class CitaManager : MonoBehaviour
     public static bool PruebaBano;
     // Lo que el Galán dice (con su voz) o escribe (ENTER) se le dice a la cita tal cual
     public static bool GalanEscribiendo;
+    int escribirPendiente;   // lo que pidió la caja de texto: 1 decirlo, -1 cancelar (se hace en Update)
     string mensajeGalan = "", fraseDicha; TipoResp tipoLibre; int sospechaLibre;
     GUIStyle campoTexto;
     const int RespuestaLibre = 99;
@@ -201,6 +212,8 @@ public partial class CitaManager : MonoBehaviour
         ella.SetPersonaje(id);
         estado = Estado.Explorando;
         JugadorFPS.BloquearCursor(true);
+        // Un paso afuera y a un lado de la puerta (en la puerta misma pasaba la gente a través de ti)
+        if (jugador && !jugador.Sentado) jugador.Teletransportar(new Vector3(12.4f, 0.1f, -3.4f), Quaternion.Euler(0, 22f, 0));
         Mundo.I?.NuevaCita(exp);
         Wingman($"Ya llegó {pj.nombre}. Entra al restaurante y siéntate en la mesa de la vela.", 8f);
         AlEmpezar?.Invoke();
@@ -235,6 +248,7 @@ public partial class CitaManager : MonoBehaviour
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-carta") >= 0) StartCoroutine(PruebaCarta());
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-violin") >= 0 && Personal.I) Personal.I.LlamarViolinista(null);
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-cel") >= 0) StartCoroutine(PruebaCel());
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-escribir") >= 0) StartCoroutine(PruebaEscribir());
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-fin") >= 0) StartCoroutine(PruebaFin());
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-escandalo") >= 0) StartCoroutine(PruebaEscandalo());
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-ex") >= 0) { siguienteEvento = float.MaxValue; StartCoroutine(PruebaEx()); }
@@ -249,9 +263,10 @@ public partial class CitaManager : MonoBehaviour
         if (GalanEscribiendo)
         {
             // Se revisa aquí (no en OnGUI) porque la caja de texto se come el ENTER y el ESC
-            if (Time.frameCount == escribiendoDesde) return;
+            if (Time.frameCount == escribiendoDesde) { escribirPendiente = 0; return; }
+            if (escribirPendiente != 0) { bool decir = escribirPendiente > 0; escribirPendiente = 0; TerminarEscribir(decir); return; }
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) TerminarEscribir(true);
-            else if (Input.GetKeyDown(KeyCode.Escape)) TerminarEscribir(false);
+            else if (Input.GetKeyDown(KeyCode.Escape) || Mando.Boton(Mando.B.B)) TerminarEscribir(false);
             return;
         }
         if (!Fuera && !menuAbierto && !Input.GetKey(KeyCode.Tab) && !alertaActiva && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
@@ -411,7 +426,7 @@ public partial class CitaManager : MonoBehaviour
 
         mostrarOpciones = true;
         OidoGalan.I?.Opciones(paso.opciones.ConvertAll(o => o.texto));
-        tiempo = pj.tiempo;
+        tiempo = TiempoPregunta;
         float t = 0, pistaEn = Random.Range(1f, 3f);
         bool darPista = !HayWingmanReal && Random.value < 0.75f;
         while (elegida < 0 && tiempo > 0 && estado == Estado.Cita)
@@ -705,8 +720,10 @@ public partial class CitaManager : MonoBehaviour
         }
 
         // En el baño: sentarse en el excusado (ESPACIO para pararse)
+        if (Bano.Ocupado) return;
         if (enExcusado >= 0)
         {
+            if (Input.GetKeyDown(KeyCode.E)) Bano.Jalarle();
             if (Input.GetKeyDown(KeyCode.Space))
             {
                 jugador.Levantar(Lugares.Inodoros[enExcusado] + new Vector3(0, 0.1f, -0.9f), Quaternion.LookRotation(Vector3.back));
@@ -714,6 +731,7 @@ public partial class CitaManager : MonoBehaviour
             }
             return;
         }
+        if (Bano.Cerca(pos, out _, out var hacerBano) && Input.GetKeyDown(KeyCode.E)) { hacerBano(); return; }
         int wc = Lugares.InodoroCerca(pos);
         if (wc >= 0 && Input.GetKeyDown(KeyCode.E))
         {
@@ -903,18 +921,43 @@ public partial class CitaManager : MonoBehaviour
             campoTexto = new GUIStyle(GUI.skin.textField) { fontSize = 20 };
             campoTexto.normal.textColor = campoTexto.focused.textColor = Color.white;
         }
-        var r = new Rect(W / 2 - 340, H - 300, 680, 92);
-        Estilo.Tarjeta(r, Estilo.Crema, 12, 5, 2.5f);
+        // ENTER y ESC también se atrapan aquí: la caja de texto se los come antes que nadie
+        var ev = Event.current;
+        if (ev.type == EventType.KeyDown && (ev.keyCode == KeyCode.Return || ev.keyCode == KeyCode.KeypadEnter || ev.character == (char)10)) { escribirPendiente = 1; ev.Use(); }
+        else if (ev.type == EventType.KeyDown && ev.keyCode == KeyCode.Escape) { escribirPendiente = -1; ev.Use(); }
+
+        // Abajo, donde iban las opciones (que se esconden mientras escribes)
+        bool conPregunta = !string.IsNullOrEmpty(subTexto);
+        var r = new Rect(W / 2 - 380, H - (conPregunta ? 200 : 168), 760, conPregunta ? 164 : 132);
+        Estilo.Tarjeta(r, Estilo.Crema, 14, 5, 2.5f);
         Estilo.Etiqueta(r.x + 16, r.y - 13, $"DILE ALGO A {pj.nombre.ToUpper()}", Estilo.Turquesa, Estilo.Crema, 13);
-        Estilo.Ficha(r.xMax - 12, r.y + 8, "ESC", "Cancelar", false, true);
-        Estilo.Ficha(r.xMax - 130, r.y + 8, "ENTER", "Decirlo", true, true);
         campoTexto.normal.textColor = campoTexto.focused.textColor = Estilo.Tinta;
         campoTexto.normal.background = campoTexto.focused.background = campoTexto.hover.background = Estilo.Blanco;
         campoTexto.font = Estilo.Cuerpo;
+        float dy = 0;
+        if (conPregunta)
+        {
+            string q = System.Text.RegularExpressions.Regex.Replace(subTexto, "<.*?>", "");
+            if (q.Length > 95) q = q.Substring(0, 92) + "...";
+            Estilo.Texto(new Rect(r.x + 18, r.y + 18, r.width - 36, 26), $"<b>{pj.nombre}:</b> «{q}»", 14, new Color(0.25f, 0.15f, 0.15f, 0.85f), TextAnchor.MiddleLeft);
+            dy = 30;
+        }
+        var campo = new Rect(r.x + 16, r.y + 24 + dy, r.width - 32, 44);
         GUI.SetNextControlName("galan");
-        mensajeGalan = GUI.TextField(new Rect(r.x + 14, r.y + 40, r.width - 28, 40), mensajeGalan, 120, campoTexto);
-        Estilo.Rect(new Rect(r.x + 14, r.y + 40, r.width - 28, 40), Estilo.Tinta, 4, 1.5f);
+        mensajeGalan = GUI.TextField(campo, mensajeGalan, 120, campoTexto);
+        Estilo.Rect(campo, Estilo.Tinta, 4, 1.5f);
         GUI.FocusControl("galan");
+
+        Estilo.Texto(new Rect(r.x + 18, r.y + 78 + dy, 330, 40), $"{mensajeGalan.Length}/120  ·  lo que digas cuenta como tu respuesta", 13, new Color(0.3f, 0.2f, 0.2f, 0.75f), TextAnchor.MiddleLeft);
+        var cancelar = new Rect(r.xMax - 336, r.y + 76 + dy, 150, 42);
+        var decir = new Rect(r.xMax - 176, r.y + 76 + dy, 160, 42);
+        bool hay = mensajeGalan.Trim().Length > 0;
+        Estilo.Tarjeta(cancelar, cancelar.Contains(ev.mousePosition) ? new Color(0.9f, 0.85f, 0.8f) : new Color(0, 0, 0, 0.08f), 21, 0, 0);
+        Estilo.Texto(cancelar, "Cancelar  <size=11>ESC</size>", 16, Estilo.Tinta, TextAnchor.MiddleCenter, true);
+        Estilo.Tarjeta(decir, hay ? (decir.Contains(ev.mousePosition) ? Estilo.Mostaza : Estilo.Rosa) : new Color(0, 0, 0, 0.1f), 21, hay ? 3 : 0, hay ? 2 : 0);
+        Estilo.Texto(decir, "Decirlo  <size=11>ENTER</size>", 16, Estilo.Tinta, TextAnchor.MiddleCenter, true);
+        if (GUI.Button(cancelar, GUIContent.none, GUIStyle.none)) escribirPendiente = -1;
+        if (hay && GUI.Button(decir, GUIContent.none, GUIStyle.none)) escribirPendiente = 1;
     }
 
     int escribiendoDesde;
@@ -924,6 +967,7 @@ public partial class CitaManager : MonoBehaviour
         GUIUtility.keyboardControl = 0;
         var m = (mensajeGalan ?? "").Replace('\n', ' ').Trim();
         mensajeGalan = "";
+        Debug.Log($"WINGMEN-ESCRIBIR: {(decir ? "dijo" : "canceló")} «{m}»");
         if (decir && m.Length > 0) Dicho(m);
     }
 
@@ -1150,7 +1194,7 @@ public partial class CitaManager : MonoBehaviour
             pj = pj != null ? pj.id.ToString() : "",
             q = q, p = p, rf = rf, s = s, dinero = dinero, cuenta = cuenta,
             subQuien = subQuien, subTexto = subTexto,
-            tiempo = Mathf.Round(tiempo * 10f) / 10f, tiempoMax = pj != null ? pj.tiempo : 0,
+            tiempo = Mathf.Round(tiempo * 10f) / 10f, tiempoMax = pj != null ? TiempoPregunta : 0,
             asentir = ventanaAsentir, celular = celularAbierto, mirando = ellaMirando, alerta = alertaActiva,
             sentado = (estado == Estado.Cita && !Fuera) || (estado == Estado.Fin && jugador.Sentado),
             hablando = ella.hablando, expresion = (int)ella.Actual,
@@ -1180,6 +1224,8 @@ public partial class CitaManager : MonoBehaviour
     // Para la red: ¿ya está sentado en la cita? y subir la sospecha cuando Ella ve a alguien del equipo.
     public bool EnCita => estado == Estado.Cita;
     public bool Eligiendo => estado == Estado.Eligiendo;
+    // Segundos para contestar: los de ella más lo que diga la sala (relajado / apurado)
+    float TiempoPregunta => Mathf.Max(4f, pj.tiempo + AjustesSala.Actual.SegundosExtra);
     string resumenProgreso = "";
     public bool Explorando => estado == Estado.Explorando;
     bool HayWingmanReal => enLinea && Red.I && Red.I.HayJugador(RolJugador.Wingman);
@@ -1242,8 +1288,8 @@ public partial class CitaManager : MonoBehaviour
 
         if (Time.time < wingmanHasta) PintarAudifono(W);
 
-        if (!string.IsNullOrEmpty(subTexto) && estado != Estado.Explorando) PintarSubtitulo(W, H);
-        if (mostrarOpciones && pasoActual != null) PintarOpciones(W, H);
+        if (!string.IsNullOrEmpty(subTexto) && estado != Estado.Explorando && !GalanEscribiendo) PintarSubtitulo(W, H);
+        if (mostrarOpciones && pasoActual != null && !GalanEscribiendo) PintarOpciones(W, H);
 
         if (ventanaAsentir)
         {
@@ -1262,7 +1308,7 @@ public partial class CitaManager : MonoBehaviour
         {
             if (Fuera) PintarFuera(W, H);
             else if (iniMenu > 0) PintarIniciativa(W, H);
-            PintarControles(W, H);
+            if (!GalanEscribiendo) PintarControles(W, H);
             PintarOido(W, H);
             if (GalanEscribiendo) PintarEscribir(W, H);
             if (menuAbierto) PintarMenu(W);
@@ -1276,6 +1322,14 @@ public partial class CitaManager : MonoBehaviour
     }
 
     // ================= ELEGIR CITA =================
+    // Un clic directo (al apretar): GUI.Button a veces perdía la pareja apretar/soltar y la tarjeta no respondía
+    static bool Clic(Rect r)
+    {
+        var e = Event.current;
+        if (e.type != EventType.MouseDown || e.button != 0 || !r.Contains(e.mousePosition)) return false;
+        e.Use(); return true;
+    }
+
     // Un tablero de corcho con "expedientes": foto instantánea de cada cita (su muñeco de verdad),
     // nombre en cinta, su manía y qué tan paciente es. Al pasar el ratón, la ficha se endereza y se levanta.
     int elegidaEncima = -1; float elegidaDesde;
@@ -1326,7 +1380,7 @@ public partial class CitaManager : MonoBehaviour
                 GUIUtility.RotateAroundPivot(giro, r.center);
                 Ficha(r, x, sobre);
                 GUI.matrix = m;
-                if (sobre && GUI.Button(r, GUIContent.none, GUIStyle.none)) { Sonidos.I?.Papel(); Empezar(x.id); return; }
+                if (sobre && Clic(r)) { Sonidos.I?.Papel(); Debug.Log($"WINGMEN-CITA: t={Time.unscaledTime:0.00} elegiste a {x.nombre}"); Empezar(x.id); return; }
             }
 
         // Abajo: botón de cita sorpresa y la nota de cómo se juega
@@ -1335,7 +1389,7 @@ public partial class CitaManager : MonoBehaviour
         bool enAzar = azar.Contains(raton);
         Estilo.Tarjeta(azar, enAzar ? Estilo.Mostaza : Estilo.Rosa, 23, 5, 3);
         Estilo.Texto(azar, "¡CITA SORPRESA!  <size=14>(al azar)</size>", 21, Estilo.Tinta, TextAnchor.MiddleCenter, true);
-        if (GUI.Button(azar, GUIContent.none, GUIStyle.none)) { Empezar(Datos.Orden[Random.Range(0, Datos.Orden.Length)]); return; }
+        if (Clic(azar)) { Empezar(Datos.Orden[Random.Range(0, Datos.Orden.Length)]); return; }
 
         // Arriba a la izquierda: tu carrera (ahorros, reputación) y el botón de mejoras
         var carrera = new Rect(16, 16, 230, 70);
@@ -1343,7 +1397,7 @@ public partial class CitaManager : MonoBehaviour
         Estilo.Tarjeta(carrera, enCarrera ? Estilo.Mostaza : Estilo.Crema, 10, 4, 2);
         Estilo.Texto(new Rect(carrera.x + 12, carrera.y + 6, carrera.width - 24, 24), $"Ahorros <b>${Progreso.Ahorros:N0}</b>  ·  Rep. <b>{Progreso.Reputacion}</b>", 14, Estilo.Tinta, TextAnchor.MiddleLeft);
         Estilo.Texto(new Rect(carrera.x + 12, carrera.y + 34, carrera.width - 24, 28), "<b>U</b>  Mejoras y ropa", 16, Estilo.Vino, TextAnchor.MiddleLeft, true);
-        if (GUI.Button(carrera, GUIContent.none, GUIStyle.none)) { Sonidos.I?.Pop(); PanelProgreso.Abierto = true; }
+        if (Clic(carrera)) { PanelProgreso.Abrir(); }
 
         // Arriba a la derecha: quién está en la sala y quién ya dijo "listo"
         if (enLinea && Red.I != null)
@@ -1537,7 +1591,7 @@ public partial class CitaManager : MonoBehaviour
     {
         bool yo = subQuien == "Tú";
         float y = H - (mostrarOpciones ? 318 : 132);
-        float w = 820;
+        float w = AnchoCentro(W);
         float alto = Mathf.Max(56, Estilo.Alto(subTexto, 20, w - 40, true) + 24);
         var r = new Rect(W / 2 - w / 2, y + 56 - alto, w, alto);
         Estilo.Tarjeta(r, yo ? new Color(0.88f, 0.94f, 1f) : Estilo.Crema, 12, 5, 2.5f);
@@ -1547,18 +1601,22 @@ public partial class CitaManager : MonoBehaviour
                      string.IsNullOrEmpty(subQuien) ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft, !string.IsNullOrEmpty(subQuien));
     }
 
+    // La columna del centro no se mete debajo de las tarjetas de la izquierda ni de las teclas de la derecha
+    static float AnchoCentro(float W) => Mathf.Clamp(W - 2 * 325, 560, 820);
+
     // Las respuestas: fichas con su número
     void PintarOpciones(float W, float H)
     {
-        float frac = Mathf.Clamp01(tiempo / pj.tiempo);
-        var barra = new Rect(W / 2 - 410, H - 238, 820, 10);
+        float frac = Mathf.Clamp01(tiempo / TiempoPregunta);
+        float ac = AnchoCentro(W);
+        var barra = new Rect(W / 2 - ac / 2, H - 238, ac, 10);
         Estilo.Segmentos(barra, frac, frac < .3f ? Estilo.Rojo : Estilo.Mostaza, 30);
         Estilo.Texto(new Rect(barra.x, barra.y - 24, 200, 20), $"{Mathf.CeilToInt(tiempo)} s", 15, frac < .3f ? Estilo.Rojo : Estilo.Crema, TextAnchor.MiddleLeft, true);
         Estilo.Texto(new Rect(barra.x, barra.y - 24, barra.width, 20), "contesta con 1-4, en voz alta o con ENTER", 13, Estilo.Crema, TextAnchor.MiddleRight, true);
         var raton = Event.current.mousePosition;
         for (int i = 0; i < pasoActual.opciones.Count; i++)
         {
-            var r = new Rect(W / 2 - 410 + (i % 2) * 6, H - 218 + i * 48, 820, 40);
+            var r = new Rect(W / 2 - ac / 2 + (i % 2) * 6, H - 218 + i * 48, ac - 6, 40);
             bool sobre = r.Contains(raton) && Cursor.lockState != CursorLockMode.Locked;
             Estilo.Tarjeta(r, sobre ? Estilo.Mostaza : Estilo.Crema, 8, 4, 2);
             Estilo.Rect(new Rect(r.x + 6, r.y + 6, 28, 28), Estilo.Vino, 14);
@@ -1696,7 +1754,10 @@ public partial class CitaManager : MonoBehaviour
         Estilo.Texto(new Rect(r.x + 66, r.y + 36, r.width - 74, 34), tarde ? "¡Ya tardaste! Te espera" : "Regresa antes de 45 s", 13, Estilo.Tinta, TextAnchor.UpperLeft, true);
 
         Texto(new Rect(W / 2 - 4, H / 2 - 10, 20, 20), "+", 18, Color.white);
-        (string tecla, string que)? accion = enExcusado >= 0 ? ("ESPACIO", "Pararte")
+        string queBano = null;
+        (string tecla, string que)? accion = Bano.Ocupado ? null
+                      : enExcusado >= 0 ? ("ESPACIO", "Pararte  ·  E jalarle")
+                      : Bano.Cerca(jugador.transform.position, out queBano, out _) ? ("E", queBano)
                       : CercaDelAsiento() ? ("E", "Sentarte otra vez con ella")
                       : Lugares.InodoroCerca(jugador.transform.position) >= 0 ? ("E", "Sentarte en el excusado") : ((string, string)?)null;
         if (accion.HasValue)

@@ -244,8 +244,7 @@ public static partial class ConstructorEscena
         // En el comedor: "BAÑOS" con flecha, junto a la entrada del pasillo
         Caja("Placa baños comedor", new Vector3(14.87f, 2.75f, 9.3f), new Vector3(0.04f, 0.5f, 1.6f), placa, t, false);
         Rotulo(t, "BAÑOS", new Vector3(14.84f, 2.75f, 9.3f), Vector3.left, 0.022f, new Color(1f, 0.85f, 0.4f));
-        Monito(t, new Vector3(14.86f, 2.2f, 9.0f), Vector3.left, true, rosa);
-        Monito(t, new Vector3(14.86f, 2.2f, 9.6f), Vector3.left, false, azulB);
+        // (Las dos figuritas que colgaban aquí, en la entrada del pasillo, se quitaron: estorbaban y se veían flotando)
 
         var blanco = Mat("Porcelana", new Color(0.97f, 0.97f, 1f));
         var negro = Mat("Asiento WC", new Color(0.2f, 0.2f, 0.25f));
@@ -278,6 +277,39 @@ public static partial class ConstructorEscena
         Caja("Secador H", new Vector3(25.85f, 1.3f, 11.2f), new Vector3(0.15f, 0.3f, 0.35f), cromo, t, false);
         foreach (var p in new[] { new Vector3(15.5f, 0.3f, 11.2f), new Vector3(20.9f, 0.3f, 11f) })
             Cilindro("Basurero baño", p, 0.35f, 0.6f, Mat("Basurero baño", new Color(0.7f, 0.7f, 0.75f)), t, false);
+        // Que los lavabos parezcan lavabos: tarja hundida y un mueblecito abajo
+        var tarja = Mat("Tarja", new Color(0.78f, 0.84f, 0.9f), contorno: 0);
+        var mueble = Mat("Mueble lavabo", new Color(0.45f, 0.3f, 0.45f));
+        foreach (var (c, ancho) in new[] { (new Vector3(15.4f, 0, 12.5f), false), (new Vector3(21.6f, 0, 10.75f), true) })
+        {
+            var tj = Cilindro("Tarja", c + new Vector3(0, 0.875f, 0), 0.34f, 0.03f, tarja, t, false);
+            tj.transform.localScale = ancho ? new Vector3(0.5f, 0.015f, 0.3f) : new Vector3(0.3f, 0.015f, 0.5f);
+            Caja("Mueble lavabo", c + new Vector3(0, 0.36f, 0), ancho ? new Vector3(1.3f, 0.72f, 0.36f) : new Vector3(0.36f, 0.72f, 1.3f), mueble, t);
+            foreach (var d in new[] { -0.3f, 0.3f })
+                Caja("Jaladera mueble", c + new Vector3(ancho ? d : 0.19f, 0.5f, ancho ? 0.19f : d), new Vector3(0.04f, 0.12f, 0.04f), cromo, t, false);
+        }
+
+        // Luz sobre cada espejo, toallas de papel, plantas y una banca en el pasillo para esperar
+        var luzEspejo = Mat("Luz espejo", new Color(1f, 0.95f, 0.85f), emision: 2.2f, contorno: 0);
+        Caja("Luz espejo M", new Vector3(15.12f, 2.08f, 12.5f), new Vector3(0.05f, 0.06f, 1.2f), luzEspejo, t, false);
+        Caja("Luz espejo H", new Vector3(21.6f, 2.08f, 10.46f), new Vector3(1.2f, 0.06f, 0.05f), luzEspejo, t, false);
+        var toallas = Mat("Toallas", new Color(0.92f, 0.92f, 0.95f));
+        Caja("Toallas M", new Vector3(15.2f, 1.35f, 11.55f), new Vector3(0.14f, 0.35f, 0.3f), toallas, t, false);
+        Caja("Toallas H", new Vector3(22.55f, 1.35f, 10.48f), new Vector3(0.3f, 0.35f, 0.14f), toallas, t, false);
+        var maceta = Mat("Maceta baño", new Color(0.75f, 0.45f, 0.3f));
+        var hojas = Mat("Hojas baño", new Color(0.3f, 0.65f, 0.35f));
+        foreach (var p in Lugares.PlantasBano)
+        {
+            Cilindro("Maceta", p + Vector3.up * 0.22f, 0.38f, 0.44f, maceta, t);
+            Esfera("Hojas", p + Vector3.up * 0.75f, 0.7f, hojas, t, false);
+        }
+        var b = Lugares.BancaPasillo;
+        var madera = Mat("Banca", new Color(0.55f, 0.32f, 0.18f));
+        Caja("Banca pasillo", b + new Vector3(0, 0.45f, 0), new Vector3(1.6f, 0.08f, 0.42f), madera, t);
+        Caja("Respaldo banca", b + new Vector3(0, 0.75f, -0.19f), new Vector3(1.6f, 0.45f, 0.05f), madera, t, false);
+        foreach (var lx in new[] { -0.7f, 0.7f })
+            Caja("Pata banca", b + new Vector3(lx, 0.22f, 0), new Vector3(0.06f, 0.44f, 0.38f), Mat("Metal", new Color(0.18f, 0.16f, 0.22f)), t, false);
+
         // Señal de "piso mojado"
         var amarillo = Mat("Piso mojado", new Color(1f, 0.85f, 0.1f), emision: 0.3f);
         var senal = Caja("Piso mojado", new Vector3(19.5f, 0.35f, 11.4f), new Vector3(0.4f, 0.7f, 0.05f), amarillo, t, false);

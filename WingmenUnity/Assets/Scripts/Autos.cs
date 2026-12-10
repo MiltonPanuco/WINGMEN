@@ -158,6 +158,8 @@ public class Trafico : MonoBehaviour
         if (Manejo.I && Manejo.I.carroceria && Delante(pos, adelante, Manejo.I.carroceria.position, 3.5f)) return true;
         if (Red.I && Red.I.jugador && Delante(pos, adelante, Red.I.jugador.transform.position, 1.6f)) return true;
         foreach (var o in carros) if (o.t.position != pos && Delante(pos, adelante, o.t.position, 2f)) return true;
+        // Y por los peatones que cruzan (antes se los llevaba de corbata)
+        foreach (var w in Caminante.Todos) if (w && w.Visible && Delante(pos, adelante, w.transform.position, 1.4f)) return true;
         return false;
     }
 

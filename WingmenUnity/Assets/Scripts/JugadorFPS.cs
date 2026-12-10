@@ -65,8 +65,19 @@ public class JugadorFPS : MonoBehaviour
 
     void Start() { BloquearCursor(true); }
 
+    public static bool PantallaConMouse()
+    {
+        var r = Red.I;
+        if (r == null) return false;
+        return PanelProgreso.Abierto || r.EnSala || CitaManager.EnPeriodico || CitaManager.GalanEscribiendo ||
+               (r.cita && r.cita.enabled && (r.cita.Eligiendo || r.cita.PanelAbierto || r.cita.Votando)) || (Rocola.I && Rocola.I.Abierta);
+    }
+
+    static int ignorarRatonHasta; static float ignorarRatonT;
+
     public static void BloquearCursor(bool bloquear)
     {
+        if (bloquear && Cursor.lockState != CursorLockMode.Locked) { ignorarRatonHasta = Time.frameCount + 4; ignorarRatonT = Time.unscaledTime + 0.3f; }   // al centrarse el mouse da un jalón: no mover la cámara
         Cursor.lockState = bloquear ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !bloquear;
     }
@@ -74,11 +85,13 @@ public class JugadorFPS : MonoBehaviour
     void Update()
     {
         if (PanelConfig.Abierto || MenuPausa.Abierta) return;
+        // Pantallas que se usan con el mouse: el clic es para sus botones, no para "volver a mirar"
+        if (PantallaConMouse()) { if (Cursor.lockState == CursorLockMode.Locked) BloquearCursor(false); return; }
         if (Input.GetKeyDown(KeyCode.Escape)) BloquearCursor(false);
         if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked) BloquearCursor(true);
 
         float mx = 0, my = 0;
-        if (Cursor.lockState == CursorLockMode.Locked)
+        if (Cursor.lockState == CursorLockMode.Locked && Time.frameCount > ignorarRatonHasta && Time.unscaledTime > ignorarRatonT && Application.isFocused)
         {
             mx = Input.GetAxis("Mouse X") * Config.Sensibilidad;
             my = Input.GetAxis("Mouse Y") * Config.Sensibilidad;

@@ -19,6 +19,46 @@ public class Caminante : MonoBehaviour
     float fase, rapidez, cabeceo;
     bool visible = true;
     Renderer[] renders;
+    float atoradoT;
+    public static int Esquives, Pasadas;   // para las pruebas
+
+    public static readonly System.Collections.Generic.List<Caminante> Todos = new System.Collections.Generic.List<Caminante>();
+    void OnEnable() { Todos.Add(this); }
+    void OnDisable() { Todos.Remove(this); }
+    public bool Visible => visible;
+
+    // No atravesar las cosas: si enfrente hay algo sólido (poste, auto, pared, árbol, el jugador),
+    // se resbala por un lado. Se revisa a la altura del pecho para no trabarse con sillas, bancas ni botes.
+    // Si se queda atorado más de un segundo, pasa (para que nunca se congele un mesero).
+    Vector3 Esquivar(Vector3 a, Vector3 b)
+    {
+        var d = b - a; d.y = 0;
+        float dist = d.magnitude;
+        if (dist < 1e-4f) return b;
+        if (atoradoT > 1f) { if (atoradoT < 1.05f) Pasadas++; atoradoT = Mathf.Max(0, atoradoT - Time.deltaTime * 0.5f); return b; }
+        var dir = d / dist;
+        if (!Golpe(a, dir, dist, out var n)) { atoradoT = 0; return b; }
+        Esquives++;
+        var lado = Vector3.ProjectOnPlane(d, n); lado.y = 0;
+        if (lado.sqrMagnitude > 1e-6f && !Golpe(a, lado.normalized, lado.magnitude, out _)) { atoradoT = 0; return a + lado + Vector3.up * (b.y - a.y); }
+        atoradoT += Time.deltaTime;
+        return new Vector3(a.x, b.y, a.z);
+    }
+
+    bool Golpe(Vector3 a, Vector3 dir, float dist, out Vector3 normal)
+    {
+        normal = Vector3.zero;
+        var hits = Physics.CapsuleCastAll(a + Vector3.up * 1.05f, a + Vector3.up * 1.5f, 0.22f, dir, dist + 0.08f, ~0, QueryTriggerInteraction.Ignore);
+        foreach (var h in hits)
+        {
+            if (h.distance <= 0f || h.collider.transform.IsChildOf(transform)) continue;
+            normal = h.normal; normal.y = 0;
+            if (normal.sqrMagnitude < 1e-4f) continue;
+            normal.Normalize();
+            return true;
+        }
+        return false;
+    }
 
     public void Iniciar(PartesMuneco p, Vector3 pos, float yawInicial)
     {
@@ -42,8 +82,13 @@ public class Caminante : MonoBehaviour
 
         var antes = transform.position;
         var destino = objetivo + (animo == Animo.SentadoConsola ? Vector3.down * 0.12f : Vector3.zero);
-        if (!suave || (destino - antes).sqrMagnitude > 25f) transform.position = destino;
-        else transform.position = Vector3.Lerp(antes, destino, Time.deltaTime * 10f);
+        bool camina = visible && (animo == Animo.Caminando || animo == Animo.Parado || animo == Animo.Saludando || animo == Animo.Violin);
+        if ((destino - antes).sqrMagnitude > 25f) transform.position = destino;
+        else
+        {
+            var nueva = suave ? Vector3.Lerp(antes, destino, Time.deltaTime * 10f) : destino;
+            transform.position = camina ? Esquivar(antes, nueva) : nueva;
+        }
         var rot = Quaternion.Euler(0, yaw, 0);
         transform.rotation = suave ? Quaternion.Slerp(transform.rotation, rot, Time.deltaTime * 9f) : rot;
         cabeceo = Mathf.Lerp(cabeceo, pitch, Time.deltaTime * 10f);

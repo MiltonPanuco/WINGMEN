@@ -17,6 +17,7 @@ public struct Cuerpo
     public float yaw, pitch;
     public EstadoCuerpo estado;
     public bool uniforme;
+    public ushort estilo; public byte acc;   // tu personaje (MiEstilo)
 }
 
 public class Cuerpos : MonoBehaviour
@@ -110,6 +111,7 @@ public class Cuerpos : MonoBehaviour
             pitch = j.Pitch,
             estado = EstadoCuerpo.Caminando,
             uniforme = Interaccion.I && Interaccion.I.Uniformado,
+            estilo = MiEstilo.Empacado, acc = MiEstilo.AccesorioEmpacado,
         };
         if (c.rol == RolJugador.Galan)
         {
@@ -132,6 +134,8 @@ public class Cuerpos : MonoBehaviour
         w.WriteValueSafe(c.pitch);
         w.WriteValueSafe((byte)c.estado);
         w.WriteValueSafe(c.uniforme);
+        w.WriteValueSafe(c.estilo);
+        w.WriteValueSafe(c.acc);
     }
 
     static Cuerpo Leer(FastBufferReader r)
@@ -142,7 +146,9 @@ public class Cuerpos : MonoBehaviour
         r.ReadValueSafe(out float pitch);
         r.ReadValueSafe(out byte estado);
         r.ReadValueSafe(out bool uniforme);
-        return new Cuerpo { rol = (RolJugador)rol, pos = pos, yaw = yaw, pitch = pitch, estado = (EstadoCuerpo)estado, uniforme = uniforme };
+        r.ReadValueSafe(out ushort estilo);
+        r.ReadValueSafe(out byte acc);
+        return new Cuerpo { rol = (RolJugador)rol, pos = pos, yaw = yaw, pitch = pitch, estado = (EstadoCuerpo)estado, uniforme = uniforme, estilo = estilo, acc = acc };
     }
 
     void Enviar(NetworkManager nm, Cuerpo yo)
@@ -191,7 +197,7 @@ public class Cuerpos : MonoBehaviour
         foreach (var kv in lista)
         {
             if (kv.Key == yo) continue;
-            if (!avatares.TryGetValue(kv.Key, out var a) || !a || a.Rol != kv.Value.rol)
+            if (!avatares.TryGetValue(kv.Key, out var a) || !a || a.Rol != kv.Value.rol || a.Estilo != kv.Value.estilo || a.Acc != kv.Value.acc)
             {
                 if (a) Destroy(a.gameObject);
                 a = AvatarJugador.Crear(transform, kv.Key, kv.Value);
@@ -261,6 +267,8 @@ public class AvatarJugador : MonoBehaviour
     public EstadoCuerpo Estado { get; private set; }
     public bool Uniforme { get; private set; }
     public ulong Id { get; private set; }
+    public ushort Estilo { get; private set; }
+    public byte Acc { get; private set; }
 
     Caminante caminante;
     PartesMuneco partes;
@@ -272,10 +280,10 @@ public class AvatarJugador : MonoBehaviour
 
     public static AvatarJugador Crear(Transform padre, ulong id, Cuerpo c)
     {
-        var look = LookDe(c.rol);
+        var look = MiEstilo.Aplicar(LookDe(c.rol), c.estilo, c.acc);
         var p = Munecos.Construir(padre, "Jugador " + c.rol, look);
         var a = p.raiz.gameObject.AddComponent<AvatarJugador>();
-        a.Id = id; a.Rol = c.rol; a.partes = p; a.lookBase = look;
+        a.Id = id; a.Rol = c.rol; a.partes = p; a.lookBase = look; a.Estilo = c.estilo; a.Acc = c.acc;
         a.caminante = p.raiz.gameObject.AddComponent<Caminante>();
         a.caminante.Iniciar(p, c.pos, c.yaw);
         a.Objetivo(c);

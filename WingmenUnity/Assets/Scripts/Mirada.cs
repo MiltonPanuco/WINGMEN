@@ -92,6 +92,9 @@ public class Mirada : MonoBehaviour
             // Párpado de arriba: va del borde de arriba del ojo hasta la línea L
             float top = c.y + radio * 1.08f;
             float L = c.y - radio + 2f * radio * Mathf.Clamp01(ab);
+            // Si el muñeco está escondido (el ojo apagado), los párpados tampoco se ven
+            var ojo = blancos[i] ? blancos[i].GetComponent<Renderer>() : null;
+            ojoVisible = !ojo || ojo.enabled;
             Lid(arriba[i], c, (top + L) / 2, top - L, lado * inclVis);
             float bot = c.y - radio * 1.08f;
             float Lb = c.y - radio + 2f * radio * Mathf.Clamp01(abajoVis) * 0.8f;
@@ -99,10 +102,12 @@ public class Mirada : MonoBehaviour
         }
     }
 
+    bool ojoVisible = true;
+
     void Lid(Transform t, Vector3 c, float y, float alto, float giro)
     {
         if (!t) return;
-        bool ver = alto > 0.006f;
+        bool ver = alto > 0.006f && ojoVisible;
         var r = t.GetComponent<Renderer>();
         if (r && r.enabled != ver) r.enabled = ver;
         if (!ver) return;

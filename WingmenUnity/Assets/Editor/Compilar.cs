@@ -20,6 +20,11 @@ public static class Compilar
         PlayerSettings.defaultScreenHeight = 720;
         PlayerSettings.resizableWindow = true;
         PlayerSettings.forceSingleInstance = false;
+        // Ícono del .exe y de la ventana (Assets/Icono/icono.png)
+        AssetDatabase.ImportAsset("Assets/Icono/icono.png");
+        var icono = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icono/icono.png");
+        if (icono) PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Unknown, new[] { icono });
+        else Debug.LogWarning("WINGMEN: no encontré Assets/Icono/icono.png");
 
         var opciones = new BuildPlayerOptions
         {

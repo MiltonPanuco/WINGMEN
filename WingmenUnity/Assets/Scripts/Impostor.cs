@@ -38,6 +38,7 @@ public partial class CitaManager
     {
         sospechosos.Clear(); sospechososId.Clear(); votos.Clear();
         impostor = -1; sabotajes = 0; chileEnPlato = false; votando = false; revelado = -1; atrapado = false;
+        if (!AjustesSala.Actual.impostor) { Debug.Log("WINGMEN-IMPOSTOR: apagado en los ajustes de la sala"); return; }
         var nm = Unity.Netcode.NetworkManager.Singleton;
         if (nm && nm.IsServer)
             foreach (var id in nm.ConnectedClientsIds)

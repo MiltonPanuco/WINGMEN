@@ -109,7 +109,7 @@ public partial class CitaManager
     GameObject exObj;
     bool apagon; float apagonDesde, apagonDrena;
 
-    bool TocaEvento => eventosHechos < 3 && Time.time > siguienteEvento;
+    bool TocaEvento => AjustesSala.Actual.eventos && eventosHechos < 3 && Time.time > siguienteEvento;
 
     IEnumerator Evento()
     {

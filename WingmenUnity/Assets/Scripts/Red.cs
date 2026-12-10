@@ -89,8 +89,70 @@ public class Red : MonoBehaviour
     public string Error => error;
 
     // Lo que llama el menú principal
-    public void CrearSala() => IniciarGalan(true);
-    public void Unirse(string codigoOIp, RolJugador rol) { ip = codigoOIp; rolPedido = rol; IniciarWingman(); }
+    public void CrearSala() => IniciarGalan(false, true);
+    public void Unirse(string codigoOIp, RolJugador rol)
+    {
+        rolPedido = rol;
+        if (Descubrimiento.EsCodigo(codigoOIp)) BuscarSala(codigoOIp.Trim());
+        else { ip = codigoOIp; IniciarWingman(); }
+    }
+
+    void OnApplicationQuit() => Descubrimiento.Detener();
+
+    // ================= SALA DE ESPERA =================
+    bool salaHost;                                  // el Galán está en la sala, todavía no empieza
+    bool aparecerPendiente;                         // compañero: ya tiene rol, falta que el Galán empiece
+    public InfoSala Info { get; private set; }      // compañero: lo último que mandó el Galán
+    float siguienteSala;
+    // ¿Se ve la sala de espera en vez del juego?
+    public bool EnSala => Modo == ModoJuego.Galan ? salaHost : Modo == ModoJuego.Wingman && !(Info != null && Info.empezada);
+
+    async void BuscarSala(string codigo)
+    {
+        if (ocupado != "") return;
+        error = "";
+        ocupado = "Buscando la sala " + codigo + "...";
+        string encontrada = await Descubrimiento.Buscar(codigo);
+        ocupado = "";
+        if (encontrada == "") { error = $"No encontré la sala {codigo}. Revisa el número y que estén en la misma red WiFi."; return; }
+        ip = encontrada;
+        IniciarWingman();
+    }
+
+    // El Galán aprieta "Empezar": se cierra la sala y todos aparecen en su lugar
+    public void EmpezarPartida()
+    {
+        if (Modo != ModoJuego.Galan) return;
+        salaHost = false;
+        AjustesSala.Guardar();
+        galanAvatar.SetActive(false);
+        jugador.enabled = true;
+        JugadorFPS.BloquearCursor(true);
+        cita.autoPrueba = autoPrueba;
+        cita.Iniciar(true);
+        EnviarSala();
+        Debug.Log("WINGMEN-SALA: empieza la partida");
+        if (autoPrueba) StartCoroutine(AutoGalan());
+    }
+
+    public InfoSala InfoLocal()
+    {
+        var l = new List<JugadorSala>();
+        foreach (var (nombre, rol, listo) in Equipo()) l.Add(new JugadorSala { nombre = nombre, rol = (int)rol, listo = listo });
+        int i = 1;
+        foreach (var kv in roles) if (i < l.Count) l[i++].id = (long)kv.Key;
+        return new InfoSala { codigo = CodigoSala, empezada = !salaHost, ajustes = AjustesSala.Actual, jugadores = l.ToArray() };
+    }
+
+    void EnviarSala() { if (nm && nm.IsServer) EnviarATodos("sala", JsonUtility.ToJson(InfoLocal())); }
+
+    void AlRecibirSala(ulong quien, FastBufferReader r)
+    {
+        r.ReadValueSafe(out string json);
+        Info = JsonUtility.FromJson<InfoSala>(json);
+        if (Info.ajustes != null) AjustesSala.Actual = Info.ajustes;
+        if (Info.empezada && aparecerPendiente) { aparecerPendiente = false; Aparecer(); }
+    }
 
     // ¿Alguien está jugando este rol? (si no, lo cubre un NPC)
     public RolJugador RolDe(ulong id)
@@ -115,13 +177,15 @@ public class Red : MonoBehaviour
     float ultimoEnvio;
 
     // Pruebas automáticas desde la línea de comandos
-    bool autoPrueba;
+    bool autoPrueba, salaPrueba;
+    [System.NonSerialized] public bool autoLog;
     static string rutaCaptura;
     static float capturaEn = 30f;
 
     void Awake()
     {
         I = this;
+        AjustesSala.Cargar();
         if (errorAlVolver != "") { error = errorAlVolver; errorAlVolver = ""; }
         gameObject.AddComponent<Voz>();
         gameObject.AddComponent<PanelImpostor>();
@@ -144,8 +208,8 @@ public class Red : MonoBehaviour
     void Start()
     {
         if (abrirConfig) PanelConfig.I.Abrir();
-        if (Modo == ModoJuego.Galan) IniciarGalan(porRelay);
-        else if (Modo == ModoJuego.Wingman) IniciarWingman();
+        if (Modo == ModoJuego.Galan) IniciarGalan(porRelay, salaPrueba);
+        else if (Modo == ModoJuego.Wingman) { if (Descubrimiento.EsCodigo(ip)) { Modo = ModoJuego.Ninguno; BuscarSala(ip.Trim()); } else IniciarWingman(); }
     }
 
     void LeerArgumentos()
@@ -159,8 +223,10 @@ public class Red : MonoBehaviour
             switch (a[i])
             {
                 case "-wingmen-host": Modo = ModoJuego.Galan; break;
+                case "-wingmen-sala": Modo = ModoJuego.Galan; salaPrueba = true; break;   // pruebas: crear la sala y quedarse en la espera
                 case "-wingmen-cliente": Modo = ModoJuego.Wingman; if (i + 1 < a.Length) ip = a[i + 1]; break;
                 case "-wingmen-auto": autoPrueba = true; break;
+                case "-wingmen-teclas": autoLog = true; break;   // pruebas: registrar las teclas
                 case "-wingmen-rol":
                     if (i + 1 < a.Length)
                         rolPedido = a[i + 1] == "ayudante" ? RolJugador.Ayudante : a[i + 1] == "cliente" ? RolJugador.Cliente
@@ -172,6 +238,7 @@ public class Red : MonoBehaviour
                 case "-wingmen-version": if (i + 1 < a.Length) versionPrueba = a[i + 1]; break;   // pruebas: fingir otra versión
                 case "-wingmen-volver": if (!yaVolvio) { yaVolvio = true; Invoke(nameof(VolverAlMenu), 9f); } break;   // pruebas: salir al menú una vez
                 case "-wingmen-progreso": Invoke(nameof(PruebaProgreso), 5.5f); break;
+                case "-wingmen-tienda": Invoke(nameof(PruebaProgreso), 1.5f); break;   // pruebas: la tienda desde el menú
                 case "-wingmen-pos":   // pruebas: "x,z,yaw" para pararse ahí a los 3 segundos
                     if (i + 1 < a.Length)
                     {
@@ -214,7 +281,7 @@ public class Red : MonoBehaviour
         cita.Iniciar(false);
     }
 
-    async void IniciarGalan(bool usarRelay)
+    async void IniciarGalan(bool usarRelay, bool sala = false)
     {
         if (ocupado != "") return;
         Modo = ModoJuego.Ninguno;
@@ -243,13 +310,15 @@ public class Red : MonoBehaviour
             ocupado = "";
             if (CodigoSala == "") error = "No se pudo crear la sala en internet: la partida es solo en red local.";
         }
-        if (CodigoSala == "") transporte.SetConnectionData("0.0.0.0", Puerto, "0.0.0.0");
+        bool lan = CodigoSala == "";
+        if (lan) { transporte.SetConnectionData("0.0.0.0", Puerto, "0.0.0.0"); CodigoSala = Descubrimiento.CodigoNuevo(); }
 
         Modo = ModoJuego.Galan;
         MiRol = RolJugador.Galan; RolAsignado = true;
         roles.Clear();
         if (!nm.StartHost()) { Fallo("No se pudo crear la partida. ¿El puerto 7777 está ocupado?"); return; }
-        canalVoz = CodigoSala != "" ? CodigoSala : "lan" + Random.Range(100000, 999999);
+        if (lan) Descubrimiento.Anunciar(CodigoSala);
+        canalVoz = (lan ? "lan" : "") + CodigoSala + Random.Range(100, 999);
         nm.CustomMessagingManager.RegisterNamedMessageHandler("senal", AlRecibirSenal);
         nm.CustomMessagingManager.RegisterNamedMessageHandler("rol", AlPedirRol);
         nm.CustomMessagingManager.RegisterNamedMessageHandler("listo", (quien, r) =>
@@ -264,6 +333,7 @@ public class Red : MonoBehaviour
             Debug.Log("WINGMEN-RED: se conectó el jugador " + id);
             EnviarATodos("voz", canalVoz);
             EnviarExpediente();
+            EnviarSala();
             ultimoJson = "";
         };
         nm.OnClientDisconnectCallback += id =>
@@ -280,16 +350,11 @@ public class Red : MonoBehaviour
             Personal.I?.SoltarChef(id);
         };
 
-        galanAvatar.SetActive(false);
-        jugador.enabled = true;
-        JugadorFPS.BloquearCursor(true);
-        cita.autoPrueba = autoPrueba;
-        cita.Iniciar(true);
         cita.AlEmpezar += EnviarExpediente;
         Voz.I.Entrar(canalVoz, "Galán");
-        Debug.Log(CodigoSala != "" ? "WINGMEN-RED: sala creada con el código " + CodigoSala
-                                   : "WINGMEN-RED: partida creada en el puerto " + Puerto);
-        if (autoPrueba) StartCoroutine(AutoGalan());
+        Debug.Log("WINGMEN-RED: partida creada en el puerto " + Puerto + " · código de sala " + CodigoSala);
+        if (sala) { salaHost = true; JugadorFPS.BloquearCursor(false); }
+        else EmpezarPartida();
     }
 
     // Una IP tiene puntos; un código de sala de Relay son 6 letras y números.
@@ -333,6 +398,7 @@ public class Red : MonoBehaviour
             nm.CustomMessagingManager.RegisterNamedMessageHandler("expediente", AlRecibirExpediente);
             nm.CustomMessagingManager.RegisterNamedMessageHandler("efecto", AlRecibirEfecto);
             nm.CustomMessagingManager.RegisterNamedMessageHandler("rol", AlRecibirRol);
+            nm.CustomMessagingManager.RegisterNamedMessageHandler("sala", AlRecibirSala);
             EnviarAlHost("rol", ((int)rolPedido) + "|" + Ficha + "|" + Version + "|" + Config.Nombre.Replace("|", ""));
             if (Reconectando) { Reconectando = false; van.Aviso("¡Reconectado!"); }
         };
@@ -415,17 +481,18 @@ public class Red : MonoBehaviour
 
     System.Collections.IEnumerator Volver()
     {
+        Descubrimiento.Detener();
         yield return CerrarRed();
         Extras.Limpiar();
         // Lo estatico sobrevive a la recarga de la escena: se deja limpio
         Time.timeScale = 1f;
         CitaManager.GalanEscribiendo = CitaManager.EnPeriodico = CitaManager.PintaMicro = false;
-        PanelProgreso.Abierto = false; Progreso.PuestaRemota = "";
+        PanelProgreso.Cerrar(); Progreso.PuestaRemota = "";
         UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
     }
 
     void PruebaPausa() { Debug.Log("WINGMEN-PRUEBA: abrir pausa"); GetComponent<MenuPausa>()?.Abrir(); }
-    void PruebaProgreso() { PanelProgreso.Abierto = true; }
+    void PruebaProgreso() { PanelProgreso.Abrir(); }
 
     // Versión del juego para comparar al conectarse (sube "Version" en Project Settings › Player al publicar)
     public static string Version => versionPrueba ?? Application.version + "-p" + Protocolo;
@@ -516,6 +583,13 @@ public class Red : MonoBehaviour
         MiRol = (RolJugador)int.Parse(texto);
         RolAsignado = true;
         Debug.Log("WINGMEN-RED: mi rol es " + MiRol);
+        if (!(Info != null && Info.empezada)) { aparecerPendiente = true; return; }   // todavía en la sala
+        Aparecer();
+    }
+
+    // Compañero: aparecer en el lugar de su rol
+    void Aparecer()
+    {
         jugador.enabled = true;
         JugadorFPS.BloquearCursor(true);
         switch (MiRol)
@@ -567,6 +641,7 @@ public class Red : MonoBehaviour
     // ================= HOST: mandar el estado =================
     void Update()
     {
+        if (Modo == ModoJuego.Galan && nm && nm.IsServer && Time.time >= siguienteSala) { siguienteSala = Time.time + (salaHost ? 0.4f : 2f); EnviarSala(); }
         if (Modo == ModoJuego.Galan && nm && nm.IsServer)
         {
             if (Time.time >= siguienteFoto)
@@ -595,6 +670,11 @@ public class Red : MonoBehaviour
             ScreenCapture.CaptureScreenshot(rutaCaptura);
             Debug.Log($"WINGMEN-RED: jugador en {jugador.transform.position} mirando {jugador.camara.eulerAngles}");
             Debug.Log("WINGMEN-RED: captura en " + rutaCaptura);
+            Debug.Log($"WINGMEN-GENTE: esquivaron {Caminante.Esquives} veces, pasaron atorados {Caminante.Pasadas}");
+            if (Camera.main)   // pruebas: qué hay pegado a la cámara
+                foreach (var rr in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                    if (rr.enabled && rr.gameObject.activeInHierarchy && rr.bounds.SqrDistance(Camera.main.transform.position) < 0.8f * 0.8f)
+                        Debug.Log($"WINGMEN-CERCA: {RutaDe(rr.transform)} a {Mathf.Sqrt(rr.bounds.SqrDistance(Camera.main.transform.position)):0.00} m");
             rutaCaptura = null;
             Invoke(nameof(Salir), 2f);
         }
@@ -705,6 +785,8 @@ public class Red : MonoBehaviour
     }
 
     // ================= PRUEBAS AUTOMÁTICAS =================
+    static string RutaDe(Transform t) { var r = t.name; while (t.parent) { t = t.parent; r = t.name + "/" + r; } return r; }
+
     System.Collections.IEnumerator AutoGalan()
     {
         float limite = Time.realtimeSinceStartup + 20f;
@@ -734,7 +816,7 @@ public class Red : MonoBehaviour
         if (!blanco) { blanco = new Texture2D(1, 1); blanco.SetPixel(0, 0, Color.white); blanco.Apply(); }
         if (estilo == null)
             estilo = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = true, alignment = TextAnchor.MiddleCenter };
-        if (Modo == ModoJuego.Galan && !CitaManager.EnPeriodico) EstadoHost();
+        if (Modo == ModoJuego.Galan && !CitaManager.EnPeriodico && !EnSala) EstadoHost();
         // Con Modo Ninguno, el menú lo dibuja MenuPrincipal.
     }
 

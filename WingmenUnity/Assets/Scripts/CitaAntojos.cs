@@ -67,7 +67,7 @@ public partial class CitaManager
     // Solo si hay equipo que vaya a comprar (jugando solo no tiene caso)
     static bool HayEquipo => Unity.Netcode.NetworkManager.Singleton && Unity.Netcode.NetworkManager.Singleton.IsServer &&
                              Unity.Netcode.NetworkManager.Singleton.ConnectedClientsIds.Count > 1;
-    bool TocaAntojo => antojosPedidos < 2 && AntojoActual < 0 && Time.time > siguienteAntojo && (HayEquipo || PruebaAntojo);
+    bool TocaAntojo => AjustesSala.Actual.antojos && antojosPedidos < 2 && AntojoActual < 0 && Time.time > siguienteAntojo && (HayEquipo || PruebaAntojo);
     static bool PruebaAntojo => System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-antojo") >= 0;
 
     void ReiniciarAntojos()

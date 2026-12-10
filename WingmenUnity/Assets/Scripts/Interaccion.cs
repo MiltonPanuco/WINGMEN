@@ -15,6 +15,7 @@ public class Interaccion : MonoBehaviour
 
     public bool Uniformado { get; private set; }
     public bool EnBarra { get; private set; }
+    bool enExcusado;   // sentado en el excusado: E le jala
     public bool HayOpcion => actual.HasValue;
 
     struct Opcion { public string texto; public System.Action hacer; public float dist; }
@@ -24,12 +25,37 @@ public class Interaccion : MonoBehaviour
 
     void Awake() { I = this; }
 
+    // Pruebas: -wingmen-usar "x,z,yaw,segundos" -> a esa hora se para ahí y aprieta E (lo que tenga enfrente)
+    void Start()
+    {
+        var a = System.Environment.GetCommandLineArgs();
+        int i = System.Array.IndexOf(a, "-wingmen-usar");
+        if (i >= 0 && i + 1 < a.Length) StartCoroutine(PruebaUsar(a[i + 1]));
+    }
+
+    System.Collections.IEnumerator PruebaUsar(string arg)
+    {
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        var v = arg.Split(',');
+        float t = float.Parse(v[3], ci);
+        while (Time.realtimeSinceStartup < t || !Activo) yield return null;
+        if (R.van && R.van.EnConsola) R.van.Levantarse();
+        yield return null;
+        R.jugador.Teletransportar(new Vector3(float.Parse(v[0], ci), R.jugador.transform.position.y, float.Parse(v[1], ci)), Quaternion.Euler(0, float.Parse(v[2], ci), 0));
+        yield return new WaitForSeconds(0.6f);
+        var op = Buscar();
+        Debug.Log($"WINGMEN-USAR: en {R.jugador.transform.position} la opción es «{(op.HasValue ? op.Value.texto : "nada")}»");
+        if (op.HasValue) op.Value.hacer();
+        yield return new WaitForSeconds(0.6f);
+        Debug.Log($"WINGMEN-USAR: después quedó en {R.jugador.transform.position}");
+    }
+
     static Red R => Red.I;
     static bool pruebaListo = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-listo") >= 0;
-    static bool Activo => R && R.Modo == ModoJuego.Wingman && R.RolAsignado && R.MiRol != RolJugador.Galan;
+    static bool Activo => R && R.Modo == ModoJuego.Wingman && R.RolAsignado && R.MiRol != RolJugador.Galan && !R.EnSala;
     static ulong MiId => Unity.Netcode.NetworkManager.Singleton ? Unity.Netcode.NetworkManager.Singleton.LocalClientId : 0;
 
-    bool Ocupado => MenuPausa.Abierta || R.van.EnConsola || (Laptop.I && Laptop.I.Sentado) || (Manejo.I && (Manejo.I.Manejando || Time.time - Manejo.I.BajoEn < 0.35f)) || (Rocola.I && Rocola.I.Abierta) || PanelConfig.Abierto || R.van.Escribiendo || CitaManager.GalanEscribiendo;
+    bool Ocupado => MenuPausa.Abierta || Bano.Ocupado || R.van.EnConsola || (Laptop.I && Laptop.I.Sentado) || (Manejo.I && (Manejo.I.Manejando || Time.time - Manejo.I.BajoEn < 0.35f)) || (Rocola.I && Rocola.I.Abierta) || PanelConfig.Abierto || R.van.Escribiendo || CitaManager.GalanEscribiendo;
 
     void Update()
     {
@@ -55,9 +81,11 @@ public class Interaccion : MonoBehaviour
         if (EnBarra)
         {
             if (Input.GetKeyDown(KeyCode.Space) && !PanelConfig.Abierto) Pararse();
+            else if (enExcusado && Input.GetKeyDown(KeyCode.E)) Bano.Jalarle();
             actual = null;
             return;
         }
+        if (Input.anyKeyDown && R.autoLog) Debug.Log($"WINGMEN-TECLA: «{Input.inputString}» E={Input.GetKeyDown(KeyCode.E)} ocupado={Ocupado} activo={R.jugador.enabled} en {R.jugador.transform.position}");
         if (Ocupado || !R.jugador.enabled) { actual = null; return; }
         actual = Buscar();
         if (actual.HasValue && (Input.GetKeyDown(KeyCode.E) || Mando.Boton(Mando.B.A))) actual.Value.hacer();
@@ -82,11 +110,26 @@ public class Interaccion : MonoBehaviour
         if (wc >= 0)
         {
             var w = Lugares.Inodoros[wc];
-            Si(!llevo, w, 1.2f, "Sentarte en el excusado", () => SentarseEn(w, 1.05f, w + new Vector3(0, 1.05f, -3f), w + new Vector3(0, 0.1f, -0.9f)));
+            Si(!llevo, w, 1.2f, "Sentarte en el excusado", () => { SentarseEn(w, 1.05f, w + new Vector3(0, 1.05f, -3f), w + new Vector3(0, 0.1f, -0.9f)); enExcusado = true; });
         }
+        // Lavabos y secadores
+        if (!llevo && Bano.Cerca(pos, out var textoBano, out var hacerBano)) lista.Add(new Opcion { texto = textoBano, hacer = hacerBano, dist = 0 });
+        // La banca del pasillo de los baños
+        var bp = Lugares.BancaPasillo;
+        Si(!llevo, bp + new Vector3(0, 0, 0.45f), 1.1f, "Sentarte en la banca", () => SentarseEn(bp, 1.15f, bp + new Vector3(0, 1.1f, 3f), bp + new Vector3(0, 0.1f, 0.85f)));
         Si(R.MiRol == RolJugador.Wingman && van.consola, van.consola.position, 1.3f, "Sentarte en la consola", van.Sentarse);
         Si(R.MiRol == RolJugador.Ayudante && Laptop.I && Laptop.I.asiento, Laptop.I.asiento ? Laptop.I.asiento.position : Vector3.zero, 1.3f, "Sentarte en la laptop", () => Laptop.I.Sentarse());
         Si(Manejo.I && !llevo, Manejo.I.volante.position, 1.2f, "Manejar la Van", () => Manejo.I.Subir());
+        // La puerta de atrás de la Van: bajarse y subirse con E (antes había que atinarle al hueco)
+        if (Manejo.I)
+        {
+            var cv = Manejo.I.carroceria;
+            var adentroPuerta = cv.position + cv.rotation * new Vector3(-1.9f, 0.3f, 0);
+            var afueraPuerta = cv.position + cv.rotation * new Vector3(-3.4f, 0.05f, 0);
+            bool adentro = Manejo.I.Adentro(pos);
+            Si(adentro, adentroPuerta, 1.6f, "Bajarte de la Van", () => { R.jugador.Teletransportar(afueraPuerta, Quaternion.LookRotation(-cv.right)); Sonidos.I?.Pop(); });
+            Si(!adentro, afueraPuerta, 1.5f, "Subirte a la Van", () => { R.jugador.Teletransportar(adentroPuerta, Quaternion.LookRotation(cv.right)); Sonidos.I?.Pop(); });
+        }
         Si(R.MiRol != RolJugador.Mesero, Lugares.Uniformes, 1.4f, Uniformado ? "Quitarte el uniforme de mesero" : "Ponerte el uniforme de mesero", CambiarUniforme);
 
         // El Chef: comanda -> picar -> estufa -> pase
@@ -215,7 +258,7 @@ public class Interaccion : MonoBehaviour
 
     void Pararse()
     {
-        EnBarra = false;
+        EnBarra = false; enExcusado = false;
         R.jugador.Teletransportar(alPararse, Quaternion.LookRotation(Vector3.back));
         Sonidos.I?.Pop();
     }
@@ -249,7 +292,9 @@ public class Interaccion : MonoBehaviour
         }
         if (Time.time < toastHasta)
         {
-            var r = new Rect(W - 456, 16, 440, 58);
+            // Si está el aviso rojo de la ventana (arriba al centro), la notificación se baja para no encimarse
+            bool avisoRojo = Mundo.I.Estado.ventanaQueda > 0 && W / 2 + 260 > W - 456;
+            var r = new Rect(W - 456, avisoRojo ? 64 : 16, 440, 58);
             Estilo.Tarjeta(r, Estilo.Crema, 8, 4, 2);
             Estilo.Rect(new Rect(r.x + 3, r.y + 3, 8, r.height - 6), Estilo.Mostaza, 3);
             Estilo.Texto(new Rect(r.x + 18, r.y, r.width - 28, r.height), toast, 14, Estilo.Tinta, TextAnchor.MiddleLeft, true);
@@ -266,7 +311,8 @@ public class Interaccion : MonoBehaviour
         // Controles como fichas de teclas en la orilla derecha; el rol, en una etiqueta
         Estilo.Etiqueta(W - 18 - Estilo.Ancho(rol.ToUpper(), 14, true) - 20, H - 190, rol.ToUpper(), Estilo.Vino, Estilo.Mostaza, 14);
         var fichas = EnBarra
-            ? new[] { ("ESPACIO", "Pararte"), ("V", "Micrófono"), ("F1", "Configuración") }
+            ? (enExcusado ? new[] { ("ESPACIO", "Pararte"), ("E", "Jalarle"), ("V", "Micrófono"), ("F1", "Configuración") }
+                          : new[] { ("ESPACIO", "Pararte"), ("V", "Micrófono"), ("F1", "Configuración") })
             : new[] { ("WASD", "Caminar"), ("SHIFT", "Correr"), ("E", "Usar"), ("V", "Micrófono"), ("F1", "Configuración") };
         float yF = H - 40;
         for (int i = fichas.Length - 1; i >= 0; i--) { Estilo.Ficha(W - 18, yF, fichas[i].Item1, fichas[i].Item2, false, true); yF -= 30; }
@@ -295,14 +341,21 @@ public class Interaccion : MonoBehaviour
     {
         var f = R.UltimaFoto;
         if (f == null || f.fase != 2 || f.metas == null || f.metas.Length == 0) return;
-        var r = new Rect(20, 76, 250, 30 + f.metas.Length * 22);
+        // Cada meta mide lo que mida su texto (antes se salían de la tarjeta)
+        const float ancho = 290;
+        var altos = new float[f.metas.Length];
+        float total = 30;
+        for (int i = 0; i < f.metas.Length; i++) { altos[i] = Mathf.Max(22, Estilo.Alto("○  " + f.metas[i], 13, ancho - 20, false) + 4); total += altos[i]; }
+        var r = new Rect(20, 76, ancho, total + 4);
         Estilo.Tarjeta(r, new Color(0.97f, 0.92f, 0.82f, 0.95f), 6, 3, 2);
         Estilo.Texto(new Rect(r.x + 10, r.y + 4, r.width - 20, 22), "METAS DEL EQUIPO", 12, Estilo.Morado, TextAnchor.MiddleLeft, true);
+        float y = r.y + 26;
         for (int i = 0; i < f.metas.Length; i++)
         {
             bool ok = f.metasOk != null && i < f.metasOk.Length && f.metasOk[i];
-            Estilo.Texto(new Rect(r.x + 10, r.y + 26 + i * 22, r.width - 20, 22), (ok ? "✓  " : "○  ") + f.metas[i], 13,
+            Estilo.Texto(new Rect(r.x + 10, y, r.width - 20, altos[i]), (ok ? "✓  " : "○  ") + f.metas[i], 13,
                          ok ? new Color(0.2f, 0.5f, 0.25f) : Estilo.Tinta, TextAnchor.MiddleLeft, ok);
+            y += altos[i];
         }
     }
 

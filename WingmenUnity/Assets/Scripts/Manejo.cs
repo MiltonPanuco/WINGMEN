@@ -60,7 +60,7 @@ public class Manejo : MonoBehaviour
 
     // Modelo de bicicleta: el volante gira poco a poco, la Van dobla según su velocidad y la distancia entre ejes,
     // frena fuerte, y al pegar con la banqueta resbala a lo largo en vez de quedarse trabada.
-    const float EntreEjes = 3.7f, MaxVolante = 34f, MaxAdelante = 12f, MaxReversa = 4.5f;
+    const float EntreEjes = 3.4f, MaxVolante = 40f, MaxAdelante = 9f, MaxReversa = 4.5f;
     float volanteAng, subidoEn, giroLlantas;
     readonly System.Collections.Generic.List<Transform> llantas = new System.Collections.Generic.List<Transform>();
     readonly System.Collections.Generic.List<Quaternion> basesLlantas = new System.Collections.Generic.List<Quaternion>();
@@ -78,6 +78,14 @@ public class Manejo : MonoBehaviour
         if (prueba && !Manejando && Red.I.RolAsignado && Red.I.MiRol != RolJugador.Galan && Time.realtimeSinceStartup > 9f) Subir();
         if (!Manejando) return;
         if (Time.time - subidoEn > 0.3f && (Input.GetKeyDown(KeyCode.E) || Mando.Boton(Mando.B.B))) { Bajar(); return; }
+        // ¿Atorada? R la regresa a su lugar de siempre
+        if (Input.GetKeyDown(KeyCode.R) || Mando.Boton(Mando.B.Y))
+        {
+            velocidad = 0; volanteAng = 0;
+            carroceria.SetPositionAndRotation(new Vector3(Lugares.VanInicio.x, carroceria.position.y, Lugares.VanInicio.z), Quaternion.identity);
+            Sonidos.I?.Pop();
+            return;
+        }
         float dt = Time.deltaTime;
         float acel = prueba ? 1f : Mathf.Clamp(Input.GetAxisRaw("Vertical") + Mando.Gatillo(true) - Mando.Gatillo(false), -1f, 1f);
         float giro = Mathf.Clamp(Input.GetAxisRaw("Horizontal") + Mando.StickIzq.x, -1f, 1f);
@@ -88,15 +96,16 @@ public class Manejo : MonoBehaviour
         else if (acel != 0)
         {
             bool frenando = Mathf.Sign(acel) != Mathf.Sign(velocidad) && Mathf.Abs(velocidad) > 0.2f;
-            float fuerza = frenando ? 16f : acel > 0 ? Mathf.Lerp(7f, 2.5f, velocidad / MaxAdelante) : 4f;
+            float fuerza = frenando ? 16f : acel > 0 ? Mathf.Lerp(6f, 2.5f, velocidad / MaxAdelante) : 5f;
             velocidad += acel * fuerza * dt;
         }
         else velocidad = Mathf.MoveTowards(velocidad, 0, (2.5f + Mathf.Abs(velocidad) * 0.15f) * dt);
         velocidad = Mathf.Clamp(velocidad, -MaxReversa, MaxAdelante);
 
         // Volante: se mueve suave y gira menos a alta velocidad (para que no se voltee de lado)
-        float maximo = Mathf.Lerp(MaxVolante, 14f, Mathf.Abs(velocidad) / MaxAdelante);
-        volanteAng = Mathf.MoveTowards(volanteAng, giro * maximo, (giro != 0 ? 110f : 160f) * dt);
+        // Más fácil: el volante responde rápido y regresa solo al soltarlo
+        float maximo = Mathf.Lerp(MaxVolante, 20f, Mathf.Abs(velocidad) / MaxAdelante);
+        volanteAng = Mathf.MoveTowards(volanteAng, giro * maximo, (giro != 0 ? 220f : 300f) * dt);
 
         float giroYaw = velocidad / EntreEjes * Mathf.Tan(volanteAng * Mathf.Deg2Rad) * Mathf.Rad2Deg * dt;
         var rot = Quaternion.Euler(0, carroceria.eulerAngles.y + giroYaw, 0);
@@ -147,7 +156,7 @@ public class Manejo : MonoBehaviour
         {
             // Cámara detrás de la Van: se aleja con la velocidad, se adelanta un poco hacia donde da vuelta
             // y no se mete a los edificios (se queda sobre la calle).
-            float lejos = 7f + Mathf.Abs(velocidad) * 0.25f;
+            float lejos = 6.5f + Mathf.Abs(velocidad) * 0.2f;
             var atras = velocidad < -0.5f ? 1f : -1f;
             var meta = carroceria.position + carroceria.rotation * new Vector3(atras * lejos, 3.6f, -volanteAng * 0.04f);
             camPos = Vector3.Lerp(camPos, meta, 1f - Mathf.Exp(-Time.deltaTime * 4f));
@@ -189,6 +198,6 @@ public class Manejo : MonoBehaviour
             GUI.Label(a, $"¡Ella va a voltear a la calle en {e.ventanaQueda:0} s!", estilo);
         }
         estilo.fontSize = 13; estilo.normal.textColor = new Color(1, 1, 1, 0.7f);
-        GUI.Label(new Rect(0, 720 - 34, W, 24), Mando.Conectado ? "RT acelerar  ·  LT frenar/reversa  ·  stick girar  ·  A freno de mano  ·  B bajarse" : "W/S acelerar y frenar  ·  A/D girar  ·  ESPACIO freno de mano  ·  E bajarse", estilo);
+        GUI.Label(new Rect(0, 720 - 34, W, 24), Mando.Conectado ? "RT acelerar  ·  LT frenar/reversa  ·  stick girar  ·  A freno de mano  ·  Y regresar a su lugar  ·  B soltar el volante" : "W/S acelerar y frenar  ·  A/D girar  ·  ESPACIO freno  ·  R regresar a su lugar  ·  E soltar el volante", estilo);
     }
 }

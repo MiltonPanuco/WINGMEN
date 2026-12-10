@@ -192,7 +192,7 @@ public class Voz : MonoBehaviour
 
     void OnGUI()
     {
-        if (EstadoActual == Estado.Apagada || CitaManager.PintaMicro || CitaManager.EnPeriodico) return;
+        if (EstadoActual == Estado.Apagada || CitaManager.PintaMicro || CitaManager.EnPeriodico || (Red.I && Red.I.EnSala)) return;
         GUI.depth = -5;
         if (!blanco) { blanco = new Texture2D(1, 1); blanco.SetPixel(0, 0, Color.white); blanco.Apply(); }
         if (estilo == null) estilo = new GUIStyle(GUI.skin.label) { richText = true, fontSize = 13, alignment = TextAnchor.MiddleLeft };

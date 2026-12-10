@@ -73,6 +73,20 @@ public static class Lugares
         new Vector3(16.2f, 0, 15.45f), new Vector3(17.6f, 0, 15.45f), new Vector3(19.0f, 0, 15.45f),
         new Vector3(22.0f, 0, 15.45f), new Vector3(23.4f, 0, 15.45f),
     };
+    // Lavabos (dónde te paras y dónde sale el agua), secadores, la banca del pasillo y las plantas
+    public static readonly (Vector3 parado, Vector3 llave)[] Lavabos =
+    {
+        (new Vector3(15.95f, 0, 12.5f), new Vector3(15.3f, 0.95f, 12.5f)),
+        (new Vector3(21.6f, 0, 11.3f), new Vector3(21.6f, 0.95f, 10.68f)),
+    };
+    public static readonly (Vector3 parado, Vector3 aparato)[] Secadores =
+    {
+        (new Vector3(15.85f, 0, 13.9f), new Vector3(15.2f, 1.3f, 13.9f)),
+        (new Vector3(25.2f, 0, 11.2f), new Vector3(25.85f, 1.3f, 11.2f)),
+    };
+    public static readonly Vector3 BancaPasillo = new Vector3(20.6f, 0, 8.35f);
+    public static readonly Vector3[] PlantasBano = { new Vector3(20.05f, 0, 10.85f), new Vector3(24.95f, 0, 15.55f) };
+
     public static int InodoroCerca(Vector3 p, float alcance = 1.2f)
     {
         for (int i = 0; i < Inodoros.Length; i++) if (DistPlano(p, Inodoros[i]) < alcance) return i;
