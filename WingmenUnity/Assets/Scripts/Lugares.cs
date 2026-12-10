@@ -98,10 +98,11 @@ public static class Lugares
     // El barrio: la avenida del restaurante, dos calles que bajan y la calle de atrás (una vuelta a la manzana).
     public static readonly Rect[] Calles =
     {
-        new Rect(-21f, -7.4f, 58f, 6f),     // avenida (enfrente del restaurante)
-        new Rect(-21f, -40f, 6f, 38.6f),    // calle oeste
-        new Rect(31f, -40f, 6f, 38.6f),     // calle este
-        new Rect(-21f, -40f, 58f, 6f),      // calle de atrás
+        // 8 m de ancho (antes 6): con la Van de 2.9 m casi no había espacio para dar vuelta
+        new Rect(-23f, -9.4f, 62f, 8f),     // avenida (enfrente del restaurante)
+        new Rect(-23f, -42f, 8f, 40.6f),    // calle oeste
+        new Rect(31f, -42f, 8f, 40.6f),     // calle este
+        new Rect(-23f, -42f, 62f, 8f),      // calle de atrás
     };
     // ¿Este punto está sobre la calle, con margen?
     public static bool EnLaCalle(Vector3 p, float margen)

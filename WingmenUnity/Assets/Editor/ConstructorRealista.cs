@@ -136,13 +136,6 @@ public static partial class ConstructorEscena
             Cilindro("Tulipa", new Vector3(0.36f, 2.1f, z), 0.16f, 0.2f, tulipa, t, false);
         }
 
-        // Plantas de verdad
-        var maceta = Mat("Maceta barro", new Color(0.7f, 0.36f, 0.22f));
-        var hoja = Mat("Hoja", new Color(0.2f, 0.58f, 0.3f));
-        var hoja2 = Mat("Hoja oscura", new Color(0.12f, 0.42f, 0.22f));
-        foreach (var p in new[] { new Vector3(0.5f, 0, 0.5f), new Vector3(14.4f, 0, 15.4f), new Vector3(12.2f, 0, 0.5f), new Vector3(0.5f, 0, 11.2f), new Vector3(14.4f, 0, 11.6f) })
-            Planta(t, p, 1.1f, maceta, hoja, hoja2);
-
         // Barra: frente de madera con paneles y zócalo, y bancos de verdad
         var barra = Mat("Barra", new Color(0.45f, 0.24f, 0.16f));
         Caja("Cubierta barra", new Vector3(10.4f, 1.12f, 14.75f), new Vector3(7f, 0.06f, 0.95f), madera, t, false);
@@ -260,25 +253,13 @@ public static partial class ConstructorEscena
         var t = Grupo("Acabados cocina", raiz);
         var acero = Mat("Acero", new Color(0.72f, 0.78f, 0.82f));
         var aceroOsc = Mat("Acero oscuro", new Color(0.5f, 0.55f, 0.6f));
-        // Campana corrida sobre las tres estufas con su ducto al techo
-        Caja("Campana corrida", new Vector3(25.45f, 2.55f, 4.4f), new Vector3(1.05f, 0.35f, 5.4f), acero, t, false);
-        Caja("Faldon campana", new Vector3(24.95f, 2.32f, 4.4f), new Vector3(0.05f, 0.18f, 5.4f), aceroOsc, t, false);
-        Caja("Ducto", new Vector3(25.55f, 3.1f, 4.4f), new Vector3(0.6f, 0.8f, 1.2f), aceroOsc, t, false);
-        for (int i = 0; i < 6; i++)
-            Caja("Filtro", new Vector3(25.45f, 2.37f, 2.2f + i * 0.88f), new Vector3(0.8f, 0.01f, 0.8f), Mat("Filtro", new Color(0.4f, 0.42f, 0.45f)), t, false);
         // Azulejo tipo metro en la pared del fondo y la de la isla (franja)
         var azul = Mat("Azulejo metro", new Color(0.9f, 0.94f, 0.96f), contorno: 0);
         var junta = Mat("Junta", new Color(0.7f, 0.74f, 0.78f), contorno: 0);
         Caja("Azulejo fondo", new Vector3(25.92f, 1.6f, 4.85f), new Vector3(0.02f, 1.3f, 6.2f), azul, t, false);
         for (float y = 1.0f; y <= 2.25f; y += 0.15f)
             Caja("Junta", new Vector3(25.9f, y, 4.85f), new Vector3(0.01f, 0.01f, 6.2f), junta, t, false);
-        // Repisa de acero con ollas sobre la tarja
-        Caja("Repisa tarja", new Vector3(21.6f, 2.2f, 0.2f), new Vector3(3.6f, 0.04f, 0.32f), acero, t, false);
-        for (int i = 0; i < 6; i++)
-            Cilindro("Olla repisa", new Vector3(20.1f + i * 0.6f, 2.36f, 0.2f), 0.3f + (i % 3) * 0.06f, 0.26f, i % 2 == 0 ? acero : aceroOsc, t, false);
         // Tapete antiderrapante frente a las estufas
         Caja("Tapete cocina", new Vector3(24.3f, 0.045f, 4.4f), new Vector3(0.9f, 0.01f, 5f), Mat("Tapete hule", new Color(0.15f, 0.15f, 0.17f), contorno: 0), t, false);
-        // Refri: puerta partida y manijas largas
-        Caja("Junta refri", new Vector3(16.3f, 1.4f, 7.04f), new Vector3(1.1f, 0.015f, 0.01f), aceroOsc, t, false);
     }
 }

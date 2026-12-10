@@ -238,6 +238,8 @@ public class PanelImpostor : MonoBehaviour
         {
             string t = e.sabotajeListo > 0 ? $"Sabotaje listo en {e.sabotajeListo:0} s" : "Sabotaje listo · G mal consejo";
             Estilo.Etiqueta(20, H - 46, "Shhh · " + t, new Color(0.25f, 0.08f, 0.15f), Estilo.Crema, 13);
+            // En el celular no hay tecla G: ficha tocable arriba de la etiqueta
+            if (Tactil.Activo && e.sabotajeListo <= 0) Estilo.Ficha(20, H - 84, "G", "Mal consejo", true);
         }
 
         if (!e.votando || e.sospechosos == null) return;
@@ -257,7 +259,7 @@ public class PanelImpostor : MonoBehaviour
             Estilo.Rect(b, mia ? Estilo.Rosa : encima ? Estilo.Mostaza : new Color(0, 0, 0, 0.08f), 10);
             Estilo.Texto(new Rect(b.x + 16, b.y, b.width - 32, b.height), $"<b>{i + 1}</b>   {e.sospechosos[i]}", 18, Estilo.Tinta, TextAnchor.MiddleLeft);
             if (votosAqui > 0) Estilo.Texto(new Rect(b.x + 16, b.y, b.width - 32, b.height), new string('●', votosAqui), 18, Estilo.Vino, TextAnchor.MiddleRight);
-            if (GUI.Button(b, GUIContent.none, GUIStyle.none))
+            if (Estilo.Clic(b))
             {
                 if (Red.I.Modo == ModoJuego.Wingman) Mundo.I.Accion("votar " + i);
                 else Red.I.cita.Votar(MiId, i);

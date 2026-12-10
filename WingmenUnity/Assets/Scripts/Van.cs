@@ -41,12 +41,16 @@ public class Van : MonoBehaviour
     JugadorFPS Jugador => Red.I.jugador;
 
     // Se llama cuando el Wingman entra a la partida: prende cámaras y pantallas y lo pone en la Van.
+    public bool Lista => preparada;
+
     public void Preparar(Transform inicio)
     {
         // Se puede llamar otra vez (al cambiar de rol en la pausa): se reusa lo que ya había
         preparada = true;
-        if (!rtMesa) rtMesa = new RenderTexture(1280, 720, 24) { name = "Camara mesa" };
-        if (!rtComedor) rtComedor = new RenderTexture(640, 360, 24) { name = "Camara comedor" };
+        // En el celular, la mitad de pixeles: se ven en una pantallita igual
+        bool cel = Application.isMobilePlatform || Tactil.Activo;
+        if (!rtMesa) rtMesa = new RenderTexture(cel ? 854 : 1280, cel ? 480 : 720, 24) { name = "Camara mesa" };
+        if (!rtComedor) rtComedor = new RenderTexture(cel ? 426 : 640, cel ? 240 : 360, 24) { name = "Camara comedor" };
         camaraMesa.targetTexture = rtMesa;
         camaraComedor.targetTexture = rtComedor;
         camaraMesa.enabled = camaraComedor.enabled = true;
@@ -107,8 +111,15 @@ public class Van : MonoBehaviour
             foreach (var a in f.avisos)
                 if (avisosVistos.Add(a)) Aviso(a);
 
+        // Cada cámara dibuja el restaurante entero otra vez: solo vale la pena si alguien puede ver
+        // los monitores (sentado en la van o parado cerca de ellos). Antes corrían siempre, para todos.
         bool senal = Mundo.I == null || Mundo.I.VanConSenal;
-        if (camaraMesa.enabled != senal) camaraMesa.enabled = camaraComedor.enabled = senal;
+        var vista = Camera.main;
+        // Los monitores solo se ven desde adentro de la Van (o asomándose por la puerta)
+        bool alguienVe = activa || (vista && monitorMesa && !(Manejo.I && Manejo.I.Manejando) && ((Manejo.I && Manejo.I.Adentro(vista.transform.position))
+                         || (vista.transform.position - monitorMesa.transform.position).sqrMagnitude < 4.5f * 4.5f));
+        bool prender = senal && alguienVe;
+        if (camaraMesa.enabled != prender) camaraMesa.enabled = camaraComedor.enabled = prender;
 
         if (PanelConfig.Abierto || !activa) return;
         if (escribiendo) return; // el teclado es del cuadro de texto
@@ -154,7 +165,7 @@ public class Van : MonoBehaviour
         var levantarse = new Rect(W / 2 - 110, 5, 220, 24);
         Rect(levantarse, levantarse.Contains(Event.current.mousePosition) ? new Color(1, 1, 1, 0.3f) : new Color(1, 1, 1, 0.15f));
         Txt(levantarse, "Levantarse  (ESPACIO)", 13, Color.white, TextAnchor.MiddleCenter);
-        if (!escribiendo && GUI.Button(levantarse, GUIContent.none, GUIStyle.none)) Levantarse();
+        if (!escribiendo && Estilo.Clic(levantarse)) Levantarse();
         string conexion = f != null ? "<color=#7CFC00>● En línea con el Galán</color>" : "<color=#FFD24C>● Conectando...</color>";
         Txt(new Rect(W - 330, 6, 320, 24), conexion, 14, Color.white, TextAnchor.MiddleRight);
 
@@ -322,8 +333,8 @@ public class Van : MonoBehaviour
         var cancelar = new Rect(r.xMax - 252, r.y + 76, 116, 34); var mandar = new Rect(r.xMax - 128, r.y + 76, 116, 34);
         Rect(cancelar, new Color(1, 1, 1, 0.15f)); Txt(cancelar, "Cancelar", 14, Color.white, TextAnchor.MiddleCenter);
         Rect(mandar, new Color(0.15f, 0.45f, 0.75f)); Txt(mandar, "<b>Mandar</b>", 14, Color.white, TextAnchor.MiddleCenter);
-        if (GUI.Button(cancelar, GUIContent.none, GUIStyle.none)) { escribiendo = false; return; }
-        if (GUI.Button(mandar, GUIContent.none, GUIStyle.none)) { if (!string.IsNullOrWhiteSpace(mensaje)) Senal(mensaje); escribiendo = false; return; }
+        if (Estilo.Clic(cancelar)) { escribiendo = false; return; }
+        if (Estilo.Clic(mandar)) { if (!string.IsNullOrWhiteSpace(mensaje)) Senal(mensaje); escribiendo = false; return; }
 
         var e = Event.current;
         if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter))
@@ -352,7 +363,7 @@ public class Van : MonoBehaviour
         bool encima = r.Contains(Event.current.mousePosition);
         Rect(r, encima ? Color.Lerp(c, Color.white, 0.25f) : c);
         Txt(r, texto, 16, Color.white, TextAnchor.MiddleCenter);
-        return !escribiendo && GUI.Button(r, GUIContent.none, GUIStyle.none);
+        return !escribiendo && Estilo.Clic(r);
     }
 
     void Rect(Rect r, Color c) { GUI.color = c; GUI.DrawTexture(r, blanco); GUI.color = Color.white; }

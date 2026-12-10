@@ -107,7 +107,7 @@ public class MenuPausa : MonoBehaviour
             if (encima && Event.current.type == EventType.MouseMove) sel = i;
             Estilo.Rect(b, sel == i ? Estilo.Rosa : new Color(0, 0, 0, 0.08f), 12);
             Estilo.Texto(b, ops[i], 19, sel == i ? Estilo.Crema : Estilo.Tinta, TextAnchor.MiddleCenter, true);
-            if (GUI.Button(b, GUIContent.none, GUIStyle.none)) Elegir(i);
+            if (Estilo.Clic(b)) Elegir(i);
         }
         if (Mando.Conectado) Estilo.Texto(new Rect(p.x, p.yMax - 26, p.width, 20), "A elegir · B regresar", 12, Estilo.Tinta, TextAnchor.MiddleCenter);
     }

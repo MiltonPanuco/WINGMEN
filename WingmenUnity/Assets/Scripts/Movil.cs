@@ -20,7 +20,13 @@ public static class Movil
         Screen.autorotateToPortrait = Screen.autorotateToPortraitUpsideDown = false;
         Screen.autorotateToLandscapeLeft = Screen.autorotateToLandscapeRight = true;
         if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+        {
             urp.renderScale = Screen.height > 900 ? 0.75f : 0.9f;
+            // Lo que más cuesta en un teléfono: antialias x4, sombras lejanas y muchas luces por objeto
+            urp.msaaSampleCount = 2;
+            urp.shadowDistance = 22f;
+            urp.maxAdditionalLightsCount = 4;
+        }
 #if UNITY_ANDROID && !UNITY_EDITOR
         // Muchos Android tiran los paquetes de broadcast del WiFi si nadie tiene este "candado"
         try
@@ -39,5 +45,22 @@ public static class Movil
         catch (System.Exception e) { Debug.LogWarning("WINGMEN-MOVIL: sin candado de WiFi: " + e.Message); }
 #endif
         Debug.Log($"WINGMEN-MOVIL: {SystemInfo.deviceModel} · {Screen.width}x{Screen.height} · {SystemInfo.graphicsDeviceType}");
+    }
+
+    // Ya con la escena: el resplandor (bloom) a un cuarto de resolución y sin filtro fino; en un
+    // teléfono es de lo más caro del postprocesado y casi no se nota la diferencia en pantalla chica.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void AligerarPostprocesado()
+    {
+        if (!Application.isMobilePlatform) return;
+        foreach (var v in Object.FindObjectsByType<UnityEngine.Rendering.Volume>(FindObjectsSortMode.None))
+        {
+            var perfil = v.profile;   // copia propia: no toca el asset
+            if (perfil != null && perfil.TryGet<Bloom>(out var bloom))
+            {
+                bloom.highQualityFiltering.Override(false);
+                bloom.downscale.Override(BloomDownscaleMode.Quarter);
+            }
+        }
     }
 }

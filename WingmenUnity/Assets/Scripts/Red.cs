@@ -639,8 +639,15 @@ public class Red : MonoBehaviour
     }
 
     // ================= HOST: mandar el estado =================
+    float siguienteFps; int cuadrosFps;
     void Update()
     {
+        // Cuadros por segundo en el registro (para saber si algo se traba)
+        if (Time.unscaledTime >= siguienteFps)
+        {
+            if (siguienteFps > 0) Debug.Log($"WINGMEN-FPS: {(Time.frameCount - cuadrosFps) / 15f:0} cuadros/s ({Modo}, {MiRol})");
+            siguienteFps = Time.unscaledTime + 15f; cuadrosFps = Time.frameCount;
+        }
         if (Modo == ModoJuego.Galan && nm && nm.IsServer && Time.time >= siguienteSala) { siguienteSala = Time.time + (salaHost ? 0.4f : 2f); EnviarSala(); }
         if (Modo == ModoJuego.Galan && nm && nm.IsServer)
         {
@@ -665,7 +672,7 @@ public class Red : MonoBehaviour
             posPrueba = null;
         }
 
-        if (!string.IsNullOrEmpty(rutaCaptura) && Time.realtimeSinceStartup > capturaEn)
+        if (!string.IsNullOrEmpty(rutaCaptura) && Time.time > capturaEn)   // mismo reloj que los trazos de prueba
         {
             ScreenCapture.CaptureScreenshot(rutaCaptura);
             Debug.Log($"WINGMEN-RED: jugador en {jugador.transform.position} mirando {jugador.camara.eulerAngles}");

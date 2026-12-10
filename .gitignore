@@ -50,3 +50,6 @@ WingmenUnity/Assets/StreamingAssets/whisper/*.bin.meta
 Publicar/
 _descargas/
 WingmenUnity/.utmp/
+
+# Paquetes descargados (zips y descomprimidos): lo que el juego usa ya está copiado en WingmenUnity/Assets/Realista
+Arte/Descargas/

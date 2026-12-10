@@ -279,6 +279,7 @@ public class MenuPrincipal : MonoBehaviour
         Texto(new Rect(x + 24, y + 42, ancho - 48, 22), "Solo el Galán los cambia. Tu equipo los ve.", 13, new Color(1, 1, 1, 0.55f), TextAnchor.MiddleLeft);
         var a = AjustesSala.Actual;
         float fy = y + 76;
+        a.dificultad = Selector(new Rect(x + 24, fy, ancho - 48, 50), "Dificultad", AjustesSala.DescDificultad[Mathf.Clamp(a.dificultad, 0, 2)], AjustesSala.NombresDificultad, a.dificultad); fy += 60;
         a.impostor = Interruptor(new Rect(x + 24, fy, ancho - 48, 50), "Impostor", "Alguien sabotea la cita y al final votan", a.impostor); fy += 60;
         a.antojos = Interruptor(new Rect(x + 24, fy, ancho - 48, 50), "Antojos", "Ella pide cosas y alguien va a comprarlas", a.antojos); fy += 60;
         a.eventos = Interruptor(new Rect(x + 24, fy, ancho - 48, 50), "Eventos", "El ex, el mariachi, el apagón...", a.eventos); fy += 60;
@@ -312,7 +313,7 @@ public class MenuPrincipal : MonoBehaviour
             Caja(r, mio ? new Color(0.95f, 0.7f, 0.2f) : !libre ? new Color(1, 1, 1, 0.04f) : encima ? new Color(1, 1, 1, 0.2f) : new Color(1, 1, 1, 0.09f), 12);
             Texto(new Rect(r.x + 14, r.y + 8, r.width - 28, 28), rr.nombre, 20, mio ? Color.black : libre ? Color.white : new Color(1, 1, 1, 0.35f), TextAnchor.MiddleLeft, Fuentes.Titulo);
             Texto(new Rect(r.x + 14, r.y + 36, r.width - 28, 36), libre ? rr.que : "Lo tiene " + quien, 12, mio ? new Color(0, 0, 0, 0.75f) : new Color(1, 1, 1, libre ? 0.7f : 0.4f), TextAnchor.UpperLeft);
-            if (libre && !mio && !PanelConfig.Abierto && GUI.Button(r, GUIContent.none, GUIStyle.none)) { Sonidos.I?.Pop(); red.CambiarRol(rr.rol); }
+            if (libre && !mio && !PanelConfig.Abierto && Estilo.Clic(r)) { Sonidos.I?.Pop(); red.CambiarRol(rr.rol); }
         }
         // Lo que puso el Galán
         if (info != null && info.ajustes != null)
@@ -337,7 +338,7 @@ public class MenuPrincipal : MonoBehaviour
         var b = new Rect(r.xMax - 116, r.y + 6, 116, 38);
         Caja(b, valor ? new Color(0.25f, 0.6f, 0.35f) : new Color(1, 1, 1, 0.12f), 19);
         Texto(b, valor ? "Sí" : "No", 17, Color.white, TextAnchor.MiddleCenter, Fuentes.Titulo);
-        if (!PanelConfig.Abierto && GUI.Button(b, GUIContent.none, GUIStyle.none)) { Sonidos.I?.Pop(); return !valor; }
+        if (!PanelConfig.Abierto && Estilo.Clic(b)) { Sonidos.I?.Pop(); return !valor; }
         return valor;
     }
 
@@ -348,7 +349,7 @@ public class MenuPrincipal : MonoBehaviour
         var b = new Rect(r.xMax - 190, r.y + 6, 190, 38);
         Caja(b, new Color(1, 1, 1, 0.12f), 19);
         Texto(b, "‹  " + opciones[Mathf.Clamp(valor, 0, opciones.Length - 1)] + "  ›", 16, Color.white, TextAnchor.MiddleCenter, Fuentes.Titulo);
-        if (!PanelConfig.Abierto && GUI.Button(b, GUIContent.none, GUIStyle.none)) { Sonidos.I?.Pop(); return (valor + 1) % opciones.Length; }
+        if (!PanelConfig.Abierto && Estilo.Clic(b)) { Sonidos.I?.Pop(); return (valor + 1) % opciones.Length; }
         return valor;
     }
 
@@ -391,7 +392,7 @@ public class MenuPrincipal : MonoBehaviour
             Texto(new Rect(rr.x + 22, rr.y + 34, rr.width - 44, 24), sub, 14, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleLeft);
         }
         if (PanelConfig.Abierto) return false;
-        bool clic = GUI.Button(r, GUIContent.none, GUIStyle.none);
+        bool clic = Estilo.Clic(r);
         if (clic) Sonidos.I?.Pop();
         return clic;
     }

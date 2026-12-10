@@ -193,12 +193,14 @@ public static class Munecos
     public static void Vestir(PartesMuneco p, Look look, Pose pose)
     {
         ConstruirCuerpo(p, look, pose);
-        if (!p.cabeza) return;
-        p.cabeza.localPosition = new Vector3(0, AltoCabeza * look.alto, 0);
-        var craneo = p.cabeza.Find("Craneo");
-        if (craneo) craneo.GetComponent<Renderer>().sharedMaterial = Toon(look.piel);
-        Rasgos(p.cabeza, look);
-        PonerPeinado(p.cabeza, look);
+        if (p.cabeza)
+        {
+            p.cabeza.localPosition = new Vector3(0, AltoCabeza * look.alto, 0);
+            var craneo = p.cabeza.Find("Craneo");
+            if (craneo) craneo.GetComponent<Renderer>().sharedMaterial = Toon(look.piel);
+            Rasgos(p.cabeza, look);
+            PonerPeinado(p.cabeza, look);
+        }
     }
 
     // Nariz y orejas de verdad (en 3D): cada quien con su nariz, que es lo que más le da personalidad a una cara.

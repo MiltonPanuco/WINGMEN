@@ -19,12 +19,27 @@ public class AjustesSala
     public bool eventos = true;       // el ex, el mariachi, el apagón...
     public int tiempo = 0;            // 0 normal · 1 relajado (+5 s para contestar) · 2 apurado (-2 s)
     public int dinero = 0;            // 0 normal · 1 generoso (+$400) · 2 codo (-$300)
+    public int dificultad = 1;        // 0 fácil · 1 medio · 2 difícil (ver Multiplicadores)
 
     public static AjustesSala Actual = new AjustesSala();
     public static readonly string[] NombresTiempo = { "Normal", "Relajado", "Apurado" };
     public static readonly string[] NombresDinero = { "Normal", "Generoso", "Codo" };
-    public int SegundosExtra => tiempo == 1 ? 5 : tiempo == 2 ? -2 : 0;
-    public int DineroExtra => dinero == 1 ? 400 : dinero == 2 ? -300 : 0;
+    public static readonly string[] NombresDificultad = { "Fácil", "Medio", "Difícil" };
+    public static readonly string[] DescDificultad =
+    {
+        "Ella perdona más, la química sube rápido",
+        "La cita como se diseñó",
+        "Ella se desespera y sospecha rápido",
+    };
+    public int SegundosExtra => (tiempo == 1 ? 5 : tiempo == 2 ? -2 : 0) + (dificultad == 0 ? 3 : dificultad == 2 ? -1 : 0);
+    public int DineroExtra => (dinero == 1 ? 400 : dinero == 2 ? -300 : 0) + (dificultad == 0 ? 200 : dificultad == 2 ? -200 : 0);
+
+    // Cuánto pesan los efectos según la dificultad: lo bueno (subir química o paciencia) y lo malo
+    // (bajarlas, o que ella sospeche).
+    public float MultBueno => dificultad == 0 ? 1.3f : dificultad == 2 ? 0.85f : 1f;
+    public float MultMalo => dificultad == 0 ? 0.6f : dificultad == 2 ? 1.4f : 1f;
+    public static int Bueno(int v) => v <= 0 ? v : Mathf.Max(1, Mathf.RoundToInt(v * Actual.MultBueno));
+    public static int Malo(int v) => v == 0 ? 0 : (int)Mathf.Sign(v) * Mathf.Max(1, Mathf.RoundToInt(Mathf.Abs(v) * Actual.MultMalo));
 
     const string K = "wingmen_sala_";
     public static void Cargar()
@@ -33,6 +48,7 @@ public class AjustesSala
         {
             impostor = PlayerPrefs.GetInt(K + "impostor", 1) == 1, antojos = PlayerPrefs.GetInt(K + "antojos", 1) == 1,
             eventos = PlayerPrefs.GetInt(K + "eventos", 1) == 1, tiempo = PlayerPrefs.GetInt(K + "tiempo", 0), dinero = PlayerPrefs.GetInt(K + "dinero", 0),
+            dificultad = PlayerPrefs.GetInt(K + "dificultad", 1),
         };
         Actual = a;
     }
@@ -40,7 +56,7 @@ public class AjustesSala
     {
         var a = Actual;
         PlayerPrefs.SetInt(K + "impostor", a.impostor ? 1 : 0); PlayerPrefs.SetInt(K + "antojos", a.antojos ? 1 : 0);
-        PlayerPrefs.SetInt(K + "eventos", a.eventos ? 1 : 0); PlayerPrefs.SetInt(K + "tiempo", a.tiempo); PlayerPrefs.SetInt(K + "dinero", a.dinero);
+        PlayerPrefs.SetInt(K + "eventos", a.eventos ? 1 : 0); PlayerPrefs.SetInt(K + "tiempo", a.tiempo); PlayerPrefs.SetInt(K + "dinero", a.dinero); PlayerPrefs.SetInt(K + "dificultad", a.dificultad);
         PlayerPrefs.Save();
     }
 }

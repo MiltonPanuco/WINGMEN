@@ -56,25 +56,37 @@ public class Personal : MonoBehaviour
     public const int PicadasNecesarias = 8;
     public int ChefPaso { get; private set; }            // 0 nada, 1 picar, 2 a la estufa, 3 cocinando, 4 al pase
     public int ChefItem { get; private set; } = -1;
+    public int ChefMesa { get; private set; } = -1;      // -1 la cita; si no, la mesa de la comanda
     public int ChefPicadas { get; private set; }
     public float ChefCoccion { get; private set; }
     public int ComandasCita { get; private set; }
     public static Vector2 Punto(int item) => Datos.Menu[item].tipo == "postre" ? new Vector2(5f, 8f) : new Vector2(9f, 13f);
-    static bool HayChef => Red.I && Red.I.HayJugador(RolJugador.Chef);
+    // Hay quien cocine: el Chef, o cualquiera del equipo que se metió a la cocina hace poco
+    static bool HayChef => (Red.I && Red.I.HayJugador(RolJugador.Chef)) || Time.time - cocinoJugador < 90f;
+    static float cocinoJugador = -999f;
     static bool HayMesero => Red.I && Red.I.HayJugador(RolJugador.Mesero);
-    static bool ParaElChef(Pedido p) => p.mesa < 0 && Datos.Menu[p.item].tipo != "bebida";
+    // Todo lo que se cocina (la cita y las otras mesas) es del Chef si hay uno; las bebidas no.
+    // Antes solo cocinaba lo de la cita, y si el Galán no pedía nada el Chef no tenía qué hacer.
+    static bool ParaElChef(Pedido p) => Datos.Menu[p.item].tipo != "bebida";
     static readonly Vector3 Descanso = new Vector3(25.6f, 0, 0.6f);
 
     public string ChefComanda(ulong quien)
     {
         if (chefPedido != null) return null;
+        cocinoJugador = Time.time;
         Pedido mejor = null;
-        foreach (var p in pedidos) if (p.estado == 0 && ParaElChef(p) && (mejor == null || p.creado < mejor.creado)) mejor = p;
-        if (mejor == null) return "No hay comandas de la cita por ahora.";
+        // Primero lo de la cita; luego la comanda más vieja de las otras mesas
+        foreach (var p in pedidos)
+        {
+            if (p.estado != 0 || !ParaElChef(p)) continue;
+            bool gana = mejor == null || ((p.mesa < 0) != (mejor.mesa < 0) ? p.mesa < 0 : p.creado < mejor.creado);
+            if (gana) mejor = p;
+        }
+        if (mejor == null) return "No hay comandas por ahora. Ya vendrán.";
         mejor.estado = 1; mejor.quien = null;
         chefPedido = mejor; chefPaso = 1; chefPicadas = 0; chefId = quien;
         Sonidos.I?.Pop();
-        return $"Comanda: {Datos.Menu[mejor.item].nombre}. Ahora a picar en la isla.";
+        return $"Comanda{(mejor.mesa < 0 ? " DE LA CITA" : $" de la mesa {mejor.mesa + 1}")}: {Datos.Menu[mejor.item].nombre}. Ahora a picar en la isla.";
     }
 
     public void ChefPicar()
@@ -122,9 +134,10 @@ public class Personal : MonoBehaviour
         if (chefPaso == 3 && Time.time - chefInicio > Punto(chefPedido.item).y + 9f)
         {
             chefPedido.calidad = -2; chefPaso = 4;
-            Mundo.I?.AvisoEquipo("¡Se quemó la comida de la cita! Chef, llévala al pase");
+            Mundo.I?.AvisoEquipo(chefPedido.mesa < 0 ? "¡Se quemó la comida de la cita! Chef, llévala al pase" : "¡Se quemó una comanda! Chef, llévala al pase");
         }
         ChefPaso = chefPaso; ChefItem = chefPedido != null ? chefPedido.item : -1; ChefPicadas = chefPicadas;
+        ChefMesa = chefPedido != null ? chefPedido.mesa : -1;
         ChefCoccion = chefPaso == 3 ? Time.time - chefInicio : 0;
         int n = 0; foreach (var p in pedidos) if (p.estado == 0 && ParaElChef(p)) n++;
         ComandasCita = n;
@@ -663,7 +676,7 @@ public class Personal : MonoBehaviour
         e.pase = (int[])paseVisto.Clone();
         e.platoCita = platoCita;
         e.platosMesa = (int[])platosMesa.Clone();
-        e.chefPaso = ChefPaso; e.chefItem = ChefItem; e.chefPicadas = ChefPicadas; e.chefCoccion = ChefCoccion; e.comandasCita = ComandasCita;
+        e.chefPaso = ChefPaso; e.chefItem = ChefItem; e.chefMesa = ChefMesa; e.chefPicadas = ChefPicadas; e.chefCoccion = ChefCoccion; e.comandasCita = ComandasCita;
         e.cargaIds = new long[cargas.Count]; e.cargaItems = new int[cargas.Count];
         int k = 0;
         foreach (var kv in cargas) { e.cargaIds[k] = (long)kv.Key; e.cargaItems[k] = kv.Value; k++; }
@@ -680,7 +693,7 @@ public class Personal : MonoBehaviour
             }
         if (e.pase != null) paseVisto = e.pase;
         platoCita = e.platoCita;
-        ChefPaso = e.chefPaso; ChefItem = e.chefItem; ChefPicadas = e.chefPicadas; ChefCoccion = e.chefCoccion; ComandasCita = e.comandasCita;
+        ChefPaso = e.chefPaso; ChefItem = e.chefItem; ChefMesa = e.chefMesa; ChefPicadas = e.chefPicadas; ChefCoccion = e.chefCoccion; ComandasCita = e.comandasCita;
         if (e.platosMesa != null && e.platosMesa.Length == platosMesa.Length) platosMesa = e.platosMesa;
         cargas.Clear();
         if (e.cargaIds != null) for (int i = 0; i < e.cargaIds.Length; i++) cargas[(ulong)e.cargaIds[i]] = e.cargaItems[i];

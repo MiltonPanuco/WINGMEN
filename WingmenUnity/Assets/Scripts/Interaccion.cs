@@ -57,8 +57,19 @@ public class Interaccion : MonoBehaviour
 
     bool Ocupado => MenuPausa.Abierta || Bano.Ocupado || R.van.EnConsola || (Laptop.I && Laptop.I.Sentado) || (Manejo.I && (Manejo.I.Manejando || Time.time - Manejo.I.BajoEn < 0.35f)) || (Rocola.I && Rocola.I.Abierta) || PanelConfig.Abierto || R.van.Escribiendo || CitaManager.GalanEscribiendo;
 
+    // El Galán, cuando se levanta de la mesa (al "baño"), también puede meterse a la cocina, a la Van,
+    // a la laptop o a la cabina del DJ. Lo demás de su paseo (el baño, regresar a la silla) lo lleva la cita.
+    static bool GalanPaseando => R && R.Modo == ModoJuego.Wingman && R.RolAsignado && R.MiRol == RolJugador.Galan && !R.EnSala && R.cita && R.cita.Fuera;
+
     void Update()
     {
+        if (GalanPaseando)
+        {
+            if (Ocupado || !R.jugador.enabled) { actual = null; return; }
+            actual = Buscar(true);
+            if (actual.HasValue && (Teclas.Abajo(KeyCode.E) || Mando.Boton(Mando.B.A))) actual.Value.hacer();
+            return;
+        }
         if (!Activo) return;
         var e = Mundo.I.Estado;
         if (R.UltimaFoto != null && R.UltimaFoto.fase == 0 && (Teclas.Abajo(KeyCode.L) || Mando.Boton(Mando.B.Y) || pruebaListo)) { pruebaListo = false; R.AlternarListo(); }
@@ -92,7 +103,53 @@ public class Interaccion : MonoBehaviour
         if (sabotaje.HasValue && Teclas.Abajo(KeyCode.F)) Sabotaje(sabotaje.Value.tipo);
     }
 
-    Opcion? Buscar()
+    delegate void SiFn(bool cond, Vector3 lugar, float alcance, string texto, System.Action hacer);
+
+    // Las estaciones de cada rol: cualquiera las puede usar (la consola de la Van, la laptop, la cocina, la cabina)
+    void Estaciones(SiFn si, bool llevo)
+    {
+        var van = R.van;
+        si(van && van.consola, van && van.consola ? van.consola.position : Vector3.zero, 1.3f, "Sentarte en la consola", () => { if (!van.Lista) van.Preparar(null); van.Sentarse(); });
+        si(Laptop.I && Laptop.I.asiento, Laptop.I && Laptop.I.asiento ? Laptop.I.asiento.position : Vector3.zero, 1.3f, "Sentarte en la laptop", () => Laptop.I.Sentarse());
+        if (llevo) return;
+        // El Chef: comanda -> picar -> estufa -> pase
+        // (antes solo el Chef; ahora cualquiera del equipo puede cocinar)
+        {
+            var per = Personal.I;
+            si(per.ChefPaso == 0, Lugares.Refri, 1.6f, per.ComandasCita > 0 ? $"Sacar ingredientes ({per.ComandasCita} comanda{(per.ComandasCita == 1 ? "" : "s")})" : "Revisar comandas (no hay)", () => Mundo.I.Accion("chef_comanda"));
+            si(per.ChefPaso == 1, Lugares.TablaPicar, 1.6f, $"Picar ({per.ChefPicadas}/{Personal.PicadasNecesarias})", () => Mundo.I.Accion("chef_picar"));
+            si(per.ChefPaso == 2, Lugares.Estufas[0], 1.7f, "Poner a cocinar", () => Mundo.I.Accion("chef_estufa"));
+            si(per.ChefPaso == 3, Lugares.Estufas[0], 1.7f, "Sacar del fuego", () => Mundo.I.Accion("chef_estufa"));
+            si(per.ChefPaso == 4, Lugares.PaseCocina, 1.6f, "Dejar en el pase", () => Mundo.I.Accion("chef_pase"));
+        }
+        si(true, Lugares.CabinaDJ, 1.6f, "Ponerte en la cabina de DJ", () => Rocola.I.Abrir(true));
+    }
+
+    // Las cosas del escenario (refris, lámparas, columpios, bancas...). Un poquito menos prioridad que lo del juego.
+    void Cosas(Vector3 pos, bool llevo, List<Opcion> lista)
+    {
+        foreach (var c in Cosa.Todas)
+        {
+            if (!c || !c.isActiveAndEnabled || (llevo && c.tipo == Cosa.Tipo.Asiento)) continue;
+            var p = c.Punto;
+            float d = Lugares.DistPlano(pos, p);
+            if (d >= c.alcance || Mathf.Abs(pos.y - p.y) > 1.5f) continue;
+            var cosa = c;
+            System.Action hacer = cosa.tipo == Cosa.Tipo.Asiento
+                ? () => SentarseEn(cosa.asiento, cosa.altoOjos, cosa.mirar, cosa.pararse)
+                : (System.Action)cosa.Pedir;
+            lista.Add(new Opcion { texto = cosa.Texto, hacer = hacer, dist = d + 0.3f });
+        }
+    }
+
+    static Opcion? Mejor(List<Opcion> lista)
+    {
+        Opcion? mejor = null;
+        foreach (var o in lista) if (!mejor.HasValue || o.dist < mejor.Value.dist) mejor = o;
+        return mejor;
+    }
+
+    Opcion? Buscar(bool soloEstaciones = false)
     {
         var pos = R.jugador.transform.position;
         var lista = new List<Opcion>();
@@ -106,6 +163,9 @@ public class Interaccion : MonoBehaviour
         int carga = Personal.I.Carga(MiId);
         bool llevo = carga >= 0;
 
+        Cosas(pos, llevo, lista);
+        if (soloEstaciones) { Estaciones(Si, llevo); return Mejor(lista); }
+
         int wc = Lugares.InodoroCerca(pos);
         if (wc >= 0)
         {
@@ -117,8 +177,7 @@ public class Interaccion : MonoBehaviour
         // La banca del pasillo de los baños
         var bp = Lugares.BancaPasillo;
         Si(!llevo, bp + new Vector3(0, 0, 0.45f), 1.1f, "Sentarte en la banca", () => SentarseEn(bp, 1.15f, bp + new Vector3(0, 1.1f, 3f), bp + new Vector3(0, 0.1f, 0.85f)));
-        Si(R.MiRol == RolJugador.Wingman && van.consola, van.consola.position, 1.3f, "Sentarte en la consola", van.Sentarse);
-        Si(R.MiRol == RolJugador.Ayudante && Laptop.I && Laptop.I.asiento, Laptop.I.asiento ? Laptop.I.asiento.position : Vector3.zero, 1.3f, "Sentarte en la laptop", () => Laptop.I.Sentarse());
+        Estaciones(Si, llevo);
         Si(Manejo.I && !llevo, Manejo.I.volante.position, 1.2f, "Manejar la Van", () => Manejo.I.Subir());
         // La puerta de atrás de la Van: bajarse y subirse con E (antes había que atinarle al hueco)
         if (Manejo.I)
@@ -132,17 +191,6 @@ public class Interaccion : MonoBehaviour
         }
         Si(R.MiRol != RolJugador.Mesero, Lugares.Uniformes, 1.4f, Uniformado ? "Quitarte el uniforme de mesero" : "Ponerte el uniforme de mesero", CambiarUniforme);
 
-        // El Chef: comanda -> picar -> estufa -> pase
-        if (R.MiRol == RolJugador.Chef)
-        {
-            var per = Personal.I;
-            Si(per.ChefPaso == 0 && per.ComandasCita > 0, Lugares.Refri, 1.6f, "Sacar ingredientes para la cita", () => Mundo.I.Accion("chef_comanda"));
-            Si(per.ChefPaso == 1, Lugares.TablaPicar, 1.6f, $"Picar ({per.ChefPicadas}/{Personal.PicadasNecesarias})", () => Mundo.I.Accion("chef_picar"));
-            Si(per.ChefPaso == 2, Lugares.Estufas[0], 1.7f, "Poner a cocinar", () => Mundo.I.Accion("chef_estufa"));
-            Si(per.ChefPaso == 3, Lugares.Estufas[0], 1.7f, "Sacar del fuego", () => Mundo.I.Accion("chef_estufa"));
-            Si(per.ChefPaso == 4, Lugares.PaseCocina, 1.6f, "Dejar en el pase", () => Mundo.I.Accion("chef_pase"));
-        }
-        Si(R.MiRol == RolJugador.DJ, Lugares.CabinaDJ, 1.6f, "Ponerte en la cabina de DJ", () => Rocola.I.Abrir(true));
         Si(Mundo.I.Estado.luces == 3, Lugares.Fusibles, 1.6f, "Subir los fusibles", () => { Mundo.I.Accion("fusibles"); Sonidos.I?.Pop(); });
         Si(Uniformado && !llevo && Personal.I.HayEnPase(), Lugares.PaseComedor, 1.8f, "Tomar el platillo del pase", () => Mundo.I.Accion("tomar"));
         if (llevo)
@@ -270,20 +318,21 @@ public class Interaccion : MonoBehaviour
 
     void OnGUI()
     {
-        if (!Activo || Ocupado) return;
+        if (!(Activo || GalanPaseando) || Ocupado) return;
         if (!blanco) { blanco = new Texture2D(1, 1); blanco.SetPixel(0, 0, Color.white); blanco.Apply(); }
         if (estilo == null) estilo = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true };
         float escala = Screen.height / 720f;
         GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
         float W = Screen.width / escala, H = 720f;
 
-        if (!EnBarra) Txt(new Rect(W / 2 - 10, H / 2 - 12, 20, 24), "+", 18, Color.white, TextAnchor.MiddleCenter);
+        if (!EnBarra && !GalanPaseando) Txt(new Rect(W / 2 - 10, H / 2 - 12, 20, 24), "+", 18, Color.white, TextAnchor.MiddleCenter);
         if (actual.HasValue)
         {
             var r = new Rect(W / 2 - 220, H / 2 + 40, 440, 42);
             float w = Estilo.Ancho(actual.Value.texto, 16, true) + 70;
             Estilo.Ficha(W / 2 - w / 2, H / 2 + 44, "E", actual.Value.texto, true);
         }
+        if (GalanPaseando) { if (Personal.I.ChefPaso > 0) PintarComanda(W, H); return; }   // el resto del HUD es de la cita
         if (sabotaje.HasValue)
         {
             string t = "Sabotaje: " + sabotaje.Value.texto;
@@ -322,7 +371,7 @@ public class Interaccion : MonoBehaviour
         PintarEspera(W, H);
         PintarIntroRol(W, H);
         PintarAntojo(W, H);
-        if (R.MiRol == RolJugador.Chef) PintarComanda(W, H);
+        if (R.MiRol == RolJugador.Chef || Personal.I.ChefPaso > 0) PintarComanda(W, H);
         if (R.MiRol == RolJugador.Mesero && Personal.I.HayEnPase() && Personal.I.Carga(MiId) < 0)
             Estilo.Etiqueta(20, 166, "¡Hay platillos en el pase!", Estilo.Mostaza, Estilo.Tinta, 15);
 
@@ -434,7 +483,7 @@ public class Interaccion : MonoBehaviour
         var b = new Rect(r.x + 90, r.y + 42, r.width - 180, 40);
         Estilo.Tarjeta(b, R.YoListo ? new Color(0.25f, 0.6f, 0.35f) : Estilo.Mostaza, 20, 3, 2);
         Estilo.Texto(b, R.YoListo ? "✓ ¡Listo!  <size=13>(L para quitar)</size>" : "L  ·  Ya estoy en mi lugar", 17, R.YoListo ? Color.white : Estilo.Tinta, TextAnchor.MiddleCenter, true);
-        if (GUI.Button(b, GUIContent.none, GUIStyle.none)) R.AlternarListo();
+        if (Estilo.Clic(b)) R.AlternarListo();
     }
 
     // La comanda del Chef: un ticket de papel con los pasos y la barra de cocción
@@ -444,7 +493,7 @@ public class Interaccion : MonoBehaviour
         var r = new Rect(20, 184, 250, per.ChefPaso == 3 ? 236 : 196);
         Estilo.Tarjeta(r, Estilo.Crema, 4, 4, 2);
         Estilo.Rect(new Rect(r.x, r.y, r.width, 34), Estilo.Vino, 4);
-        Estilo.Texto(new Rect(r.x + 12, r.y, r.width - 24, 34), per.ChefPaso == 0 ? $"COMANDAS DE LA CITA: {per.ComandasCita}" : "COMANDA · MESA DE LA CITA", 14, Estilo.Crema, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 12, r.y, r.width - 24, 34), per.ChefPaso == 0 ? $"COMANDAS PENDIENTES: {per.ComandasCita}" : per.ChefMesa < 0 ? "COMANDA · MESA DE LA CITA" : $"COMANDA · MESA {per.ChefMesa + 1}", 14, Estilo.Crema, TextAnchor.MiddleLeft, true);
         if (per.ChefPaso == 0)
         {
             Estilo.Texto(new Rect(r.x + 14, r.y + 44, r.width - 28, 140), per.ComandasCita > 0

@@ -29,6 +29,7 @@ public class EstadoMundo
     public int platoCita = -1;
     public long[] cargaIds; public int[] cargaItems;
     public int chefPaso, chefItem = -1, chefPicadas, comandasCita; public float chefCoccion;
+    public int chefMesa = -1;
     public int luces;           // 0 normales, 1 románticas, 2 fiesta, 3 apagón
     public ExtraRed[] extras;
     public int rayones;
@@ -37,6 +38,7 @@ public class EstadoMundo
     // El impostor (impostorId solo lo "ve" el propio impostor; -1 si es de la computadora)
     public string[] sospechosos; public long impostorId = -1; public float sabotajeListo;
     public bool votando, atrapado; public float votoQueda; public int revelado = -1;
+    public int[] cosas;         // cuántas veces se ha usado cada Cosa del escenario (puertas, lámparas, columpios...)
     public long[] votosIds; public int[] votosA;         // cada vez que el DJ raya el disco (todos lo oyen y ven el disco ir y venir)   // muñecos de evento (el ex) que todos tienen que ver
 }
 
@@ -57,8 +59,10 @@ public class Mundo : MonoBehaviour
     Van van;
     Transform carroceria;
     NetworkManager registrado;
+    readonly Dictionary<int, float> cosaLista = new Dictionary<int, float>();
     float siguienteEnvio, siguienteBot, siguienteVentana, ventanaHasta, rocolaLista;
     string ultimoJson = ""; float reenviar;
+    float siguienteMedida; int enviados, enviadosBytes;
     bool ventanaActiva;
     Transform miraVentana, miraCelular;
 
@@ -66,7 +70,7 @@ public class Mundo : MonoBehaviour
     public long Conductor => Estado.conductor;
 
     void Awake() { I = this; gameObject.AddComponent<Luces>();
-        if (!GetComponent<Trafico>()) new GameObject("Trafico").AddComponent<Trafico>(); }
+        /* Sin tráfico: estorbaba para manejar la Van */ }
 
     void Start()
     {
@@ -74,6 +78,7 @@ public class Mundo : MonoBehaviour
         carroceria = van.carroceria;
         Estado.vanPos = carroceria.position;
         Estado.vanYaw = carroceria.eulerAngles.y;
+        Estado.cosas = new int[Cosa.Cuantas];
         miraVentana = new GameObject("Ella mira la ventana").transform;
         miraVentana.position = new Vector3(Lugares.MesaCita.x, 1.4f, -3f);
         miraCelular = new GameObject("Ella mira su celular").transform;
@@ -184,6 +189,17 @@ public class Mundo : MonoBehaviour
             case "entregar":
                 if (Cerca(quien, Lugares.MesaCita, 2.6f)) cita.Entregar(quien);
                 break;
+            case "cosa":
+            {
+                int id = int.Parse(p[1]);
+                if (Estado.cosas == null || id < 0 || id >= Estado.cosas.Length) return;
+                var cosa = Cosa.Todas.Find(c => c.id == id);
+                if (!cosa || !Cerca(quien, cosa.Punto, cosa.alcance + 1.5f)) return;
+                if (Time.time < cosaLista.GetValueOrDefault(id)) return;
+                cosaLista[id] = Time.time + 0.35f;
+                Estado.cosas[id]++;
+                break;
+            }
             case "fusibles":
                 if (Estado.luces == 3 && Cerca(quien, Lugares.Fusibles, 2.2f)) { Estado.luces = 0; cita.FinApagon(true); }
                 break;
@@ -295,6 +311,8 @@ public class Mundo : MonoBehaviour
         if (json == ultimoJson && Time.time < reenviar) return;   // cada segundo se reenvía para los que van llegando
         ultimoJson = json; reenviar = Time.time + 1f;
         Red.I.EnviarATodos("mundo", json, true);
+        enviadosBytes += json.Length; enviados++;
+        if (Time.time > siguienteMedida) { Debug.Log($"WINGMEN-RED: estado del mundo {json.Length} bytes; {enviados} envíos, {enviadosBytes / 1024} KB en 15 s"); siguienteMedida = Time.time + 15f; enviados = enviadosBytes = 0; }
     }
 
     public static bool VanEnLaVentana(Vector3 pos) => pos.x > Lugares.VentanaXMin && pos.x < Lugares.VentanaXMax && pos.z > -9f;

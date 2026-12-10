@@ -225,11 +225,11 @@ public class Gente : MonoBehaviour
         var rutas = new List<(Vector3[] puntos, float[] esperas)>
         {
             (new[] { new Vector3(-19f, 0, -0.9f), new Vector3(36f, 0, -0.9f), new Vector3(36f, 0, -1.2f), new Vector3(-19f, 0, -1.2f) }, new[] { 2f, 0f, 3f, 0f }),
-            (new[] { new Vector3(-14.3f, 0, -8.3f), new Vector3(30.3f, 0, -8.3f), new Vector3(30.3f, 0, -33.3f), new Vector3(-14.3f, 0, -33.3f) }, new[] { 0f, 0f, 0f, 0f }),
-            (new[] { new Vector3(30.3f, 0, -33.3f), new Vector3(30.3f, 0, -8.3f), new Vector3(22.5f, 0, -8.6f), new Vector3(-14.3f, 0, -8.3f), new Vector3(-14.3f, 0, -33.3f) }, new[] { 0f, 0f, 12f, 0f, 0f }),
+            (new[] { new Vector3(-14.3f, 0, -10.3f), new Vector3(30.3f, 0, -10.3f), new Vector3(30.3f, 0, -33.3f), new Vector3(-14.3f, 0, -33.3f) }, new[] { 0f, 0f, 0f, 0f }),
+            (new[] { new Vector3(30.3f, 0, -33.3f), new Vector3(30.3f, 0, -10.3f), new Vector3(22.5f, 0, -10.6f), new Vector3(-14.3f, 0, -10.3f), new Vector3(-14.3f, 0, -33.3f) }, new[] { 0f, 0f, 12f, 0f, 0f }),
             (Circulo(new Vector3(10f, 0, -21f), 5.2f, 10), null),
             (Circulo(new Vector3(10f, 0, -21f), 6.8f, 12), null),
-            (new[] { new Vector3(-14.3f, 0, -8.3f), new Vector3(22.5f, 0, -8.6f), new Vector3(30.3f, 0, -8.3f), new Vector3(30.3f, 0, -22f), new Vector3(24.5f, 0, -22f), new Vector3(30.3f, 0, -22f), new Vector3(30.3f, 0, -8.3f) }, new[] { 0f, 9f, 0f, 0f, 6f, 0f, 0f }),
+            (new[] { new Vector3(-14.3f, 0, -10.3f), new Vector3(22.5f, 0, -10.6f), new Vector3(30.3f, 0, -10.3f), new Vector3(30.3f, 0, -22f), new Vector3(24.5f, 0, -22f), new Vector3(30.3f, 0, -22f), new Vector3(30.3f, 0, -10.3f) }, new[] { 0f, 9f, 0f, 0f, 6f, 0f, 0f }),
         };
         int n = 14;
         for (int i = 0; i < n; i++)

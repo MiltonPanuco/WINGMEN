@@ -60,6 +60,22 @@ public class Tactil : MonoBehaviour
         dibujando.Add(new ZonaT { r = Rect.MinMaxRect(a.x, a.y, b.x, b.y), k = k.Value });
     }
 
+    // ---- Toques libres: un dedo que cae sobre un botón dibujado (Estilo.Clic) ----
+    static readonly List<Vector2> toquesNuevos = new List<Vector2>();
+
+    // r en coordenadas de GUI. Cada toque cuenta una sola vez, aunque OnGUI corra varias veces por cuadro.
+    public static bool Tocado(Rect r)
+    {
+        // Solo al dibujar (como las zonas de las fichas): en los otros eventos la conversión no es confiable
+        if (!Activo || toquesNuevos.Count == 0 || Event.current == null || Event.current.type != EventType.Repaint) return false;
+        var a = GUIUtility.GUIToScreenPoint(new Vector2(r.xMin, r.yMin));
+        var b = GUIUtility.GUIToScreenPoint(new Vector2(r.xMax, r.yMax));
+        var s = Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+        for (int i = 0; i < toquesNuevos.Count; i++)
+            if (s.Contains(toquesNuevos[i])) { Debug.Log($"WINGMEN-TACTIL: tocaste el botón {s}"); toquesNuevos.RemoveAt(i); return true; }
+        return false;
+    }
+
     static KeyCode? Codigo(string t)
     {
         t = t.Trim().ToUpperInvariant();
@@ -155,6 +171,7 @@ public class Tactil : MonoBehaviour
         if (cuadroDibujo != Time.frameCount) { vigentes.Clear(); vigentes.AddRange(dibujando); }
         if (cuadroDibujo < Time.frameCount - 2) dibujando.Clear();   // nadie dibujó: sin zonas
         abajo.Clear(); cuadroAbajo = Time.frameCount;
+        toquesNuevos.Clear();
         LeerToques();
 
         float porPixel = 720f / Mathf.Max(1, Screen.height);        // pixel de pantalla → pixel virtual
@@ -168,6 +185,9 @@ public class Tactil : MonoBehaviour
             {
                 var d = new Dedo { inicio = t.pos, antes = t.pos };
                 var z = ZonaEn(t.pos);
+                // Un toque que ya apretó una ficha no cuenta para los botones: si la ficha abre un panel,
+                // el mismo dedo "atravesaba" y apretaba lo que quedara debajo (ej. una canción del DJ)
+                if (!z.HasValue) toquesNuevos.Add(t.pos);
                 if (z.HasValue) { d.uso = Uso.Tecla; d.k = z.Value; abajo.Add(z.Value); Debug.Log($"WINGMEN-TACTIL: tocaste {z.Value}"); }
                 else if (puede && t.pos.x < Screen.width * 0.42f && t.pos.y > Screen.height * 0.25f) d.uso = Uso.Joystick;
                 else if (puede) d.uso = Uso.Mirar;

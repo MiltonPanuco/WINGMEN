@@ -51,6 +51,7 @@ public static partial class ConstructorEscena
         Munecos.BuscarCara = Tex;
         try { ConstruirEscena(); }
         finally { Munecos.GuardarMalla = null; Munecos.GuardarMaterial = null; Munecos.Limpiar(); }
+        MaterialesReales.Aplicar();
     }
 
     static string Archivo(string nombre)
@@ -63,15 +64,19 @@ public static partial class ConstructorEscena
     {
         var escena = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
+        siguienteCosa = 0; cualEdificio = 0; grupoEdificios = null; matsCarpeta.Clear();
         Iluminacion();
         var raiz = new GameObject("Mundo").transform;
         Calle(raiz);
+        CalleModelos(raiz);
         Edificio(raiz);
         var fijos = Comedor(raiz);
         Banios(raiz);
+        BanosModelos(raiz);
         Cocina(raiz);
         Detalles(raiz);
         ComedorRealista(raiz);
+        ComedorModelos(raiz);
         CocinaRealista(raiz);
         var partesVan = Van(raiz);
         Chistes(raiz, partesVan.carroceria);
@@ -208,20 +213,20 @@ public static partial class ConstructorEscena
             Caja("Calle", new Vector3(c.center.x, 0.005f, c.center.y), new Vector3(c.width, 0.05f, c.height), asfalto, t);
         for (float x = -14f; x < 31f; x += 2.6f)
         {
-            Caja("Raya", new Vector3(x, 0.04f, -4.4f), new Vector3(1.4f, 0.01f, 0.12f), amarillo, t, false);
-            Caja("Raya", new Vector3(x, 0.04f, -37f), new Vector3(1.4f, 0.01f, 0.12f), amarillo, t, false);
+            Caja("Raya", new Vector3(x, 0.04f, -5.4f), new Vector3(1.4f, 0.01f, 0.12f), amarillo, t, false);
+            Caja("Raya", new Vector3(x, 0.04f, -38f), new Vector3(1.4f, 0.01f, 0.12f), amarillo, t, false);
         }
-        for (float z = -32f; z < -9f; z += 2.6f)
+        for (float z = -33f; z < -11f; z += 2.6f)
         {
-            Caja("Raya", new Vector3(-18f, 0.04f, z), new Vector3(0.12f, 0.01f, 1.4f), amarillo, t, false);
-            Caja("Raya", new Vector3(34f, 0.04f, z), new Vector3(0.12f, 0.01f, 1.4f), amarillo, t, false);
+            Caja("Raya", new Vector3(-19f, 0.04f, z), new Vector3(0.12f, 0.01f, 1.4f), amarillo, t, false);
+            Caja("Raya", new Vector3(35f, 0.04f, z), new Vector3(0.12f, 0.01f, 1.4f), amarillo, t, false);
         }
         // Banquetas: la del restaurante y la que rodea la manzana
         Caja("Banqueta", new Vector3(8f, 0.02f, -0.7f), new Vector3(58f, 0.12f, 1.4f), banqueta, t);
-        Caja("Banqueta manzana", new Vector3(8f, 0.02f, -8.1f), new Vector3(46f, 0.12f, 1.4f), banqueta, t);
+        Caja("Banqueta manzana", new Vector3(8f, 0.02f, -10.1f), new Vector3(46f, 0.12f, 1.4f), banqueta, t);
         Caja("Banqueta manzana", new Vector3(8f, 0.02f, -33.3f), new Vector3(46f, 0.12f, 1.4f), banqueta, t);
-        Caja("Banqueta manzana", new Vector3(-14.3f, 0.02f, -20.7f), new Vector3(1.4f, 0.12f, 24f), banqueta, t);
-        Caja("Banqueta manzana", new Vector3(30.3f, 0.02f, -20.7f), new Vector3(1.4f, 0.12f, 24f), banqueta, t);
+        Caja("Banqueta manzana", new Vector3(-14.3f, 0.02f, -21.7f), new Vector3(1.4f, 0.12f, 22f), banqueta, t);
+        Caja("Banqueta manzana", new Vector3(30.3f, 0.02f, -21.7f), new Vector3(1.4f, 0.12f, 22f), banqueta, t);
         Caja("Callejon", new Vector3(26.9f, 0.01f, 8f), new Vector3(1.8f, 0.06f, 16f), Mat("Callejon", new Color(0.36f, 0.32f, 0.36f), contorno: 0), t);
 
         // Cajones pintados donde se puede esconder la Van (fuera de la vista de la ventana y con señal)
@@ -233,48 +238,43 @@ public static partial class ConstructorEscena
         // ---- Lado del restaurante (norte de la avenida) ----
         Caja("Edificio oeste", new Vector3(-3.5f, 4f, 9f), new Vector3(3f, 8f, 18f), ladrillo, t);
         Caja("Edificio este", new Vector3(29.4f, 4f, 9f), new Vector3(3f, 8f, 18f), ladrillo, t);
-        Casa(t, new Vector3(-9f, 0, 3.5f), 6f, 5f, 3.2f, new Color(0.45f, 0.75f, 0.7f), Vector3.back);
-        Casa(t, new Vector3(-17f, 0, 3.5f), 6f, 5f, 3.6f, new Color(0.95f, 0.7f, 0.35f), Vector3.back);
+        EdificioModelo(t, new Vector3(-9f, 0, 3.5f), Vector3.back, 3.8f, true);
+        EdificioModelo(t, new Vector3(-17f, 0, 3.5f), Vector3.back, 3.8f, true);
         Tienda(t, new Vector3(35.5f, 0, 3f), "Abarrotes Don Chuy", new Color(0.3f, 0.55f, 0.9f));
 
         // ---- La manzana (entre las cuatro calles) ----
-        Casa(t, new Vector3(-10f, 0, -12.5f), 6f, 5.5f, 3.4f, new Color(0.9f, 0.45f, 0.55f), Vector3.forward);
-        Casa(t, new Vector3(-3f, 0, -12.5f), 5.5f, 5.5f, 3f, new Color(0.55f, 0.5f, 0.9f), Vector3.forward);
-        Casa(t, new Vector3(-10f, 0, -28.5f), 6f, 5.5f, 3.2f, new Color(0.7f, 0.85f, 0.4f), Vector3.back);
-        Casa(t, new Vector3(-3f, 0, -28.5f), 5.5f, 5.5f, 3.6f, new Color(0.95f, 0.85f, 0.5f), Vector3.back);
+        EdificioModelo(t, new Vector3(-10f, 0, -14f), Vector3.forward, 3.8f, true);
+        EdificioModelo(t, new Vector3(-3f, 0, -14f), Vector3.forward, 3.8f, true);
+        EdificioModelo(t, new Vector3(-10f, 0, -28.5f), Vector3.back, 3.8f, true);
+        EdificioModelo(t, new Vector3(-3f, 0, -28.5f), Vector3.back, 3.8f, true);
         Parque(t, new Vector3(10f, 0, -21f));
-        Taqueria(t, new Vector3(22.5f, 0, -10.2f));
+        Taqueria(t, new Vector3(22.5f, 0, -12.2f));
         Gasolinera(t, new Vector3(24.5f, 0, -25f));
 
         // ---- Afuera de la vuelta: edificios que cierran el barrio ----
         float[] xs = { -12f, -2f, 8f, 18f, 28f };
-        foreach (var x in xs) Edificio(t, new Vector3(x, 0, -44f), 9f, 6f, 6f + Mathf.Abs(x % 7f), ladrillo, ventana, Vector3.forward);
+        foreach (var x in xs) EdificioModelo(t, new Vector3(x, 0, -46f), Vector3.forward, 4.2f, false);
         foreach (var z in new[] { -36f, -26f, -16f, -6f })
         {
-            Edificio(t, new Vector3(-24f, 0, z), 9f, 5f, 7f, ladrillo, ventana, Vector3.right);
-            Edificio(t, new Vector3(40f, 0, z), 9f, 5f, 6f, ladrillo, ventana, Vector3.left);
+            EdificioModelo(t, new Vector3(-26f, 0, z), Vector3.right, 4.2f, false);
+            EdificioModelo(t, new Vector3(42f, 0, z), Vector3.left, 4.2f, false);
         }
         // Bardas para que nadie se salga caminando
-        Caja("Barda fondo", new Vector3(8f, 2f, 18.5f), new Vector3(70f, 4f, 1f), ladrillo, t);
-        Caja("Barda oeste", new Vector3(-28.5f, 2f, -14f), new Vector3(1f, 4f, 66f), ladrillo, t);
-        Caja("Barda este", new Vector3(44.5f, 2f, -14f), new Vector3(1f, 4f, 66f), ladrillo, t);
-        Caja("Barda sur", new Vector3(8f, 2f, -48f), new Vector3(74f, 4f, 1f), ladrillo, t);
-        Caja("Barda norte oeste", new Vector3(-22f, 2f, 8f), new Vector3(1f, 4f, 20f), ladrillo, t);
-        Caja("Barda norte este", new Vector3(39.5f, 2f, 8f), new Vector3(1f, 4f, 20f), ladrillo, t);
+        Caja("Barda fondo", new Vector3(8f, 2f, 18.5f), new Vector3(78f, 4f, 1f), ladrillo, t);
+        Caja("Barda oeste", new Vector3(-30.5f, 2f, -15.5f), new Vector3(1f, 4f, 69f), ladrillo, t);
+        Caja("Barda este", new Vector3(46.5f, 2f, -15.5f), new Vector3(1f, 4f, 69f), ladrillo, t);
+        Caja("Barda sur", new Vector3(8f, 2f, -50f), new Vector3(78f, 4f, 1f), ladrillo, t);
+        Caja("Barda norte oeste", new Vector3(-24f, 2f, 8f), new Vector3(1f, 4f, 20f), ladrillo, t);
+        Caja("Barda norte este", new Vector3(40.5f, 2f, 8f), new Vector3(1f, 4f, 20f), ladrillo, t);
 
         // Faroles (solo algunos con luz de verdad: las luces cuestan)
         var faroles = new[]
         {
             (new Vector3(10f, 0, -0.2f), true), (new Vector3(22f, 0, -0.2f), true), (new Vector3(-8f, 0, -0.2f), false),
             (new Vector3(-14.4f, 0, -20f), true), (new Vector3(30.4f, 0, -16f), true), (new Vector3(8f, 0, -33.4f), true),
-            (new Vector3(-14.4f, 0, -31f), false), (new Vector3(30.4f, 0, -31f), false), (new Vector3(4f, 0, -8.2f), false),
+            (new Vector3(-14.4f, 0, -31f), false), (new Vector3(30.4f, 0, -31f), false), (new Vector3(4f, 0, -10.2f), false),
         };
-        foreach (var (p, luz) in faroles)
-        {
-            Cilindro("Poste", p + new Vector3(0, 2.1f, 0), 0.12f, 4.2f, metal, t);
-            Esfera("Foco", p + new Vector3(0, 4.25f, 0), 0.4f, foco, t, false);
-            if (luz) Luz("Farol", p + new Vector3(0, 4.1f, 0), new Color(1f, 0.8f, 0.45f), 2.5f, 12f, t);
-        }
+        FarolesModelos(t, faroles);
         // Letreros de calle
         Letrero(t, new Vector3(-14.6f, 0, -1.9f), "Av. del Amor");
         Letrero(t, new Vector3(30.6f, 0, -33f), "Calle Plomeros");
@@ -324,18 +324,7 @@ public static partial class ConstructorEscena
     {
         var g = Grupo("Parque", t);
         Caja("Pasto parque", c + new Vector3(0, 0.03f, 0), new Vector3(20f, 0.06f, 20f), Mat("Pasto parque", new Color(0.25f, 0.45f, 0.3f), contorno: 0), g, false);
-        var piedra = Mat("Piedra", new Color(0.7f, 0.68f, 0.72f));
-        Cilindro("Fuente", c + new Vector3(0, 0.35f, 0), 3f, 0.7f, piedra, g);
-        Cilindro("Agua", c + new Vector3(0, 0.66f, 0), 2.6f, 0.06f, Mat("Agua", new Color(0.35f, 0.7f, 1f), emision: 0.6f, contorno: 0), g, false);
-        Cilindro("Pilar fuente", c + new Vector3(0, 1f, 0), 0.4f, 1.3f, piedra, g);
-        foreach (var d in new[] { new Vector3(-6, 0, -6), new Vector3(6, 0, -6), new Vector3(-6, 0, 6), new Vector3(6, 0, 6), new Vector3(0, 0, 8), new Vector3(-8, 0, 0) })
-            Arbol(g, c + d, 1f + Mathf.Abs(d.x) * 0.02f);
-        var madera = Mat("Banca", new Color(0.55f, 0.32f, 0.18f));
-        foreach (var d in new[] { new Vector3(-3, 0, 0), new Vector3(3, 0, 0) })
-        {
-            Caja("Banca", c + d + new Vector3(0, 0.45f, 0), new Vector3(0.5f, 0.1f, 1.8f), madera, g);
-            Caja("Respaldo banca", c + d + new Vector3(Mathf.Sign(d.x) * 0.25f, 0.75f, 0), new Vector3(0.08f, 0.5f, 1.8f), madera, g, false);
-        }
+        ParqueModelos(g, c);
         // Una pareja en la banca (¿otra cita a ciegas?)
         var a = Munecos.Construir(g, "Pareja del parque", Persona("feliz", Peinado.Largo, Prenda.Blusa, 0.85f), Pose.Sentado);
         a.raiz.SetPositionAndRotation(c + new Vector3(-3, 0.1f, 0.4f), Quaternion.LookRotation(Vector3.right));
@@ -382,8 +371,9 @@ public static partial class ConstructorEscena
         }
         Caja("Tiendita", c + new Vector3(0, 1.6f, -5f), new Vector3(7f, 3.2f, 3f), blanco, g);
         Caja("Vidrio tiendita", c + new Vector3(0, 1.4f, -3.48f), new Vector3(5f, 1.6f, 0.05f), Mat("Ventana encendida", new Color(1f, 0.8f, 0.45f), emision: 1.6f, contorno: 0), g, false);
+        Caja("Letrero tiendita", c + new Vector3(0, 2.75f, -3.46f), new Vector3(5f, 0.6f, 0.06f), verde, g, false);
+        Rotulo(g, "TIENDITA 24 HORAS", c + new Vector3(0, 2.75f, -3.41f), Vector3.forward, 0.034f, Color.white);
         Luz("Luz gasolinera", c + new Vector3(0, 3.6f, 0), new Color(0.85f, 1f, 0.9f), 2f, 9f, g);
-        Coche(g, c + new Vector3(-2.5f, 0, 2.6f), new Color(0.2f, 0.4f, 0.9f), 90f);
     }
 
     static void Tienda(Transform t, Vector3 c, string nombre, Color color)
@@ -392,7 +382,8 @@ public static partial class ConstructorEscena
         Caja("Tienda", c + new Vector3(0, 2f, 2f), new Vector3(7f, 4f, 6f), Mat("Tienda", color), g);
         Caja("Cortina", c + new Vector3(0, 1.2f, -1.03f), new Vector3(4f, 2.4f, 0.05f), Mat("Ventana encendida", new Color(1f, 0.8f, 0.45f), emision: 1.6f, contorno: 0), g, false);
         Caja("Letrero tienda", c + new Vector3(0, 3.3f, -1.05f), new Vector3(5f, 0.6f, 0.06f), Mat("Letrero tienda", new Color(1f, 0.9f, 0.3f), emision: 0.8f), g, false);
-        Coche(g, c + new Vector3(-1f, 0, -0.2f), new Color(0.9f, 0.85f, 0.2f), 0f);
+        // El nombre en el letrero (antes era un rectángulo amarillo sin nada y no se sabía que era tienda)
+        Rotulo(g, nombre.ToUpper(), c + new Vector3(0, 3.3f, -1.1f), Vector3.back, 0.034f, new Color(0.3f, 0.1f, 0.12f));
     }
 
     static void Coche(Transform t, Vector3 p, Color color, float yaw)
@@ -609,8 +600,6 @@ public static partial class ConstructorEscena
         {
             Caja("Cubiculo", new Vector3(x + 0.7f, 1f, 15f), new Vector3(0.05f, 2f, 1.6f), Mat("Cubiculo", new Color(1f, 0.6f, 0.75f)), t);
         }
-        Caja("Lavabo M", new Vector3(15.4f, 0.8f, 12.5f), new Vector3(0.4f, 0.15f, 1.4f), blanco, t);
-        Caja("Espejo M", new Vector3(15.13f, 1.6f, 12.5f), new Vector3(0.03f, 0.8f, 1.2f), Mat("Espejo", new Color(0.75f, 0.9f, 1f), emision: 0.3f, contorno: 0), t, false);
         foreach (var x in new[] { 22f, 23.4f })
         {
             Caja("Cubiculo", new Vector3(x + 0.7f, 1f, 15f), new Vector3(0.05f, 2f, 1.6f), Mat("Cubiculo H", new Color(0.5f, 0.7f, 1f)), t);
@@ -637,26 +626,8 @@ public static partial class ConstructorEscena
     static void Cocina(Transform raiz)
     {
         var t = Grupo("Cocina", raiz);
-        var acero = Mat("Acero", new Color(0.72f, 0.78f, 0.82f));
-        var oscuro = Mat("Estufa", new Color(0.22f, 0.2f, 0.26f));
         Caja("Piso cocina", new Vector3(20.5f, 0.02f, 4f), new Vector3(11f, 0.04f, 8f), Mat("Piso cocina", new Color(0.85f, 0.92f, 0.85f), contorno: 0), t);
-
-        foreach (var e in Lugares.Estufas)
-        {
-            Caja("Estufa", new Vector3(25.45f, 0.5f, e.z), new Vector3(0.9f, 1f, 1.5f), oscuro, t);
-            Cilindro("Hornilla", new Vector3(25.35f, 1.02f, e.z - 0.35f), 0.32f, 0.03f, Mat("Hornilla", new Color(1f, 0.35f, 0.1f), emision: 2f, contorno: 0), t, false);
-            Cilindro("Sarten", new Vector3(25.35f, 1.07f, e.z + 0.3f), 0.42f, 0.07f, Mat("Sarten", new Color(0.12f, 0.12f, 0.14f)), t, false);
-        }
-        Caja("Isla", new Vector3(20.2f, 0.5f, 3.6f), new Vector3(3.2f, 1f, 1.2f), acero, t);
-        Caja("Tabla de picar", new Vector3(19.6f, 1.03f, 3.6f), new Vector3(0.6f, 0.04f, 0.4f), Mat("Tabla", new Color(0.8f, 0.6f, 0.35f)), t, false);
-        foreach (var (x, c) in new[] { (20.4f, new Color(0.9f, 0.15f, 0.15f)), (20.7f, new Color(0.3f, 0.75f, 0.3f)), (21.0f, new Color(1f, 0.85f, 0.2f)) })
-            Esfera("Verdura", new Vector3(x, 1.1f, 3.5f), 0.16f, Mat("Verdura " + x, c), t, false);
-        Caja("Refri", new Vector3(16.3f, 1.1f, 7.45f), new Vector3(1.2f, 2.2f, 0.8f), Mat("Refri", new Color(0.9f, 0.92f, 0.95f)), t);
-        Caja("Lavaplatos", new Vector3(20.5f, 0.5f, 0.45f), new Vector3(2.4f, 1f, 0.7f), acero, t);
-        Caja("Pila de platos", new Vector3(21.3f, 1.2f, 0.45f), new Vector3(0.36f, 0.4f, 0.36f), Mat("Plato", new Color(1f, 0.97f, 0.92f)), t, false);
-        Caja("Repisa ollas", new Vector3(18.5f, 2.1f, 7.85f), new Vector3(3f, 0.06f, 0.3f), acero, t, false);
-        for (int i = 0; i < 5; i++)
-            Cilindro("Olla", new Vector3(17.4f + i * 0.55f, 2.3f, 7.85f), 0.35f, 0.3f, acero, t, false);
+        CocinaModelos(raiz);
 
         // Locker con los uniformes de mesero
         var u = Lugares.Uniformes;

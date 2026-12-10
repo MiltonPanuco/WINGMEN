@@ -402,7 +402,7 @@ public class PanelConfig : MonoBehaviour
         bool encima = r.Contains(Event.current.mousePosition);
         Rect(r, encima ? Color.Lerp(c, Color.white, 0.2f) : c, 10);
         Texto(r, texto, tam, Color.white, TextAnchor.MiddleCenter);
-        bool clic = GUI.Button(r, GUIContent.none, GUIStyle.none);
+        bool clic = Estilo.Clic(r);
         if (clic) Sonidos.I?.Pop();
         return clic;
     }

@@ -110,6 +110,8 @@ public partial class CitaManager : MonoBehaviour
     // Lo que el Galán dice (con su voz) o escribe (ENTER) se le dice a la cita tal cual
     public static bool GalanEscribiendo;
     bool celularFijo;
+    int iniClic = -1;        // carta/opción de iniciativa tocada o con clic (se procesa en Update)
+    bool mamaClic;           // tocaste "contestar" en la llamada de mamá
     int escribirPendiente;   // lo que pidió la caja de texto: 1 decirlo, -1 cancelar (se hace en Update)
     string mensajeGalan = "", fraseDicha; TipoResp tipoLibre; int sospechaLibre;
     GUIStyle campoTexto;
@@ -346,8 +348,9 @@ public partial class CitaManager : MonoBehaviour
 
             if (alertaActiva && alertaMama)
             {
-                if (Mando.Tecla(KeyCode.Return))
+                if (Mando.Tecla(KeyCode.Return) || mamaClic)
                 {
+                    mamaClic = false;
                     alertaActiva = false;
                     if (pj.mamaIgual) Aviso($"Contestaste a tu mamá. A {pj.nombre} le da igual.", Color.white);
                     else Aplicar(new Efecto { q = 6 }, $"Contestaste a tu mamá. A {pj.nombre} le pareció tierno");
@@ -378,6 +381,8 @@ public partial class CitaManager : MonoBehaviour
     IEnumerator Cita()
     {
         yield return Decir(pj.nombre, pj.saludo, 4f);
+        // Prueba: el mesero ya dejó la carta y se abre sola (para probar pedir con el dedo)
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-carta") >= 0) CartaLlego();
         foreach (var paso in pasos)
         {
             if (estado != Estado.Cita) yield break;
@@ -599,13 +604,14 @@ public partial class CitaManager : MonoBehaviour
         if (iniMenu == 1)
         {
             for (int i = 0; i < Iniciativas.Nombres.Length; i++)
-                if (Mando.Tecla(KeyCode.Alpha1 + i)) AbrirIniciativa((TipoIni)i);
+                if (Mando.Tecla(KeyCode.Alpha1 + i) || iniClic == i) { iniClic = -1; AbrirIniciativa((TipoIni)i); return; }
         }
         else
         {
             for (int i = 0; i < iniOpciones.Count; i++)
-                if (Mando.Tecla(KeyCode.Alpha1 + i)) { StartCoroutine(HacerIniciativa(iniOpciones[i])); return; }
+                if (Mando.Tecla(KeyCode.Alpha1 + i) || iniClic == i) { iniClic = -1; StartCoroutine(HacerIniciativa(iniOpciones[i])); return; }
         }
+        iniClic = -1;
     }
 
     void AbrirIniciativa(TipoIni tipo)
@@ -960,8 +966,8 @@ public partial class CitaManager : MonoBehaviour
         Estilo.Texto(cancelar, "Cancelar  <size=11>ESC</size>", 16, Estilo.Tinta, TextAnchor.MiddleCenter, true);
         Estilo.Tarjeta(decir, hay ? (decir.Contains(ev.mousePosition) ? Estilo.Mostaza : Estilo.Rosa) : new Color(0, 0, 0, 0.1f), 21, hay ? 3 : 0, hay ? 2 : 0);
         Estilo.Texto(decir, "Decirlo  <size=11>ENTER</size>", 16, Estilo.Tinta, TextAnchor.MiddleCenter, true);
-        if (GUI.Button(cancelar, GUIContent.none, GUIStyle.none)) escribirPendiente = -1;
-        if (hay && GUI.Button(decir, GUIContent.none, GUIStyle.none)) escribirPendiente = 1;
+        if (Estilo.Clic(cancelar)) escribirPendiente = -1;
+        if (hay && Estilo.Clic(decir)) escribirPendiente = 1;
     }
 
     int escribiendoDesde;
@@ -1026,6 +1032,7 @@ public partial class CitaManager : MonoBehaviour
         if (it.tipo == "violinista" && Personal.I && Personal.I.ViolinistaOcupado) { Aviso("El violinista ya está ocupado", Color.gray); return; }
         dinero -= it.precio;
         cuenta += it.precio;
+        Debug.Log($"WINGMEN-CARTA: pediste {it.nombre} (${it.precio}); te quedan ${dinero}");
         gastoHasta = Time.time + 2.5f; gastoUltimo = it.precio;
         Sonidos.I?.Pop();
         if (it.tipo == "violinista" && Personal.I)
@@ -1151,7 +1158,11 @@ public partial class CitaManager : MonoBehaviour
     void Aplicar(Efecto ef, string motivo)
     {
         if (estado != Estado.Cita && estado != Estado.Explorando) return;
+        // Dificultad de la sala: lo bueno pesa más en fácil, lo malo pesa más en difícil
+        ef.q = ef.q > 0 ? AjustesSala.Bueno(ef.q) : AjustesSala.Malo(ef.q);
+        ef.p = ef.p > 0 ? AjustesSala.Bueno(ef.p) : AjustesSala.Malo(ef.p);
         int sos = Mathf.RoundToInt(ef.s * pj.sospechaMult * (ef.s > 0 ? Progreso.MultSospecha : 1f));
+        if (sos > 0) sos = AjustesSala.Malo(sos);
         q = Mathf.Clamp(q + ef.q, 0, 100);
         p = Mathf.Clamp(p + ef.p, 0, 100);
         if (ef.p <= -5 && Time.time > suspiroListo && ella) { suspiroListo = Time.time + 8f; Sonidos.I?.Suspiro(ella.tonoVoz); }
@@ -1316,7 +1327,7 @@ public partial class CitaManager : MonoBehaviour
             if (!GalanEscribiendo) PintarControles(W, H);
             PintarOido(W, H);
             if (GalanEscribiendo) PintarEscribir(W, H);
-            if (menuAbierto) PintarMenu(W);
+            if (menuAbierto) { if (Tactil.Activo) PintarMenuTactil(W); else PintarMenu(W); }
             if (celularAbierto) PintarCelular(W, H);
             else { celAnim = 0; if (alertaActiva) PintarNotificacion(W, H); }
         }
@@ -1328,12 +1339,7 @@ public partial class CitaManager : MonoBehaviour
 
     // ================= ELEGIR CITA =================
     // Un clic directo (al apretar): GUI.Button a veces perdía la pareja apretar/soltar y la tarjeta no respondía
-    static bool Clic(Rect r)
-    {
-        var e = Event.current;
-        if (e.type != EventType.MouseDown || e.button != 0 || !r.Contains(e.mousePosition)) return false;
-        e.Use(); return true;
-    }
+    static bool Clic(Rect r) => Estilo.Clic(r);
 
     // Un tablero de corcho con "expedientes": foto instantánea de cada cita (su muñeco de verdad),
     // nombre en cinta, su manía y qué tan paciente es. Al pasar el ratón, la ficha se endereza y se levanta.
@@ -1629,7 +1635,7 @@ public partial class CitaManager : MonoBehaviour
             Estilo.Rect(new Rect(r.x + 6, r.y + 6, 28, 28), Estilo.Vino, 14);
             Estilo.Texto(new Rect(r.x + 6, r.y + 6, 28, 28), $"{i + 1}", 17, Estilo.Mostaza, TextAnchor.MiddleCenter, true);
             Estilo.Texto(new Rect(r.x + 46, r.y, r.width - 56, r.height), pasoActual.opciones[i].texto, 17, Estilo.Tinta, TextAnchor.MiddleLeft);
-            if (sobre && GUI.Button(r, GUIContent.none, GUIStyle.none)) elegida = i;
+            if (sobre && Estilo.Clic(r)) elegida = i;
         }
     }
 
@@ -1640,6 +1646,7 @@ public partial class CitaManager : MonoBehaviour
         if (Fuera) { }
         else if (mostrarOpciones) { l.Add(("1-4", Tactil.Activo ? "Toca una respuesta" : "Responder", true)); l.Add(("ENTER", "Escribirle", false)); l.Add(("C", "Comodín +5 s", false)); }
         else if (ventanaAsentir) l.Add(("ESPACIO", "Asentir", true));
+        else if (iniMenu != 0) l.Add(("I", "Cerrar", true));
         else if (libre && !iniOcupado && iniMenu == 0)
         {
             l.Add(("I", "Tomar la iniciativa", true));
@@ -1694,7 +1701,7 @@ public partial class CitaManager : MonoBehaviour
         {
             int n = Iniciativas.Nombres.Length;
             float w = 128, h = 172, gap = 14, x0 = W / 2 - (n * (w + gap) - gap) / 2, y0 = H - 380;
-            Estilo.Etiqueta(W / 2 - 150, y0 - 44, "TOMA LA INICIATIVA  ·  1-5 o dilo  ·  I cierra", Estilo.Vino, Estilo.Mostaza, 14);
+            Estilo.Etiqueta(W / 2 - 150, y0 - 44, Tactil.Activo ? "TOMA LA INICIATIVA  ·  toca una carta" : "TOMA LA INICIATIVA  ·  1-5, clic o dilo  ·  I cierra", Estilo.Vino, Estilo.Mostaza, 14);
             for (int i = 0; i < n; i++)
             {
                 var r = new Rect(x0 + i * (w + gap), y0, w, h);
@@ -1712,6 +1719,7 @@ public partial class CitaManager : MonoBehaviour
                 Estilo.Texto(new Rect(r.x + 2, r.y + 26, r.width, r.height - 76), IniIconos[i % IniIconos.Length], 58, Estilo.Crema, TextAnchor.MiddleCenter);
                 Estilo.Texto(new Rect(r.x + 4, r.yMax - 38, r.width - 8, 32), Iniciativas.Nombres[i].ToUpper(), 14, Estilo.Tinta, TextAnchor.MiddleCenter, true);
                 if (u > 0) Estilo.Etiqueta(r.xMax - 46, r.y - 8, $"×{u}", Estilo.Tinta, Estilo.Crema, 12);
+                if (Clic(r)) iniClic = i;
                 GUI.matrix = m;
             }
         }
@@ -1722,7 +1730,7 @@ public partial class CitaManager : MonoBehaviour
             var cab = new Rect(W / 2 - w / 2, y0 - 50, w, 40);
             Estilo.Tarjeta(cab, c, 8, 5, 2.5f);
             Estilo.Texto(new Rect(cab.x + 14, cab.y, cab.width - 28, cab.height), $"{IniIconos[(int)iniTipo % IniIconos.Length]}  {Iniciativas.Nombres[(int)iniTipo].ToUpper()}", 20, Estilo.Crema, TextAnchor.MiddleLeft, true);
-            Estilo.Texto(new Rect(cab.x + 14, cab.y, cab.width - 28, cab.height), $"1-{iniOpciones.Count} o dilo · I cierra", 13, Estilo.Crema, TextAnchor.MiddleRight, true);
+            Estilo.Texto(new Rect(cab.x + 14, cab.y, cab.width - 28, cab.height), Tactil.Activo ? "toca una opción" : $"1-{iniOpciones.Count}, clic o dilo · I cierra", 13, Estilo.Crema, TextAnchor.MiddleRight, true);
             for (int i = 0; i < iniOpciones.Count; i++)
             {
                 var r = new Rect(W / 2 - w / 2 + (i % 2) * 8, y0 + i * 54, w, 46);
@@ -1731,6 +1739,7 @@ public partial class CitaManager : MonoBehaviour
                 Estilo.Rect(new Rect(r.x + 8, r.y + 8, 30, 30), c, 15);
                 Estilo.Texto(new Rect(r.x + 8, r.y + 8, 30, 30), $"{i + 1}", 17, Estilo.Crema, TextAnchor.MiddleCenter, true);
                 Estilo.Texto(new Rect(r.x + 50, r.y, r.width - 60, r.height), iniOpciones[i].titulo, 16, Estilo.Tinta, TextAnchor.MiddleLeft);
+                if (Clic(r)) iniClic = i;
             }
         }
     }
@@ -1801,6 +1810,48 @@ public partial class CitaManager : MonoBehaviour
         }
     }
 
+    // Celular: la carta con botones grandes (en la de papel cada renglón mide 2 mm en un teléfono).
+    // Tocar un platillo lo elige; el botón verde lo pide.
+    void PintarMenuTactil(float W)
+    {
+        float H = 720f;
+        float sube = Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.time - cartaAbierta) / 0.35f));
+        var r = new Rect(W / 2 - 410, Mathf.Lerp(H, 52, sube), 820, 610);
+        var tinta = new Color(.25f, .12f, .1f);
+        var vino = new Color(.7f, .15f, .25f);
+        Estilo.Tarjeta(r, new Color(.98f, .94f, .84f), 12, 8, 2.5f);
+        Estilo.Texto(new Rect(r.x, r.y + 10, r.width, 32), "LA CARTA", 22, vino, TextAnchor.MiddleCenter, true);
+        Estilo.Texto(new Rect(r.x, r.y + 40, r.width, 20), $"Traes ${dinero}  ·  toca un platillo y luego «Pedir»", 14, tinta, TextAnchor.MiddleCenter);
+        float colW = (r.width - 48 - 20) / 2;
+        float[] yc = { r.y + 70, r.y + 70 };
+        string[] seccion = { "", "" };
+        for (int i = 0; i < Datos.Menu.Count; i++)
+        {
+            var it = Datos.Menu[i];
+            int col = it.tipo == "plato" ? 0 : 1;
+            string sec = it.tipo == "plato" ? "PLATILLOS" : it.tipo == "bebida" ? "BEBIDAS" : it.tipo == "postre" ? "POSTRES" : "DETALLES";
+            float x = r.x + 24 + col * (colW + 20);
+            if (sec != seccion[col]) { seccion[col] = sec; Estilo.Texto(new Rect(x + 4, yc[col], colW, 20), sec, 12, vino, TextAnchor.MiddleLeft, true); yc[col] += 22; }
+            var b = new Rect(x, yc[col], colW, 44);
+            bool sel = i == menuSel, alcanza = dinero >= it.precio;
+            Estilo.Tarjeta(b, sel ? Estilo.Mostaza : Color.white, 8, sel ? 3 : 2, 2);
+            Estilo.Texto(new Rect(b.x + 14, b.y, b.width - 100, b.height), Mayuscula(it.nombre), 16, tinta, TextAnchor.MiddleLeft, sel);
+            Estilo.Texto(new Rect(b.xMax - 90, b.y, 76, b.height), $"${it.precio}", 16, alcanza ? tinta : Estilo.Rojo, TextAnchor.MiddleRight, true);
+            if (Clic(b)) { menuSel = i; Sonidos.I?.Pop(); }
+            yc[col] += 50;
+        }
+        var elegido = Datos.Menu[Mathf.Clamp(menuSel, 0, Datos.Menu.Count - 1)];
+        bool puede = dinero >= elegido.precio;
+        var pedir = new Rect(r.x + 24, r.yMax - 74, r.width - 48 - 220, 54);
+        var guardar = new Rect(r.xMax - 24 - 200, r.yMax - 74, 200, 54);
+        Estilo.Tarjeta(pedir, puede ? Estilo.Verde : new Color(.55f, .55f, .55f), 10, 4, 2.5f);
+        Estilo.Texto(pedir, puede ? $"Pedir {Mayuscula(elegido.nombre)}  ·  ${elegido.precio}" : $"No te alcanza ({Mayuscula(elegido.nombre)} · ${elegido.precio})", 18, Color.white, TextAnchor.MiddleCenter, true);
+        Estilo.Tarjeta(guardar, Estilo.Crema, 10, 4, 2.5f);
+        Estilo.Texto(guardar, "Guardar la carta", 16, tinta, TextAnchor.MiddleCenter, true);
+        if (Clic(pedir)) Pedir(elegido);   // si no alcanza, Pedir avisa
+        if (Clic(guardar)) menuAbierto = false;
+    }
+
     void PintarMenu(float W)
     {
         float H = 720f;
@@ -1830,10 +1881,12 @@ public partial class CitaManager : MonoBehaviour
             Texto(new Rect(r.x + 30, y, r.width - 120, 24), (sel ? "<b>" : "") + Mayuscula(it.nombre) + (sel ? "</b>" : ""), 16, tinta);
             Texto(new Rect(r.x + 30, y + 3, r.width - 60, 20), new string('.', 60), 10, new Color(tinta.r, tinta.g, tinta.b, .35f), TextAnchor.MiddleRight);
             Texto(new Rect(r.xMax - 100, y, 70, 24), $"<b>${it.precio}</b>", 16, tinta, TextAnchor.MiddleRight);
+            // Con el mouse: clic elige, clic otra vez pide
+            if (Clic(new Rect(r.x + 20, y - 1, r.width - 40, 26))) { if (menuSel == i) Pedir(it); else { menuSel = i; Sonidos.I?.Pop(); } }
             y += 28;
         }
         GUI.matrix = antes;
-        Texto(new Rect(r.x, r.yMax - 8 - 20 * (1 - sube), r.width, 22), "↑ ↓ elegir  ·  ENTER pedir  ·  M guardar la carta", 13, Color.white, TextAnchor.MiddleCenter);
+        Texto(new Rect(r.x, r.yMax - 8 - 20 * (1 - sube), r.width, 22), "↑ ↓ o clic: elegir  ·  ENTER o clic otra vez: pedir  ·  M guardar", 13, Color.white, TextAnchor.MiddleCenter);
     }
 
     // ================= EL CELULAR =================
@@ -1882,7 +1935,7 @@ public partial class CitaManager : MonoBehaviour
             Estilo.Texto(new Rect(banco.x + 14, banco.y + 8, 200, 18), "BANCO · SALDO", 11, new Color(.4f, .4f, .45f), TextAnchor.MiddleLeft, true);
             Estilo.Texto(new Rect(banco.x + 14, banco.y + 26, banco.width - 28, 36), $"${dinero}", 30, Estilo.Verde, TextAnchor.MiddleLeft, true);
             Estilo.Texto(new Rect(banco.x + 14, banco.y + 26, banco.width - 28, 36), $"−${cuenta}", 14, Estilo.Rojo, TextAnchor.MiddleRight, true);
-            Estilo.Texto(new Rect(p.x, p.yMax - 34, p.width, 20), "suelta TAB para guardarlo", 12, new Color(1, 1, 1, .7f), TextAnchor.MiddleCenter, true);
+            Estilo.Texto(new Rect(p.x, p.yMax - 34, p.width, 20), Tactil.Activo ? "toca TAB para guardarlo" : "suelta TAB para guardarlo", 12, new Color(1, 1, 1, .7f), TextAnchor.MiddleCenter, true);
             GUI.matrix = m;
             return;
         }
@@ -1902,7 +1955,8 @@ public partial class CitaManager : MonoBehaviour
             var no = new Rect(p.center.x - 78, p.yMax - 110, 56, 56);
             Estilo.Rect(si, Estilo.Verde, 28); Estilo.Texto(si, "☎", 26, Color.white, TextAnchor.MiddleCenter);
             Estilo.Rect(no, Estilo.Rojo, 28); Estilo.Texto(no, "✕", 24, Color.white, TextAnchor.MiddleCenter, true);
-            Estilo.Texto(new Rect(si.x - 20, si.yMax + 4, 96, 18), "ENTER", 12, Color.white, TextAnchor.MiddleCenter, true);
+            Estilo.Texto(new Rect(si.x - 20, si.yMax + 4, 96, 18), Tactil.Activo ? "contestar" : "ENTER", 12, Color.white, TextAnchor.MiddleCenter, true);
+            if (Clic(si)) mamaClic = true;
             Estilo.Texto(new Rect(no.x - 20, no.yMax + 4, 96, 18), "ignorar", 12, Color.white, TextAnchor.MiddleCenter, true);
             GUI.matrix = m;
             return;
@@ -1917,7 +1971,7 @@ public partial class CitaManager : MonoBehaviour
         Estilo.Texto(new Rect(card.x + 14, card.y, card.width - 28, 34), $"{Mathf.CeilToInt(alertaHasta - Time.time)} s", 14, Estilo.Rojo, TextAnchor.MiddleRight, true);
         Estilo.Texto(new Rect(card.x + 14, card.y + 42, card.width - 28, 64), alertaTexto, 15, Estilo.Tinta, TextAnchor.UpperLeft, true);
         Estilo.Texto(new Rect(card.x + 14, card.y + 108, card.width - 28, 36), $"+${alertaPago}", 32, Estilo.Verde, TextAnchor.MiddleLeft, true);
-        Estilo.Texto(new Rect(card.x + 14, card.y + 150, card.width - 28, 18), "PARA ACEPTAR, TECLEA:", 11, new Color(.4f, .4f, .45f), TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(card.x + 14, card.y + 150, card.width - 28, 18), Tactil.Activo ? "PARA ACEPTAR, TOCA LAS FLECHAS:" : "PARA ACEPTAR, TECLEA:", 11, new Color(.4f, .4f, .45f), TextAnchor.MiddleLeft, true);
         float tw = 44, tg = 8, tx = card.center.x - (secuencia.Count * (tw + tg) - tg) / 2;
         for (int i = 0; i < secuencia.Count; i++)
         {
@@ -1927,6 +1981,12 @@ public partial class CitaManager : MonoBehaviour
             Estilo.Rect(hecha ? new Rect(k.x, k.y + 3, k.width, k.height) : k, hecha ? Estilo.Verde : sigue ? Estilo.Mostaza : Estilo.Crema, 8);
             Estilo.Rect(hecha ? new Rect(k.x, k.y + 3, k.width, k.height) : k, Estilo.Tinta, 8, 2);
             Estilo.Texto(hecha ? new Rect(k.x, k.y + 3, k.width, k.height) : k, FlechasTxt[System.Array.IndexOf(Flechas, secuencia[i])], 24, hecha ? Color.white : Estilo.Tinta, TextAnchor.MiddleCenter, true);
+        }
+        if (Tactil.Activo)
+        {
+            // En el celular no hay flechas: se dibujan 4 teclas tocables (cada una cuenta como su flecha)
+            float bw = 50, bx = card.center.x - (4 * (bw + 8) - 8) / 2;
+            for (int i = 0; i < 4; i++) Estilo.Tecla(bx + i * (bw + 8), card.y + 238, FlechasTxt[i], false, 50);
         }
         float frac = Mathf.Clamp01((alertaHasta - Time.time) / 15f);
         Estilo.Rect(new Rect(card.x + 14, card.yMax - 18, (card.width - 28) * frac, 6), frac < .3f ? Estilo.Rojo : Estilo.Turquesa, 3);

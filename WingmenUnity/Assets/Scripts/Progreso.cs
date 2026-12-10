@@ -185,7 +185,7 @@ public class PanelProgreso : MonoBehaviour
         bool enV = volver.Contains(ev.mousePosition);
         Estilo.Tarjeta(volver, enV ? Estilo.Mostaza : Estilo.Crema, 24, 4, 2);
         Estilo.Texto(volver, "←  Volver  <size=12>(ESC)</size>", 18, Estilo.Tinta, TextAnchor.MiddleCenter, true);
-        if (GUI.Button(volver, GUIContent.none, GUIStyle.none)) { Sonidos.I?.Pop(); Abierto = false; }
+        if (Estilo.Clic(volver)) { Sonidos.I?.Pop(); Abierto = false; }
 
         // Izquierda: tu personaje
         var izq = new Rect(40, 100, 400, H - 130);
@@ -207,7 +207,7 @@ public class PanelProgreso : MonoBehaviour
             bool sel = rolPrevia == roles[i];
             Estilo.Rect(b, sel ? Estilo.Vino : new Color(0, 0, 0, 0.08f), 12);
             Estilo.Texto(b, Cuerpos.NombreRol(roles[i]), 12, sel ? Estilo.Crema : Estilo.Tinta, TextAnchor.MiddleCenter, true);
-            if (GUI.Button(b, GUIContent.none, GUIStyle.none)) { rolPrevia = roles[i]; Sonidos.I?.Pop(); }
+            if (Estilo.Clic(b)) { rolPrevia = roles[i]; Sonidos.I?.Pop(); }
         }
 
         // Derecha: pestañas
@@ -220,7 +220,7 @@ public class PanelProgreso : MonoBehaviour
             bool sel = pestana == i;
             Estilo.Tarjeta(t, sel ? Estilo.Mostaza : new Color(1, 1, 1, 0.12f), 12, sel ? 4 : 0, sel ? 2 : 0);
             Estilo.Texto(t, nombres[i], 17, sel ? Estilo.Tinta : Estilo.Crema, TextAnchor.MiddleCenter, true);
-            if (GUI.Button(t, GUIContent.none, GUIStyle.none)) { pestana = i; Sonidos.I?.Pop(); }
+            if (Estilo.Clic(t)) { pestana = i; Sonidos.I?.Pop(); }
         }
         var cont = new Rect(der.x, der.y + 58, der.width, der.height - 58);
         Estilo.Tarjeta(cont, Estilo.Crema, 16, 6, 3);
@@ -245,7 +245,7 @@ public class PanelProgreso : MonoBehaviour
         var reset = new Rect(x, c.yMax - 66, 260, 44);
         Estilo.Tarjeta(reset, new Color(0, 0, 0, 0.08f), 22, 0, 0);
         Estilo.Texto(reset, "Todo como viene el rol", 15, Estilo.Tinta, TextAnchor.MiddleCenter, true);
-        if (GUI.Button(reset, GUIContent.none, GUIStyle.none)) { MiEstilo.Piel = 0; MiEstilo.Pelo = 0; MiEstilo.ColorPelo = 0; MiEstilo.Ropa = 0; MiEstilo.Acc = 0; Sonidos.I?.Pop(); }
+        if (Estilo.Clic(reset)) { MiEstilo.Piel = 0; MiEstilo.Pelo = 0; MiEstilo.ColorPelo = 0; MiEstilo.Ropa = 0; MiEstilo.Acc = 0; Sonidos.I?.Pop(); }
     }
 
     // Una fila con ‹ › y, si son colores, las muestras para elegir con un clic
@@ -259,13 +259,13 @@ public class PanelProgreso : MonoBehaviour
             var d = new Rect(bx, y + 4, 70, 36);
             Estilo.Rect(d, valor == 0 ? Estilo.Vino : new Color(0, 0, 0, 0.08f), 18);
             Estilo.Texto(d, "Rol", 13, valor == 0 ? Estilo.Crema : Estilo.Tinta, TextAnchor.MiddleCenter, true);
-            if (GUI.Button(d, GUIContent.none, GUIStyle.none)) { poner(0); Sonidos.I?.Pop(); }
+            if (Estilo.Clic(d)) { poner(0); Sonidos.I?.Pop(); }
             for (int i = 0; i < n; i++)
             {
                 var m = new Rect(bx + 80 + i * 42, y + 4, 36, 36);
                 if (valor == i + 1) Estilo.Rect(new Rect(m.x - 4, m.y - 4, m.width + 8, m.height + 8), Estilo.Vino, 22);
                 Estilo.Rect(m, color(i), 18);
-                if (GUI.Button(m, GUIContent.none, GUIStyle.none)) { poner(i + 1); Sonidos.I?.Pop(); }
+                if (Estilo.Clic(m)) { poner(i + 1); Sonidos.I?.Pop(); }
             }
         }
         else
@@ -275,8 +275,8 @@ public class PanelProgreso : MonoBehaviour
             Estilo.Texto(menos, "‹", 22, Estilo.Crema, TextAnchor.MiddleCenter, true);
             Estilo.Texto(mas, "›", 22, Estilo.Crema, TextAnchor.MiddleCenter, true);
             Estilo.Texto(new Rect(bx + 50, y, 218, 44), valor == 0 ? "El del rol" : texto(valor - 1), 17, Estilo.Tinta, TextAnchor.MiddleCenter, true);
-            if (GUI.Button(menos, GUIContent.none, GUIStyle.none)) { poner(valor - 1); Sonidos.I?.Pop(); }
-            if (GUI.Button(mas, GUIContent.none, GUIStyle.none)) { poner(valor + 1); Sonidos.I?.Pop(); }
+            if (Estilo.Clic(menos)) { poner(valor - 1); Sonidos.I?.Pop(); }
+            if (Estilo.Clic(mas)) { poner(valor + 1); Sonidos.I?.Pop(); }
         }
         return y + 62;
     }
@@ -321,7 +321,7 @@ public class PanelProgreso : MonoBehaviour
         else { txt = $"Comprar ${c.precio:N0}"; activo = Progreso.Ahorros >= c.precio; col = activo ? Estilo.Mostaza : new Color(0, 0, 0, 0.12f); }
         Estilo.Tarjeta(b, col, 22, activo ? 3 : 0, activo ? 2 : 0);
         Estilo.Texto(b, txt.Replace("🔒 ", ""), 16, Estilo.Tinta, TextAnchor.MiddleCenter, true);
-        if (activo && GUI.Button(b, GUIContent.none, GUIStyle.none))
+        if (activo && Estilo.Clic(b))
         {
             Sonidos.I?.Pop();
             if (c.ropa) { Progreso.Puesta = Progreso.Puesta == c.id ? "" : c.id; rolPrevia = RolJugador.Galan; }

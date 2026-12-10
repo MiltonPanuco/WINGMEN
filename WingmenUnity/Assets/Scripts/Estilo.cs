@@ -161,6 +161,20 @@ public static class Estilo
     }
 
     // Una tecla dibujada (se hunde cuando 'activa')
+    // Clic con el mouse o toque con el dedo sobre r (al apretar, no al soltar). En el celular solo
+    // cuenta el dedo: el teléfono además lo convierte en mouse, y así no se apretaría dos veces.
+    public static bool Clic(Rect r)
+    {
+        var e = Event.current;
+        if (Tactil.Activo)
+        {
+            if (e.type == EventType.MouseDown && r.Contains(e.mousePosition)) e.Use();
+            return Tactil.Tocado(r);
+        }
+        if (e.type != EventType.MouseDown || e.button != 0 || !r.Contains(e.mousePosition)) return false;
+        e.Use(); return true;
+    }
+
     public static float Tecla(float x, float y, string tecla, bool resaltada = false, float alto = 26)
     {
         float w = Mathf.Max(alto, Ancho(tecla, 14, true) + 14);

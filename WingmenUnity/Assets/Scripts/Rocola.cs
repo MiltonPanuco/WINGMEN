@@ -64,7 +64,7 @@ public class Rocola : MonoBehaviour
 
     bool dj;            // la cabina del DJ: además de canciones, controla las luces y no se cierra al elegir
     public void Abrir(bool cabina = false) { Abierta = true; dj = cabina; JugadorFPS.BloquearCursor(false); }
-    public void Cerrar() { Abierta = false; JugadorFPS.BloquearCursor(true); }
+    public void Cerrar() { Abierta = false; JugadorFPS.BloquearCursor(true); Debug.Log("WINGMEN-ROCOLA: cerrada"); }
 
     void Elegir(int i)
     {
@@ -86,11 +86,13 @@ public class Rocola : MonoBehaviour
     }
 
     // Los discos giran mientras suena algo; al rayar van y vienen
+    bool discosBuscados;
     void GirarDiscos()
     {
-        if (discos.Count == 0)
+        if (!discosBuscados)   // una sola vez (antes, si no había discos, buscaba en toda la escena cada cuadro)
             foreach (var g in FindObjectsByType<Girador>(FindObjectsSortMode.None))
                 if (g.name == "Disco") { discos.Add(g.transform); g.enabled = false; }
+        discosBuscados = true;
         bool suena = fuente.isPlaying;
         float vel = Time.time < rayandoHasta ? Mathf.Sin(Time.time * 30f) * 900f : suena ? 200f : 0f;
         for (int i = 0; i < discos.Count; i++)
@@ -110,6 +112,12 @@ public class Rocola : MonoBehaviour
         var r = new Rect(W / 2 - 230, dj ? 60 : 150, 460, 90 + Mundo.Generos.Length * 52 + (dj ? 200 : 0));
         GUI.DrawTexture(r, blanco, ScaleMode.StretchToFill, true, 0, new Color(0.35f, 0.1f, 0.5f, 0.96f), 0, 16);
         Txt(new Rect(r.x, r.y + 12, r.width, 30), dj ? "<b>CABINA DEL DJ</b>  ·  tú mandas el ambiente" : "<b>ROCOLA</b>  ·  $0, la casa invita", 20, TextAnchor.MiddleCenter);
+        // Botón de salir siempre a la vista (en el celular no hay ESC ni ESPACIO)
+        // En la esquina, fuera del título
+        var salir = new Rect(r.xMax - 26, r.y - 14, 40, 40);
+        GUI.DrawTexture(salir, blanco, ScaleMode.StretchToFill, true, 0, salir.Contains(Event.current.mousePosition) ? new Color(1f, 0.35f, 0.4f) : new Color(0.85f, 0.15f, 0.3f), 0, 20);
+        Txt(salir, "<b>×</b>", 24, TextAnchor.MiddleCenter);
+        if (Estilo.Clic(salir)) { Cerrar(); return; }
         if (dj)
         {
             // Las luces del comedor
@@ -124,7 +132,7 @@ public class Rocola : MonoBehaviour
                 bool sel = actual == i, encima = b.Contains(Event.current.mousePosition);
                 GUI.DrawTexture(b, blanco, ScaleMode.StretchToFill, true, 0, sel ? new Color(1f, 0.45f, 0.7f) : encima ? new Color(1f, 0.85f, 0.3f) : new Color(1, 1, 1, 0.15f), 0, 10);
                 Txt(b, luces[i], 15, TextAnchor.MiddleCenter, encima && !sel ? Color.black : Color.white);
-                if (GUI.Button(b, GUIContent.none, GUIStyle.none)) Luz(i);
+                if (Estilo.Clic(b)) Luz(i);
             }
             // La tornamesa
             float y1 = y0 + 84;
@@ -136,7 +144,7 @@ public class Rocola : MonoBehaviour
                 bool encima = b.Contains(Event.current.mousePosition);
                 GUI.DrawTexture(b, blanco, ScaleMode.StretchToFill, true, 0, encima ? new Color(1f, 0.85f, 0.3f) : i == 1 ? new Color(0.9f, 0.2f, 0.5f) : new Color(1, 1, 1, 0.15f), 0, 10);
                 Txt(b, tb[i], 15, TextAnchor.MiddleCenter, encima ? Color.black : Color.white);
-                if (GUI.Button(b, GUIContent.none, GUIStyle.none)) { if (i == 1) Rayar(); else CambiarDisco(i == 0 ? -1 : 1); }
+                if (Estilo.Clic(b)) { if (i == 1) Rayar(); else CambiarDisco(i == 0 ? -1 : 1); }
             }
         }
         for (int i = 0; i < Mundo.Generos.Length; i++)
@@ -145,9 +153,9 @@ public class Rocola : MonoBehaviour
             bool encima = b.Contains(Event.current.mousePosition);
             GUI.DrawTexture(b, blanco, ScaleMode.StretchToFill, true, 0, encima ? new Color(1f, 0.85f, 0.3f) : new Color(1, 1, 1, 0.15f), 0, 10);
             Txt(b, $"<b>{i + 1}</b>   {Mundo.Generos[i]}", 17, TextAnchor.MiddleCenter, encima ? Color.black : Color.white);
-            if (GUI.Button(b, GUIContent.none, GUIStyle.none)) Elegir(i);
+            if (Estilo.Clic(b)) Elegir(i);
         }
-        Txt(new Rect(r.x, r.yMax - 28, r.width, 22), dj ? "Atínale a su música y al ambiente. ESC o ESPACIO para salir" : "Si le atinas a la música que le gusta, sube la química. ESC cerrar", 12, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.7f));
+        Txt(new Rect(r.x, r.yMax - 28, r.width, 22), dj ? (Tactil.Activo ? "Atínale a su música y al ambiente. × para salir" : "Atínale a su música y al ambiente. ESC, ESPACIO o × para salir") : (Tactil.Activo ? "Si le atinas a la música que le gusta, sube la química. × cerrar" : "Si le atinas a la música que le gusta, sube la química. ESC o × cerrar"), 12, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.7f));
     }
 
     void Txt(Rect r, string t, int tam, TextAnchor a, Color? c = null)

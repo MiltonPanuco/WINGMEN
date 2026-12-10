@@ -21,6 +21,7 @@ public class Manejo : MonoBehaviour
 
     void Awake() { I = this; }
 
+    bool yaSubioPrueba;
     bool prueba;   // -wingmen-manejar: se sube solo y acelera (para capturas)
 
     void Start()
@@ -53,7 +54,11 @@ public class Manejo : MonoBehaviour
         Manejando = false; BajoEn = Time.time;
         Mundo.I.Accion("bajar");
         var j = Red.I.jugador;
-        j.Teletransportar(volante.position, Quaternion.LookRotation(-carroceria.right));
+        // Afuera, por la puerta de atrás. Antes te dejaba parado junto al volante (adentro), donde lo más
+        // cercano otra vez era "Manejar la Van": cada E te volvía a subir y parecía que no te podías bajar.
+        var afuera = carroceria.position + carroceria.rotation * new Vector3(-3.4f, 0.05f, 0);
+        j.Teletransportar(afuera, Quaternion.LookRotation(-carroceria.right));
+        Debug.Log($"WINGMEN-VAN: te bajaste del volante; quedaste en {afuera} (¿adentro de la Van? {Adentro(afuera)})");
         j.enabled = true;
         Sonidos.I?.Pop();
     }
@@ -68,14 +73,14 @@ public class Manejo : MonoBehaviour
     bool Valida(Vector3 pos, Quaternion rot)
     {
         var frente = rot * Vector3.right * 2.1f;
-        if (!Lugares.EnLaCalle(pos + frente, 1.0f) || !Lugares.EnLaCalle(pos - frente, 1.0f)) return false;
+        if (!Lugares.EnLaCalle(pos + frente, 0.75f) || !Lugares.EnLaCalle(pos - frente, 0.75f)) return false;
         if (Trafico.I && (Trafico.I.Choca(pos + frente * 0.8f, 0.9f) || Trafico.I.Choca(pos - frente * 0.8f, 0.9f))) return false;
         return true;
     }
 
     void Update()
     {
-        if (prueba && !Manejando && Red.I.RolAsignado && Red.I.MiRol != RolJugador.Galan && Time.realtimeSinceStartup > 9f) Subir();
+        if (prueba && !yaSubioPrueba && !Manejando && Red.I.RolAsignado && Red.I.MiRol != RolJugador.Galan && Time.realtimeSinceStartup > 9f) { yaSubioPrueba = true; Subir(); }
         if (!Manejando) return;
         if (Time.time - subidoEn > 0.3f && (Teclas.Abajo(KeyCode.E) || Mando.Boton(Mando.B.B))) { Bajar(); return; }
         // ¿Atorada? R la regresa a su lugar de siempre

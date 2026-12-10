@@ -175,7 +175,7 @@ public class Laptop : MonoBehaviour
         var levantarse = new Rect(pantalla.xMax - 230, pantalla.y + 10, 212, 28);
         Caja(levantarse, levantarse.Contains(Event.current.mousePosition) ? new Color(1, 1, 1, 0.3f) : new Color(1, 1, 1, 0.14f), 8);
         Txt(levantarse, "Levantarse (ESPACIO)", 14, Color.white, TextAnchor.MiddleCenter);
-        if (GUI.Button(levantarse, GUIContent.none, GUIStyle.none)) { Levantarse(); return; }
+        if (Estilo.Clic(levantarse)) { Levantarse(); return; }
 
         // ---- Lista del expediente ----
         var exp = Red.I.Expediente;
@@ -202,7 +202,7 @@ public class Laptop : MonoBehaviour
                     bool puede = juego == Juego.Ninguno && Time.time >= bloqueadoHasta;
                     Caja(b, puede ? (b.Contains(Event.current.mousePosition) ? new Color(1f, 0.85f, 0.3f) : new Color(0.95f, 0.6f, 0.15f)) : new Color(0.4f, 0.4f, 0.4f), 6);
                     Txt(b, "Descifrar", 13, puede ? Color.black : Color.white, TextAnchor.MiddleCenter);
-                    if (puede && GUI.Button(b, GUIContent.none, GUIStyle.none)) Empezar(k);
+                    if (puede && Estilo.Clic(b)) Empezar(k);
                 }
                 y += 42;
             }
@@ -239,7 +239,7 @@ public class Laptop : MonoBehaviour
                     var b = new Rect(cx + 40, panel.y + 170 + i * 60, cw - 80, 48);
                     Caja(b, b.Contains(Event.current.mousePosition) ? new Color(1f, 0.85f, 0.3f) : new Color(1, 1, 1, 0.15f), 10);
                     Txt(b, $"<b>{i + 1})</b>  {opciones[i]}", 17, b.Contains(Event.current.mousePosition) ? Color.black : Color.white, TextAnchor.MiddleCenter);
-                    if (GUI.Button(b, GUIContent.none, GUIStyle.none)) ElegirLetras(i);
+                    if (Estilo.Clic(b)) ElegirLetras(i);
                 }
                 break;
             case Juego.Llamada:
