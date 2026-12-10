@@ -198,8 +198,12 @@ public class Tactil : MonoBehaviour
                     dedo.inicio = t.pos - v.normalized * radio;
                     v = v.normalized;
                 }
+                joyDedo = dedo.inicio + v * radio;   // la bolita va donde está el dedo
+                // Zona muerta: el dedo nunca está quieto, y sin esto el personaje se iba de lado solo
+                float m = v.magnitude;
+                v = m < 0.15f ? Vector2.zero : v.normalized * Mathf.InverseLerp(0.15f, 1f, m);
                 mover = new Vector2(v.x, -v.y);
-                hayJoy = true; joyCentro = dedo.inicio; joyDedo = dedo.inicio + v * radio;
+                hayJoy = true; joyCentro = dedo.inicio;
             }
             dedo.antes = t.pos;
         }

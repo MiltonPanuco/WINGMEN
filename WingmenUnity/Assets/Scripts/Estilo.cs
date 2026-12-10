@@ -31,8 +31,68 @@ public static class Estilo
     static Font titulo, cuerpo;
     static GUIStyle estilo;
 
-    public static Font Titulo => titulo ? titulo : (titulo = Fuente("Bahnschrift", "Arial Narrow", "Arial"));
-    public static Font Cuerpo => cuerpo ? cuerpo : (cuerpo = Fuente("Segoe UI", "Arial"));
+    public static Font Titulo => titulo ? titulo : (titulo = FuentesPropias ? Propia("Inter-SemiBold") : Fuente("Bahnschrift", "Arial Narrow", "Arial"));
+    public static Font Cuerpo => cuerpo ? cuerpo : (cuerpo = FuentesPropias ? Propia("Inter-Regular") : Fuente("Segoe UI", "Arial"));
+
+    // Bahnschrift y Segoe UI vienen con Windows; Android y iPhone no las tienen y ponían otra fuente
+    // (con otro ancho y sin algunos símbolos). Ahí se usa Inter, que va dentro del juego
+    // (Assets/Resources/Fuentes, licencia OFL). Para verlo en la PC: -wingmen-fuentes
+    static int propias = -1;
+    public static bool FuentesPropias
+    {
+        get
+        {
+            if (propias < 0)
+            {
+                bool windows = Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor;
+                propias = !windows || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-fuentes") >= 0 ? 1 : 0;
+            }
+            return propias == 1;
+        }
+    }
+    static Font Propia(string n)
+    {
+        var f = Resources.Load<Font>("Fuentes/" + n);
+        if (!f) Debug.LogWarning("WINGMEN: no encontré la fuente " + n);
+        return f ? f : GUI.skin.font;
+    }
+
+    // Inter es más ancha que las de Windows: se escala para que todo quepa en el mismo lugar
+    public const float EscalaTitulo = 1f, EscalaCuerpo = 0.93f;   // medido con -wingmen-medir-fuentes: títulos 1.055, cuerpo 0.929
+    public static int Tam(int tam, bool esTitulo) => FuentesPropias ? Mathf.Max(8, Mathf.RoundToInt(tam * (esTitulo ? EscalaTitulo : EscalaCuerpo))) : tam;
+    // Inter SemiBold ya es gruesa: sin negrita falsa encima
+    static FontStyle Negrita(bool esTitulo) => esTitulo && !FuentesPropias ? FontStyle.Bold : FontStyle.Normal;
+
+    // Símbolos que Inter no tiene → uno parecido que sí tiene
+    static readonly (string de, string a)[] Cambios = { ("▶", "►"), ("✕", "×"), ("⚑", "◆"), ("☺", "!"), ("✎", "…"), ("♫", "★"), ("☎", "✓"), ("▒", "•"), ("🔒 ", "") };
+    public static string Glifos(string t)
+    {
+        if (!FuentesPropias || string.IsNullOrEmpty(t)) return t;
+        foreach (var (de, a) in Cambios) if (t.Contains(de)) t = t.Replace(de, a);
+        return t;
+    }
+
+    static bool medido;
+    static void MedirFuentes()
+    {
+        medido = true;
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-medir-fuentes") < 0) return;
+        var muestras = new[] { "Flores y Plomería", "MANEJANDO LA VAN", "Química · Paciencia · Sospecha", "¿Qué música escuchas? Puro reguetón viejito, sin pena.", "Tienda y personaje", "Unirme con código", "Lo que esté de moda, no me complico." };
+        var os = new[] { Fuente("Bahnschrift", "Arial Narrow", "Arial"), Fuente("Segoe UI", "Arial") };
+        var inter = new[] { Propia("Inter-SemiBold"), Propia("Inter-Regular") };
+        for (int k = 0; k < 2; k++)
+        {
+            float a = 0, b = 0, ha = 0, hb = 0;
+            foreach (var m in muestras)
+            {
+                var s = new GUIStyle(GUI.skin.label) { fontSize = 20, wordWrap = false };
+                s.font = os[k]; s.fontStyle = k == 0 ? FontStyle.Bold : FontStyle.Normal; var va = s.CalcSize(new GUIContent(m));
+                s.font = inter[k]; s.fontStyle = FontStyle.Normal; var vb = s.CalcSize(new GUIContent(m));
+                a += va.x; b += vb.x; ha += va.y; hb += vb.y;
+            }
+            Debug.Log($"WINGMEN-FUENTES: {(k == 0 ? "títulos" : "cuerpo")} Windows/Inter ancho = {a / b:0.000} · alto = {ha / hb:0.000}");
+        }
+    }
 
     static Font Fuente(params string[] nombres)
     {
@@ -51,6 +111,9 @@ public static class Estilo
         get
         {
             if (estilo == null) estilo = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true, clipping = TextClipping.Overflow };
+            if (!medido) MedirFuentes();
+            // Las pantallas que no usan Estilo dibujan con la fuente de la piel: en el celular también Inter
+            if (FuentesPropias && GUI.skin.font != Cuerpo) GUI.skin.font = Cuerpo;
             return estilo;
         }
     }
@@ -73,19 +136,19 @@ public static class Estilo
     {
         var e = E;
         e.font = esTitulo ? Titulo : Cuerpo;
-        e.fontSize = tam;
-        e.fontStyle = esTitulo ? FontStyle.Bold : FontStyle.Normal;
+        e.fontSize = Tam(tam, esTitulo);
+        e.fontStyle = Negrita(esTitulo);
         e.alignment = ancla;
         e.normal.textColor = c;
-        GUI.Label(r, t, e);
+        GUI.Label(r, Glifos(t), e);
     }
 
     public static float Ancho(string t, int tam, bool esTitulo = false)
     {
         var e = E;
-        e.font = esTitulo ? Titulo : Cuerpo; e.fontSize = tam; e.fontStyle = esTitulo ? FontStyle.Bold : FontStyle.Normal;
+        e.font = esTitulo ? Titulo : Cuerpo; e.fontSize = Tam(tam, esTitulo); e.fontStyle = Negrita(esTitulo);
         bool wrap = e.wordWrap; e.wordWrap = false;
-        float w = e.CalcSize(new GUIContent(t)).x;
+        float w = e.CalcSize(new GUIContent(Glifos(t))).x;
         e.wordWrap = wrap;
         return w;
     }
@@ -93,8 +156,8 @@ public static class Estilo
     public static float Alto(string t, int tam, float ancho, bool esTitulo = false)
     {
         var e = E;
-        e.font = esTitulo ? Titulo : Cuerpo; e.fontSize = tam; e.fontStyle = esTitulo ? FontStyle.Bold : FontStyle.Normal;
-        return e.CalcHeight(new GUIContent(t), ancho);
+        e.font = esTitulo ? Titulo : Cuerpo; e.fontSize = Tam(tam, esTitulo); e.fontStyle = Negrita(esTitulo);
+        return e.CalcHeight(new GUIContent(Glifos(t)), ancho);
     }
 
     // Una tecla dibujada (se hunde cuando 'activa')

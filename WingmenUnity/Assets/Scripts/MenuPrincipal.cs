@@ -402,10 +402,11 @@ public class MenuPrincipal : MonoBehaviour
     void Texto(Rect r, string t, int tam, Color c, TextAnchor a, Font fuente = null)
     {
         estilo.font = fuente ? fuente : Fuentes.Texto;
-        estilo.fontStyle = fuente == Fuentes.Titulo ? FontStyle.Bold : FontStyle.Normal;
-        estilo.fontSize = tam;
+        // En el celular Fuentes.Titulo ya es Inter SemiBold (sin negrita falsa) y el tamaño se ajusta a Inter
+        estilo.fontStyle = fuente == Fuentes.Titulo && !Estilo.FuentesPropias ? FontStyle.Bold : FontStyle.Normal;
+        estilo.fontSize = Estilo.Tam(tam, false);
         estilo.alignment = a;
         estilo.normal.textColor = c;
-        GUI.Label(r, t, estilo);
+        GUI.Label(r, Estilo.Glifos(t), estilo);
     }
 }

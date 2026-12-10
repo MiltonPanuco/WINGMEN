@@ -153,7 +153,7 @@ public class Rocola : MonoBehaviour
     void Txt(Rect r, string t, int tam, TextAnchor a, Color? c = null)
     {
         estilo.fontSize = tam; estilo.alignment = a; estilo.normal.textColor = c ?? Color.white;
-        GUI.Label(r, t, estilo);
+        GUI.Label(r, Estilo.Glifos(t), estilo);
     }
 
     // ================= SINTETIZADOR =================

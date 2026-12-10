@@ -267,6 +267,6 @@ public class Laptop : MonoBehaviour
     void Txt(Rect r, string t, int tam, Color c, TextAnchor a = TextAnchor.UpperLeft)
     {
         estilo.fontSize = tam; estilo.alignment = a; estilo.normal.textColor = c;
-        GUI.Label(r, t, estilo);
+        GUI.Label(r, Estilo.Glifos(t), estilo);
     }
 }

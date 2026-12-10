@@ -362,6 +362,6 @@ public class Van : MonoBehaviour
         estilo.fontSize = tam;
         estilo.alignment = ancla;
         estilo.normal.textColor = c;
-        GUI.Label(r, t, estilo);
+        GUI.Label(r, Estilo.Glifos(t), estilo);
     }
 }

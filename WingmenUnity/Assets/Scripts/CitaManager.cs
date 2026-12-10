@@ -1515,7 +1515,9 @@ public partial class CitaManager : MonoBehaviour
         Estilo.Texto(new Rect(r.x + 74, r.y + 38, 120, 22), "QUÍMICA", 14, Estilo.Tinta, TextAnchor.MiddleLeft, true);
         Estilo.Texto(new Rect(r.x + 150, r.y + 32, 120, 34), $"{q}", 30, Estilo.Rojo, TextAnchor.MiddleRight, true);
         Estilo.Segmentos(new Rect(r.x + 76, r.y + 66, r.width - 92, 14), q / 100f, Estilo.Rojo, 10);
-        PintarDelta(new Rect(r.x + 200, r.y + 38, 40, 22), Delta("q", q));
+        // El +10 va pegado a la izquierda del número (antes tenía lugar fijo y se encimaba con 2 cifras)
+        float finDelta = r.x + 270 - Estilo.Ancho($"{q}", 30, true) - 6;
+        PintarDelta(new Rect(finDelta - 44, r.y + 38, 44, 22), Delta("q", q));
 
         Medidor(new Rect(r.x + 14, r.y + 96, r.width - 30, 30), "PACIENCIA", p, Estilo.Turquesa, Delta("p", p), false);
         Medidor(new Rect(r.x + 14, r.y + 128, r.width - 30, 30), "SOSPECHA", s, Estilo.Morado, Delta("s", s), true);
@@ -1671,7 +1673,7 @@ public partial class CitaManager : MonoBehaviour
         Estilo.Rect(new Rect(r.x + 8, r.y + 8, r.width - 16, r.height - 16), new Color(0.95f, 0.95f, 0.97f), 12);
         var icono = new Rect(r.x + 18, r.y + 20, 40, 40);
         Estilo.Rect(icono, alertaMama ? Estilo.Verde : Estilo.Rojo, 10);
-        Estilo.Texto(icono, alertaMama ? "☎" : "!", 22, Color.white, TextAnchor.MiddleCenter, true);
+        Estilo.Texto(icono, alertaMama ? (Estilo.FuentesPropias ? "M" : "☎") : "!", 22, Color.white, TextAnchor.MiddleCenter, true);
         Estilo.Texto(new Rect(r.x + 68, r.y + 14, 160, 18), alertaMama ? "LLAMADA" : "ALERTA", 12, new Color(.4f, .4f, .45f), TextAnchor.MiddleLeft, true);
         Estilo.Texto(new Rect(r.x + 68, r.y + 14, r.width - 86, 18), "ahora", 11, new Color(.5f, .5f, .55f), TextAnchor.MiddleRight);
         Estilo.Texto(new Rect(r.x + 68, r.y + 30, r.width - 86, 40), alertaTexto, 14, Estilo.Tinta, TextAnchor.UpperLeft, true);

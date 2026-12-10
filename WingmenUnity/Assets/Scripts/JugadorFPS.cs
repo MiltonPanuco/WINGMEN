@@ -78,6 +78,7 @@ public class JugadorFPS : MonoBehaviour
     public static void BloquearCursor(bool bloquear)
     {
         if (bloquear && Cursor.lockState != CursorLockMode.Locked) { ignorarRatonHasta = Time.frameCount + 4; ignorarRatonT = Time.unscaledTime + 0.3f; }   // al centrarse el mouse da un jalón: no mover la cámara
+        if (Tactil.Activo) bloquear = false;   // en el celular no hay cursor que encerrar
         Cursor.lockState = bloquear ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !bloquear;
     }
@@ -91,7 +92,9 @@ public class JugadorFPS : MonoBehaviour
         if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked && !Tactil.Activo) BloquearCursor(true);
 
         float mx = 0, my = 0;
-        if (Cursor.lockState == CursorLockMode.Locked && Time.frameCount > ignorarRatonHasta && Time.unscaledTime > ignorarRatonT && Application.isFocused)
+        // En el celular el teléfono convierte el primer dedo (casi siempre el del joystick) en "mouse":
+        // si se leyera, la palanca giraría la cámara. Ahí solo mira el arrastre de la mitad derecha.
+        if (!Tactil.Activo && Cursor.lockState == CursorLockMode.Locked && Time.frameCount > ignorarRatonHasta && Time.unscaledTime > ignorarRatonT && Application.isFocused)
         {
             mx = Input.GetAxis("Mouse X") * Config.Sensibilidad;
             my = Input.GetAxis("Mouse Y") * Config.Sensibilidad;
