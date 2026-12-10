@@ -151,8 +151,8 @@ public class PanelConfig : MonoBehaviour
     {
         // F1 durante la partida; en el menú principal se abre con su botón.
         bool enPartida = Red.I && Red.I.Modo != ModoJuego.Ninguno;
-        if (Input.GetKeyDown(KeyCode.F1) && enPartida) { if (abierto) Cerrar(); else Abrir(); }
-        if (abierto && Input.GetKeyDown(KeyCode.Escape)) Cerrar();
+        if (Teclas.Abajo(KeyCode.F1) && enPartida) { if (abierto) Cerrar(); else Abrir(); }
+        if (abierto && Teclas.Abajo(KeyCode.Escape)) Cerrar();
     }
 
     void OnGUI()
@@ -368,7 +368,7 @@ public class PanelConfig : MonoBehaviour
         float bx = r.x, by = r.y + 28;
         for (int i = 0; i < 20; i++)
         {
-            bool p = Input.GetKey(KeyCode.JoystickButton0 + i);
+            bool p = Teclas.Mantiene(KeyCode.JoystickButton0 + i);
             if (p && !botonAntes[i]) Debug.Log($"WINGMEN-MANDO: botón {i} ({(i < nombres.Length ? nombres[i] : "?")}) · {string.Join(",", Input.GetJoystickNames())}");
             botonAntes[i] = p;
             if (i >= 12 && !p) continue;   // los botones raros solo se ven si se presionan

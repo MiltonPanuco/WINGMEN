@@ -62,7 +62,7 @@ public static class Mando
             default: return false;
         }
     }
-    public static bool Tecla(KeyCode k) => Input.GetKeyDown(k) || Equivale(k);
+    public static bool Tecla(KeyCode k) => Teclas.Abajo(k) || Equivale(k);
 
     // Para la pantalla de prueba: todos los ejes que conocemos y los 20 botones
     public static readonly string[] Ejes = { "MandoLX", "MandoLY", "MandoE3", "MandoRX", "MandoRY", "MandoDX", "MandoDY", "MandoE8", "MandoLT", "MandoRT" };
@@ -80,6 +80,6 @@ public static class Mando
             return mantener ? ahora : ahora && !antes;
         }
         var k = KeyCode.JoystickButton0 + (int)b;
-        return mantener ? Input.GetKey(k) : Input.GetKeyDown(k);
+        return mantener ? Teclas.Mantiene(k) : Teclas.Abajo(k);
     }
 }

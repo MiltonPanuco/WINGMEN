@@ -88,7 +88,7 @@ public class JugadorFPS : MonoBehaviour
         // Pantallas que se usan con el mouse: el clic es para sus botones, no para "volver a mirar"
         if (PantallaConMouse()) { if (Cursor.lockState == CursorLockMode.Locked) BloquearCursor(false); return; }
         if (Input.GetKeyDown(KeyCode.Escape)) BloquearCursor(false);
-        if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked) BloquearCursor(true);
+        if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked && !Tactil.Activo) BloquearCursor(true);
 
         float mx = 0, my = 0;
         if (Cursor.lockState == CursorLockMode.Locked && Time.frameCount > ignorarRatonHasta && Time.unscaledTime > ignorarRatonT && Application.isFocused)
@@ -96,6 +96,8 @@ public class JugadorFPS : MonoBehaviour
             mx = Input.GetAxis("Mouse X") * Config.Sensibilidad;
             my = Input.GetAxis("Mouse Y") * Config.Sensibilidad;
         }
+        // Celular: arrastrar en la mitad derecha
+        mx += Tactil.Mirar.x; my += Tactil.Mirar.y;
         // Control: stick derecho para mirar (con curva para apuntar fino)
         var sd = Mando.StickDer;
         mx += Mathf.Sign(sd.x) * sd.x * sd.x * 160f * Config.Sensibilidad * 0.5f * Time.deltaTime;
@@ -114,10 +116,10 @@ public class JugadorFPS : MonoBehaviour
         pitch = Mathf.Clamp(pitch - my, -80f, 80f);
         camara.localRotation = Quaternion.Euler(pitch, 0, 0);
 
-        var si = Mando.StickIzq;
+        var si = Mando.StickIzq + Tactil.Mover;
         Vector3 mov = transform.right * Mathf.Clamp(Input.GetAxisRaw("Horizontal") + si.x, -1, 1) + transform.forward * Mathf.Clamp(Input.GetAxisRaw("Vertical") + si.y, -1, 1);
         if (mov.sqrMagnitude > 1f) mov.Normalize();
-        float v = velocidad * (Input.GetKey(KeyCode.LeftShift) || Mando.Boton(Mando.B.L3, true) ? 1.7f : 1f);
+        float v = velocidad * (Teclas.Mantiene(KeyCode.LeftShift) || Mando.Boton(Mando.B.L3, true) ? 1.7f : 1f);
 
         if (cc.isGrounded) velY = -1f;
         else velY += Physics.gravity.y * Time.deltaTime;

@@ -109,6 +109,7 @@ public partial class CitaManager : MonoBehaviour
     public static bool PruebaBano;
     // Lo que el Galán dice (con su voz) o escribe (ENTER) se le dice a la cita tal cual
     public static bool GalanEscribiendo;
+    bool celularFijo;
     int escribirPendiente;   // lo que pidió la caja de texto: 1 decirlo, -1 cancelar (se hace en Update)
     string mensajeGalan = "", fraseDicha; TipoResp tipoLibre; int sospechaLibre;
     GUIStyle campoTexto;
@@ -152,8 +153,8 @@ public partial class CitaManager : MonoBehaviour
             case Estado.Explorando:
                 RevisarTutorial();
                 if (Manejo.I && Manejo.I.Manejando) break;
-                if (CercaDelAsiento() && Input.GetKeyDown(KeyCode.E)) Sentarse();
-                else if (CercaDelVolante() && Input.GetKeyDown(KeyCode.E)) Manejo.I.Subir();
+                if (CercaDelAsiento() && Teclas.Abajo(KeyCode.E)) Sentarse();
+                else if (CercaDelVolante() && Teclas.Abajo(KeyCode.E)) Manejo.I.Subir();
                 break;
 
             case Estado.Cita:
@@ -167,8 +168,8 @@ public partial class CitaManager : MonoBehaviour
 
             case Estado.Fin:
                 if (votando) { VotoGalan(); break; }
-                if (Input.GetKeyDown(KeyCode.R)) Reiniciar();
-                else if (Input.GetKeyDown(KeyCode.S)) SegundaCita();
+                if (Teclas.Abajo(KeyCode.R)) Reiniciar();
+                else if (Teclas.Abajo(KeyCode.S)) SegundaCita();
                 break;
         }
     }
@@ -265,11 +266,11 @@ public partial class CitaManager : MonoBehaviour
             // Se revisa aquí (no en OnGUI) porque la caja de texto se come el ENTER y el ESC
             if (Time.frameCount == escribiendoDesde) { escribirPendiente = 0; return; }
             if (escribirPendiente != 0) { bool decir = escribirPendiente > 0; escribirPendiente = 0; TerminarEscribir(decir); return; }
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) TerminarEscribir(true);
-            else if (Input.GetKeyDown(KeyCode.Escape) || Mando.Boton(Mando.B.B)) TerminarEscribir(false);
+            if (Teclas.Abajo(KeyCode.Return) || Teclas.Abajo(KeyCode.KeypadEnter)) TerminarEscribir(true);
+            else if (Teclas.Abajo(KeyCode.Escape) || Mando.Boton(Mando.B.B)) TerminarEscribir(false);
             return;
         }
-        if (!Fuera && !menuAbierto && !Input.GetKey(KeyCode.Tab) && !alertaActiva && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
+        if (!Fuera && !menuAbierto && !Teclas.Mantiene(KeyCode.Tab) && !alertaActiva && (Teclas.Abajo(KeyCode.Return) || Teclas.Abajo(KeyCode.KeypadEnter)))
         {
             GalanEscribiendo = true; mensajeGalan = ""; menuAbierto = false; escribiendoDesde = Time.frameCount;
             return;
@@ -314,11 +315,14 @@ public partial class CitaManager : MonoBehaviour
         {
             if (Mando.Tecla(KeyCode.UpArrow)) menuSel = (menuSel + Datos.Menu.Count - 1) % Datos.Menu.Count;
             if (Mando.Tecla(KeyCode.DownArrow)) menuSel = (menuSel + 1) % Datos.Menu.Count;
-            if (Mando.Tecla(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) Pedir(Datos.Menu[menuSel]);
+            if (Mando.Tecla(KeyCode.Return) || Teclas.Abajo(KeyCode.KeypadEnter)) Pedir(Datos.Menu[menuSel]);
         }
 
         // Celular: se ve mientras mantienes TAB
-        bool abierto = Input.GetKey(KeyCode.Tab) || Mando.Gatillo(false) > 0.5f;   // control: mantener LT
+        // En el celular no se puede mantener un dedo y a la vez tocar el cel: ahí TAB abre y cierra
+        if (Tactil.Activo && Tactil.Abajo(KeyCode.Tab)) celularFijo = !celularFijo;
+        if (Fuera) celularFijo = false;
+        bool abierto = Input.GetKey(KeyCode.Tab) || celularFijo || Mando.Gatillo(false) > 0.5f;   // control: mantener LT
         if (abierto && !celularAbierto) cachadoEstaVez = false;
         celularAbierto = abierto;
 
@@ -591,7 +595,7 @@ public partial class CitaManager : MonoBehaviour
             iniMenu = 1; menuAbierto = false;
             return;
         }
-        if (Mando.Tecla(KeyCode.I) || Input.GetKeyDown(KeyCode.Escape) || !libre) { iniMenu = 0; return; }
+        if (Mando.Tecla(KeyCode.I) || Teclas.Abajo(KeyCode.Escape) || !libre) { iniMenu = 0; return; }
         if (iniMenu == 1)
         {
             for (int i = 0; i < Iniciativas.Nombres.Length; i++)
@@ -723,17 +727,17 @@ public partial class CitaManager : MonoBehaviour
         if (Bano.Ocupado) return;
         if (enExcusado >= 0)
         {
-            if (Input.GetKeyDown(KeyCode.E)) Bano.Jalarle();
-            if (Input.GetKeyDown(KeyCode.Space))
+            if (Teclas.Abajo(KeyCode.E)) Bano.Jalarle();
+            if (Teclas.Abajo(KeyCode.Space))
             {
                 jugador.Levantar(Lugares.Inodoros[enExcusado] + new Vector3(0, 0.1f, -0.9f), Quaternion.LookRotation(Vector3.back));
                 enExcusado = -1; Sonidos.I?.Pop();
             }
             return;
         }
-        if (Bano.Cerca(pos, out _, out var hacerBano) && Input.GetKeyDown(KeyCode.E)) { hacerBano(); return; }
+        if (Bano.Cerca(pos, out _, out var hacerBano) && Teclas.Abajo(KeyCode.E)) { hacerBano(); return; }
         int wc = Lugares.InodoroCerca(pos);
-        if (wc >= 0 && Input.GetKeyDown(KeyCode.E))
+        if (wc >= 0 && Teclas.Abajo(KeyCode.E))
         {
             var w = Lugares.Inodoros[wc];
             jugador.Levantar(w + Vector3.up * 0.1f, Quaternion.LookRotation(Vector3.back));
@@ -742,7 +746,7 @@ public partial class CitaManager : MonoBehaviour
             return;
         }
 
-        if (CercaDelAsiento() && Input.GetKeyDown(KeyCode.E)) StartCoroutine(Regresar());
+        if (CercaDelAsiento() && Teclas.Abajo(KeyCode.E)) StartCoroutine(Regresar());
     }
     int enExcusado = -1;
 
@@ -1280,7 +1284,8 @@ public partial class CitaManager : MonoBehaviour
             if (!manejando) Texto(new Rect(W / 2 - 4, H / 2 - 10, 20, 20), "+", 18, Color.white);
             string que = manejando ? null : CercaDelAsiento() ? "Sentarte con ella" : CercaDelVolante() ? "Manejar la Van" : null;
             if (que != null) { float w = Estilo.Ancho(que, 14, true) + 60; Estilo.Ficha(W / 2 - w / 2, H / 2 + 44, "E", que, true); }
-            var fichas = manejando ? new[] { ("W/S", "Acelerar / frenar"), ("A/D", "Dar vuelta"), ("ESPACIO", "Bajarte") }
+            var fichas = Tactil.Activo ? (manejando ? new (string, string)[0] : new[] { ("E", "Usar") })
+                       : manejando ? new[] { ("W/S", "Acelerar / frenar"), ("A/D", "Dar vuelta"), ("E", "Bajarte") }
                                    : new[] { ("WASD", "Caminar"), ("SHIFT", "Correr"), ("E", "Usar") };
             float yF = H - 40;
             for (int i = fichas.Length - 1; i >= 0; i--) { Estilo.Ficha(W - 18, yF, fichas[i].Item1, fichas[i].Item2, false, true); yF -= 30; }
@@ -1631,7 +1636,7 @@ public partial class CitaManager : MonoBehaviour
     {
         var l = new List<(string tecla, string que, bool ojo)>();
         if (Fuera) { }
-        else if (mostrarOpciones) { l.Add(("1-4", "Responder", true)); l.Add(("ENTER", "Escribirle", false)); l.Add(("C", "Comodín +5 s", false)); }
+        else if (mostrarOpciones) { l.Add(("1-4", Tactil.Activo ? "Toca una respuesta" : "Responder", true)); l.Add(("ENTER", "Escribirle", false)); l.Add(("C", "Comodín +5 s", false)); }
         else if (ventanaAsentir) l.Add(("ESPACIO", "Asentir", true));
         else if (libre && !iniOcupado && iniMenu == 0)
         {
@@ -1642,7 +1647,7 @@ public partial class CitaManager : MonoBehaviour
         if (!Fuera)
         {
             l.Add(("M", menuAbierto ? "Guardar la carta" : "Pedir la carta", false));
-            l.Add(("TAB", alertaActiva ? "¡Te vibró el cel!" : "Celular", alertaActiva));
+            l.Add(("TAB", alertaActiva ? "¡Te vibró el cel!" : Tactil.Activo ? (celularFijo ? "Guardar el cel" : "Ver el cel") : "Celular", alertaActiva));
         }
         bool mudo = Voz.I && Voz.I.Silenciado;
         l.Add(("V", mudo ? "Prender micrófono" : "Silenciar micrófono", mudo));

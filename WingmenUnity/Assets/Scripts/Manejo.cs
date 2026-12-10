@@ -77,9 +77,9 @@ public class Manejo : MonoBehaviour
     {
         if (prueba && !Manejando && Red.I.RolAsignado && Red.I.MiRol != RolJugador.Galan && Time.realtimeSinceStartup > 9f) Subir();
         if (!Manejando) return;
-        if (Time.time - subidoEn > 0.3f && (Input.GetKeyDown(KeyCode.E) || Mando.Boton(Mando.B.B))) { Bajar(); return; }
+        if (Time.time - subidoEn > 0.3f && (Teclas.Abajo(KeyCode.E) || Mando.Boton(Mando.B.B))) { Bajar(); return; }
         // ¿Atorada? R la regresa a su lugar de siempre
-        if (Input.GetKeyDown(KeyCode.R) || Mando.Boton(Mando.B.Y))
+        if (Teclas.Abajo(KeyCode.R) || Mando.Boton(Mando.B.Y))
         {
             velocidad = 0; volanteAng = 0;
             carroceria.SetPositionAndRotation(new Vector3(Lugares.VanInicio.x, carroceria.position.y, Lugares.VanInicio.z), Quaternion.identity);
@@ -87,9 +87,9 @@ public class Manejo : MonoBehaviour
             return;
         }
         float dt = Time.deltaTime;
-        float acel = prueba ? 1f : Mathf.Clamp(Input.GetAxisRaw("Vertical") + Mando.Gatillo(true) - Mando.Gatillo(false), -1f, 1f);
-        float giro = Mathf.Clamp(Input.GetAxisRaw("Horizontal") + Mando.StickIzq.x, -1f, 1f);
-        bool freno = Input.GetKey(KeyCode.Space) || Mando.Boton(Mando.B.A, true);
+        float acel = prueba && !Tactil.Activo ? 1f : Mathf.Clamp(Input.GetAxisRaw("Vertical") + Tactil.Mover.y + Mando.Gatillo(true) - Mando.Gatillo(false), -1f, 1f);
+        float giro = Mathf.Clamp(Input.GetAxisRaw("Horizontal") + Tactil.Mover.x + Mando.StickIzq.x, -1f, 1f);
+        bool freno = Teclas.Mantiene(KeyCode.Space) || Mando.Boton(Mando.B.A, true);
 
         // Acelerar / frenar / reversa
         if (freno) velocidad = Mathf.MoveTowards(velocidad, 0, 18f * dt);
@@ -198,6 +198,6 @@ public class Manejo : MonoBehaviour
             GUI.Label(a, $"¡Ella va a voltear a la calle en {e.ventanaQueda:0} s!", estilo);
         }
         estilo.fontSize = 13; estilo.normal.textColor = new Color(1, 1, 1, 0.7f);
-        GUI.Label(new Rect(0, 720 - 34, W, 24), Mando.Conectado ? "RT acelerar  ·  LT frenar/reversa  ·  stick girar  ·  A freno de mano  ·  Y regresar a su lugar  ·  B soltar el volante" : "W/S acelerar y frenar  ·  A/D girar  ·  ESPACIO freno  ·  R regresar a su lugar  ·  E soltar el volante", estilo);
+        if (!Tactil.Activo) GUI.Label(new Rect(0, 720 - 34, W, 24), Mando.Conectado ? "RT acelerar  ·  LT frenar/reversa  ·  stick girar  ·  A freno de mano  ·  Y regresar a su lugar  ·  B soltar el volante" : "W/S acelerar y frenar  ·  A/D girar  ·  ESPACIO freno  ·  R regresar a su lugar  ·  E soltar el volante", estilo);
     }
 }

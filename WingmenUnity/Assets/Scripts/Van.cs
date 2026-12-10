@@ -112,10 +112,10 @@ public class Van : MonoBehaviour
 
         if (PanelConfig.Abierto || !activa) return;
         if (escribiendo) return; // el teclado es del cuadro de texto
-        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Space)) { Levantarse(); return; }
+        if (Teclas.Abajo(KeyCode.Escape) || Teclas.Abajo(KeyCode.Space)) { Levantarse(); return; }
         for (int i = 0; i < TeclasSenal.Length; i++)
-            if (Input.GetKeyDown(TeclasSenal[i])) Senal(Red.Senales[i]);
-        if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Return)) { escribiendo = true; mensaje = ""; }
+            if (Teclas.Abajo(TeclasSenal[i])) Senal(Red.Senales[i]);
+        if (Teclas.Abajo(KeyCode.T) || Teclas.Abajo(KeyCode.Return)) { escribiendo = true; mensaje = ""; }
     }
 
     void Senal(string texto)
@@ -246,6 +246,12 @@ public class Van : MonoBehaviour
         }
         if (Time.time < ultimaSenalHasta)
             Txt(new Rect(16, sy + 56, mw, 20), $"Enviado: \"{ultimaSenal}\"", 13, new Color(0.6f, 1f, 0.6f));
+        else if (Tactil.Activo)
+        {
+            float fx = 16 + Estilo.Ficha(16, sy + 58, "T", "Escribirle un mensaje") + 12;
+            fx += Estilo.Ficha(fx, sy + 58, "ESPACIO", "Levantarte") + 12;
+            Estilo.Ficha(fx, sy + 58, "F1", "Configuración");
+        }
         else
             Txt(new Rect(16, sy + 56, mw, 20), "T o ENTER para escribirle un mensaje  ·  F1 configuración", 13, new Color(1, 1, 1, 0.5f));
 
@@ -304,13 +310,20 @@ public class Van : MonoBehaviour
 
     void CuadroMensaje(float W, float H)
     {
-        var r = new Rect(W / 2 - 300, H / 2 - 40, 600, 80);
+        var r = new Rect(W / 2 - 300, H / 2 - 40, 600, 120);
         Rect(new Rect(0, 0, W, H), new Color(0, 0, 0, 0.5f));
         Rect(r, new Color(0.15f, 0.12f, 0.18f));
         Txt(new Rect(r.x + 12, r.y + 4, r.width - 24, 20), "Mensaje al audífono (ENTER manda, ESC cancela):", 13, Color.white);
         GUI.SetNextControlName("mensaje");
         mensaje = GUI.TextField(new Rect(r.x + 12, r.y + 30, r.width - 24, 36), mensaje, 90, campo);
         GUI.FocusControl("mensaje");
+
+        // Botones (en el celular no hay ENTER ni ESC)
+        var cancelar = new Rect(r.xMax - 252, r.y + 76, 116, 34); var mandar = new Rect(r.xMax - 128, r.y + 76, 116, 34);
+        Rect(cancelar, new Color(1, 1, 1, 0.15f)); Txt(cancelar, "Cancelar", 14, Color.white, TextAnchor.MiddleCenter);
+        Rect(mandar, new Color(0.15f, 0.45f, 0.75f)); Txt(mandar, "<b>Mandar</b>", 14, Color.white, TextAnchor.MiddleCenter);
+        if (GUI.Button(cancelar, GUIContent.none, GUIStyle.none)) { escribiendo = false; return; }
+        if (GUI.Button(mandar, GUIContent.none, GUIStyle.none)) { if (!string.IsNullOrWhiteSpace(mensaje)) Senal(mensaje); escribiendo = false; return; }
 
         var e = Event.current;
         if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter))

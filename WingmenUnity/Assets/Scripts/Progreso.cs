@@ -118,10 +118,10 @@ public class PanelProgreso : MonoBehaviour
         if (!Abierto)
         {
             if (previa) { Destroy(previa); previa = null; muneco = null; }
-            if (eligiendo && !PanelConfig.Abierto && (Input.GetKeyDown(KeyCode.U) || Mando.Boton(Mando.B.Y))) Abrir();
+            if (eligiendo && !PanelConfig.Abierto && (Teclas.Abajo(KeyCode.U) || Mando.Boton(Mando.B.Y))) Abrir();
             return;
         }
-        if (Input.GetKeyDown(KeyCode.Escape) || (eligiendo && Input.GetKeyDown(KeyCode.U)) || Mando.Boton(Mando.B.B)) { Abierto = false; return; }
+        if (Teclas.Abajo(KeyCode.Escape) || (eligiendo && Teclas.Abajo(KeyCode.U)) || Mando.Boton(Mando.B.B)) { Abierto = false; return; }
         if (Mando.Boton(Mando.B.LB)) pestana = (pestana + 2) % 3;
         if (Mando.Boton(Mando.B.RB)) pestana = (pestana + 1) % 3;
         Previa();

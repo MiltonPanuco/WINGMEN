@@ -57,8 +57,8 @@ public class Laptop : MonoBehaviour
     void Update()
     {
         if (!Sentado || PanelConfig.Abierto) return;
-        if (Input.GetKeyDown(KeyCode.Space) || (Input.GetKeyDown(KeyCode.Escape) && juego == Juego.Ninguno)) { Levantarse(); return; }
-        if (Input.GetKeyDown(KeyCode.Escape)) { juego = Juego.Ninguno; return; }
+        if (global::Teclas.Abajo(KeyCode.Space) || (global::Teclas.Abajo(KeyCode.Escape) && juego == Juego.Ninguno)) { Levantarse(); return; }
+        if (global::Teclas.Abajo(KeyCode.Escape)) { juego = Juego.Ninguno; return; }
 
         switch (juego)
         {
@@ -66,19 +66,19 @@ public class Laptop : MonoBehaviour
                 if (Time.time < mostrarHasta) break;
                 for (int i = 0; i < 4; i++)
                 {
-                    if (!Input.GetKeyDown(Teclas[i])) continue;
+                    if (!global::Teclas.Abajo(Teclas[i])) continue;
                     if (i == patron[avance]) { avance++; Sonidos.I?.Blip(1.6f); if (avance >= patron.Count) Gano(); }
                     else Fallo("Contraseña incorrecta");
                 }
                 break;
             case Juego.Letras:
                 for (int i = 0; i < opciones.Length; i++)
-                    if (Input.GetKeyDown(KeyCode.Alpha1 + i)) ElegirLetras(i);
+                    if (global::Teclas.Abajo(KeyCode.Alpha1 + i)) ElegirLetras(i);
                 break;
             case Juego.Llamada:
                 aguja += vel * Time.deltaTime;
                 if (aguja > 1f || aguja < 0f) { vel = -vel; aguja = Mathf.Clamp01(aguja); }
-                if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) Atinar();
+                if (global::Teclas.Abajo(KeyCode.Return) || global::Teclas.Abajo(KeyCode.KeypadEnter)) Atinar();
                 break;
         }
     }
@@ -227,7 +227,9 @@ public class Laptop : MonoBehaviour
                 for (int i = 0; i < patron.Count; i++)
                     fila += Time.time < mostrarHasta ? TxtFlechas[patron[i]] + "  " : i < avance ? $"<color=#7CFC00>{TxtFlechas[patron[i]]}</color>  " : "•  ";
                 Txt(new Rect(cx, panel.y + 120, cw, 80), fila, 54, Color.white, TextAnchor.MiddleCenter);
-                Txt(new Rect(cx, panel.y + 240, cw, 30), Time.time < mostrarHasta ? "¡Míralas bien!" : "Ahora escríbela con las flechas del teclado", 16, new Color(1, 1, 1, 0.75f), TextAnchor.MiddleCenter);
+                if (Tactil.Activo && Time.time >= mostrarHasta)
+                    for (int i = 0; i < 4; i++) Estilo.Tecla(cx + cw / 2 - 150 + i * 80, panel.y + 280, TxtFlechas[i], false, 60);
+                Txt(new Rect(cx, panel.y + 240, cw, 30), Time.time < mostrarHasta ? "¡Míralas bien!" : Tactil.Activo ? "Ahora escríbela tocando las flechas" : "Ahora escríbela con las flechas del teclado", 16, new Color(1, 1, 1, 0.75f), TextAnchor.MiddleCenter);
                 break;
             case Juego.Letras:
                 Txt(new Rect(cx, panel.y + 20, cw, 30), "<b>Descifrando su chat...</b>  ¿Qué palabra es?", 18, Color.white, TextAnchor.MiddleCenter);

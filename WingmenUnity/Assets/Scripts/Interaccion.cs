@@ -61,7 +61,7 @@ public class Interaccion : MonoBehaviour
     {
         if (!Activo) return;
         var e = Mundo.I.Estado;
-        if (R.UltimaFoto != null && R.UltimaFoto.fase == 0 && (Input.GetKeyDown(KeyCode.L) || Mando.Boton(Mando.B.Y) || pruebaListo)) { pruebaListo = false; R.AlternarListo(); }
+        if (R.UltimaFoto != null && R.UltimaFoto.fase == 0 && (Teclas.Abajo(KeyCode.L) || Mando.Boton(Mando.B.Y) || pruebaListo)) { pruebaListo = false; R.AlternarListo(); }
         if (e.avisoId != avisoVisto) { avisoVisto = e.avisoId; if (e.aviso != "") { toast = e.aviso; toastHasta = Time.time + 5f; } }
 
         // El platillo que llevo en las manos (en primera persona)
@@ -80,16 +80,16 @@ public class Interaccion : MonoBehaviour
 
         if (EnBarra)
         {
-            if (Input.GetKeyDown(KeyCode.Space) && !PanelConfig.Abierto) Pararse();
-            else if (enExcusado && Input.GetKeyDown(KeyCode.E)) Bano.Jalarle();
+            if (Teclas.Abajo(KeyCode.Space) && !PanelConfig.Abierto) Pararse();
+            else if (enExcusado && Teclas.Abajo(KeyCode.E)) Bano.Jalarle();
             actual = null;
             return;
         }
-        if (Input.anyKeyDown && R.autoLog) Debug.Log($"WINGMEN-TECLA: «{Input.inputString}» E={Input.GetKeyDown(KeyCode.E)} ocupado={Ocupado} activo={R.jugador.enabled} en {R.jugador.transform.position}");
+        if (Input.anyKeyDown && R.autoLog) Debug.Log($"WINGMEN-TECLA: «{Input.inputString}» E={Teclas.Abajo(KeyCode.E)} ocupado={Ocupado} activo={R.jugador.enabled} en {R.jugador.transform.position}");
         if (Ocupado || !R.jugador.enabled) { actual = null; return; }
         actual = Buscar();
-        if (actual.HasValue && (Input.GetKeyDown(KeyCode.E) || Mando.Boton(Mando.B.A))) actual.Value.hacer();
-        if (sabotaje.HasValue && Input.GetKeyDown(KeyCode.F)) Sabotaje(sabotaje.Value.tipo);
+        if (actual.HasValue && (Teclas.Abajo(KeyCode.E) || Mando.Boton(Mando.B.A))) actual.Value.hacer();
+        if (sabotaje.HasValue && Teclas.Abajo(KeyCode.F)) Sabotaje(sabotaje.Value.tipo);
     }
 
     Opcion? Buscar()
@@ -313,6 +313,7 @@ public class Interaccion : MonoBehaviour
         var fichas = EnBarra
             ? (enExcusado ? new[] { ("ESPACIO", "Pararte"), ("E", "Jalarle"), ("V", "Micrófono"), ("F1", "Configuración") }
                           : new[] { ("ESPACIO", "Pararte"), ("V", "Micrófono"), ("F1", "Configuración") })
+            : Tactil.Activo ? new[] { ("E", "Usar"), ("V", "Micrófono"), ("F1", "Configuración") }
             : new[] { ("WASD", "Caminar"), ("SHIFT", "Correr"), ("E", "Usar"), ("V", "Micrófono"), ("F1", "Configuración") };
         float yF = H - 40;
         for (int i = fichas.Length - 1; i >= 0; i--) { Estilo.Ficha(W - 18, yF, fichas[i].Item1, fichas[i].Item2, false, true); yF -= 30; }

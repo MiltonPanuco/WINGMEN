@@ -1,4 +1,4 @@
-// La sala de espera: el código de 4 números, los ajustes que el Galán puede cambiar y lo que ven todos
+// La sala de espera: el código de números, los ajustes que el Galán puede cambiar y lo que ven todos
 // antes de empezar (quién está, qué rol trae y si ya está listo).
 // El código funciona en la misma red (WiFi o cable): el Galán "escucha" por UDP y quien escribe el código
 // pregunta a toda la red "¿quién tiene la sala 4821?"; el Galán contesta y así se sabe su IP.
@@ -67,7 +67,61 @@ public static class Descubrimiento
     {
         var a = Environment.GetCommandLineArgs();   // pruebas: -wingmen-codigo 4821
         int i = Array.IndexOf(a, "-wingmen-codigo");
-        return i >= 0 && i + 1 < a.Length ? a[i + 1] : UnityEngine.Random.Range(1000, 10000).ToString();
+        if (i >= 0 && i + 1 < a.Length) return a[i + 1];
+        // El código lleva escondida la IP del Galán en la red de la casa (los dos últimos números):
+        // 1 número al azar + 5 de la IP. Así el celular que se une puede preguntarle directo, aunque su
+        // sistema no deje mandar avisos a toda la red (iPhone sin permiso especial, Androids que los tiran).
+        var ip = MiIpCasa();
+        if (ip != null)
+        {
+            var b = ip.GetAddressBytes();
+            int n = b[2] * 256 + b[3];
+            return UnityEngine.Random.Range(1, 10).ToString() + n.ToString("00000");
+        }
+        return UnityEngine.Random.Range(1000, 10000).ToString();
+    }
+
+    // La IP de esta máquina en la red de la casa (192.168.x.x, 10.x.x.x o 172.16-31.x.x); null si no hay
+    public static IPAddress MiIpCasa()
+    {
+        IPAddress mejor = null;
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                foreach (var u in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (u.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                    if (Rango(u.Address) == 0 && mejor == null) mejor = u.Address;
+                }
+            }
+        }
+        catch { }
+        return mejor;
+    }
+
+    // Con un código de 6 números: la IP del Galán armada con el principio de mis propias IPs
+    static IEnumerable<IPAddress> IpsDelCodigo(string cod)
+    {
+        var lista = new List<IPAddress>();
+        if (cod.Length != 6 || !int.TryParse(cod.Substring(1), out int n) || n > 65535) return lista;
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                foreach (var u in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (u.Address.AddressFamily != AddressFamily.InterNetwork || Rango(u.Address) > 1) continue;
+                    var b = u.Address.GetAddressBytes();
+                    var ip = new IPAddress(new[] { b[0], b[1], (byte)(n / 256), (byte)(n % 256) });
+                    if (!lista.Contains(ip)) lista.Add(ip);
+                }
+            }
+        }
+        catch { }
+        return lista;
     }
     public static bool EsCodigo(string t) { t = t.Trim(); if (t.Length < 4 || t.Length > 6) return false; foreach (char c in t) if (!char.IsDigit(c)) return false; return true; }
 
@@ -131,6 +185,7 @@ public static class Descubrimiento
             }
         }
         catch { }
+        destinos.AddRange(IpsDelCodigo(cod));
 
         var respuestas = new List<IPAddress>();
         using (var c = new UdpClient(new IPEndPoint(IPAddress.Any, 0)))

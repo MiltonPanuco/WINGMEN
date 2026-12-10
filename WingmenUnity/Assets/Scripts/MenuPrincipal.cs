@@ -25,6 +25,8 @@ public class MenuPrincipal : MonoBehaviour
     float volumenMusica = 1f;
     float inicio;
     bool activo = true;
+    static int cuadroVisible = -10;
+    public static bool Visible => Time.frameCount - cuadroVisible <= 2;   // para los controles táctiles
 
     Texture2D blanco, degradado, logo;
     GUIStyle estilo, campo, campoChico;
@@ -79,7 +81,7 @@ public class MenuPrincipal : MonoBehaviour
         musica.volume = Config.Musica * volumenMusica * entrada * 0.8f;
         if (!activo && volumenMusica <= 0f && musica.isPlaying) musica.Stop();
 
-        if (activo && pantalla == Pantalla.Unirse && Input.GetKeyDown(KeyCode.Escape) && !PanelConfig.Abierto)
+        if (activo && pantalla == Pantalla.Unirse && Teclas.Abajo(KeyCode.Escape) && !PanelConfig.Abierto)
             pantalla = Pantalla.Principal;
     }
 
@@ -97,6 +99,7 @@ public class MenuPrincipal : MonoBehaviour
     void OnGUI()
     {
         if (!activo || PanelProgreso.Abierto) return;
+        cuadroVisible = Time.frameCount;
         GUI.depth = -10;
         Preparar();
 
@@ -172,12 +175,12 @@ public class MenuPrincipal : MonoBehaviour
             Application.Quit();
     }
 
-    // Escribir el código de 4 números (o una IP, para los que saben)
+    // Escribir el código de la sala (o una IP, para los que saben)
     void PantallaUnirse(float x, float y, float ancho)
     {
         Caja(new Rect(x, y, ancho, 330), new Color(0.08f, 0.1f, 0.2f, 0.88f), 16);
         Texto(new Rect(x + 24, y + 14, ancho - 48, 30), "<b>Código de la sala</b>", 22, Color.white, TextAnchor.MiddleLeft, Fuentes.Titulo);
-        Texto(new Rect(x + 24, y + 44, ancho - 48, 24), "Son 4 números y le salen al Galán. Tienen que estar en la misma red WiFi.", 14,
+        Texto(new Rect(x + 24, y + 44, ancho - 48, 24), "Son los números que le salen al Galán. Tienen que estar en la misma red WiFi.", 14,
               new Color(1, 1, 1, 0.65f), TextAnchor.MiddleLeft);
 
         GUI.SetNextControlName("codigo");

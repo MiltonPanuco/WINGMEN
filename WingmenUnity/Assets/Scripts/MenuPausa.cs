@@ -22,15 +22,15 @@ public class MenuPausa : MonoBehaviour
     void Update()
     {
         if (Red.I == null || Red.I.Modo == ModoJuego.Ninguno) { if (Abierta) Cerrar(); return; }
-        bool tecla = Input.GetKeyDown(KeyCode.Escape) || Mando.Boton(Mando.B.Start);
+        bool tecla = Teclas.Abajo(KeyCode.Escape) || Mando.Boton(Mando.B.Start);
         if (Abierta)
         {
             if (PanelConfig.Abierto) return;
             if (tecla || Mando.Boton(Mando.B.B)) { if (eligiendoRol) eligiendoRol = false; else Cerrar(); }
             int n = eligiendoRol ? 6 : Opciones().Length;
-            if (Input.GetKeyDown(KeyCode.DownArrow) || Mando.Boton(Mando.B.Abajo)) sel = (sel + 1) % n;
-            if (Input.GetKeyDown(KeyCode.UpArrow) || Mando.Boton(Mando.B.Arriba)) sel = (sel + n - 1) % n;
-            if (Input.GetKeyDown(KeyCode.Return) || Mando.Boton(Mando.B.A) && !CursorMando.Activo) Elegir(sel);
+            if (Teclas.Abajo(KeyCode.DownArrow) || Mando.Boton(Mando.B.Abajo)) sel = (sel + 1) % n;
+            if (Teclas.Abajo(KeyCode.UpArrow) || Mando.Boton(Mando.B.Arriba)) sel = (sel + n - 1) % n;
+            if (Teclas.Abajo(KeyCode.Return) || Mando.Boton(Mando.B.A) && !CursorMando.Activo) Elegir(sel);
         }
         else if (tecla && !otraVentanaAntes && Application.isFocused && Time.unscaledTime - enfocadoDesde > 1f) Abrir();
         if (Mando.Boton(Mando.B.Back) && !PanelConfig.Abierto) PanelConfig.I?.Abrir();
@@ -44,7 +44,7 @@ public class MenuPausa : MonoBehaviour
     public void Abrir()
     {
         Abierta = true; eligiendoRol = false; sel = 0;
-        Debug.Log($"WINGMEN-PAUSA: t={Time.unscaledTime:0.00} foco={Application.isFocused} abierta (" + (Input.GetKey(KeyCode.Escape) ? "ESC" : Mando.Boton(Mando.B.Start, true) ? "Start del mando: " + string.Join(", ", Input.GetJoystickNames()) : "prueba") + ")");
+        Debug.Log($"WINGMEN-PAUSA: t={Time.unscaledTime:0.00} foco={Application.isFocused} abierta (" + (Teclas.Mantiene(KeyCode.Escape) ? "ESC" : Mando.Boton(Mando.B.Start, true) ? "Start del mando: " + string.Join(", ", Input.GetJoystickNames()) : "prueba") + ")");
         cursorAntes = Cursor.lockState == CursorLockMode.Locked;
         JugadorFPS.BloquearCursor(false);
         if (Red.I.Modo == ModoJuego.Solo) { tiempoAntes = Time.timeScale; Time.timeScale = 0f; }

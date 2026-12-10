@@ -31,7 +31,24 @@ public class Voz : MonoBehaviour
     readonly Dictionary<ulong, Altavoz> altavoces = new Dictionary<ulong, Altavoz>();
 
     void Awake() { I = this; Config.MicroCambiado += Reabrir; }
-    void Start() { Abrir(); }
+    System.Collections.IEnumerator Start()
+    {
+        // Android e iPhone piden permiso para usar el micrófono; se abre cuando el jugador dice que sí
+#if UNITY_ANDROID && !UNITY_EDITOR
+        if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Microphone))
+        {
+            UnityEngine.Android.Permission.RequestUserPermission(UnityEngine.Android.Permission.Microphone);
+            float hasta = Time.realtimeSinceStartup + 30f;
+            while (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Microphone) && Time.realtimeSinceStartup < hasta)
+                yield return new WaitForSecondsRealtime(0.5f);
+        }
+#elif UNITY_IOS && !UNITY_EDITOR
+        if (!Application.HasUserAuthorization(UserAuthorization.Microphone))
+            yield return Application.RequestUserAuthorization(UserAuthorization.Microphone);
+#endif
+        Abrir();
+        yield break;
+    }
     void OnDestroy() { Config.MicroCambiado -= Reabrir; if (micro != null) Microphone.End(dispositivo); }
 
     // El micrófono se abre siempre (también jugando solo y en el menú, para probarlo en F1).
@@ -44,7 +61,7 @@ public class Voz : MonoBehaviour
     {
         if (micro != null) Microphone.End(dispositivo);
         micro = null; Problema = null; sinAvanzar = soloCeros = 0; ultimaPos = -1;
-        if (!Config.HayMicro) { Problema = "Windows no ve ningún micrófono conectado."; Debug.LogWarning("WINGMEN-VOZ: no hay micrófono"); return; }
+        if (!Config.HayMicro) { Problema = Application.isMobilePlatform ? "El juego no tiene permiso de usar el micrófono (revísalo en los ajustes del teléfono)." : "Windows no ve ningún micrófono conectado."; Debug.LogWarning("WINGMEN-VOZ: no hay micrófono"); return; }
         dispositivo = Config.Microfono;
         micro = Microphone.Start(dispositivo, true, 2, Frecuencia);
         leido = 0;
@@ -88,7 +105,7 @@ public class Voz : MonoBehaviour
     void Update()
     {
         bool escribiendo = (Red.I && Red.I.van && Red.I.van.Escribiendo) || CitaManager.GalanEscribiendo;
-        if (!escribiendo && !PanelConfig.Abierto && (Input.GetKeyDown(KeyCode.V) || Mando.Boton(Mando.B.Arriba) && !(Red.I && Red.I.cita && Red.I.cita.EnCita))) AlternarMicro();
+        if (!escribiendo && !PanelConfig.Abierto && (Teclas.Abajo(KeyCode.V) || Mando.Boton(Mando.B.Arriba) && !(Red.I && Red.I.cita && Red.I.cita.EnCita))) AlternarMicro();
 
         var nm = NetworkManager.Singleton;
         bool enRed = nm != null && nm.IsListening;

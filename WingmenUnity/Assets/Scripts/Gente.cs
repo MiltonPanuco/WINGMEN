@@ -357,7 +357,7 @@ public class Gente : MonoBehaviour
         }
         foreach (var m in mesas) foreach (var c in m.personas) Ver(c);
         foreach (var p in paseantes) Ver(p.c);
-        if (cercano && Input.GetKeyDown(KeyCode.E) && Time.time > saludoListo)
+        if (cercano && Teclas.Abajo(KeyCode.E) && Time.time > saludoListo)
         {
             saludoListo = Time.time + 0.6f;
             bool mesa = cercano.animo == Animo.SentadoMesa || cercano.animo == Animo.Comiendo;

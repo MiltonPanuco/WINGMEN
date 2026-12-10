@@ -169,7 +169,7 @@ public partial class CitaManager
     {
         if (!votando) return;
         for (int i = 0; i < sospechosos.Count && i < 9; i++)
-            if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Votar(Unity.Netcode.NetworkManager.Singleton.LocalClientId, i);
+            if (Teclas.Abajo(KeyCode.Alpha1 + i)) Votar(Unity.Netcode.NetworkManager.Singleton.LocalClientId, i);
     }
 
     public void EscribirImpostor(EstadoMundo e)
@@ -206,9 +206,9 @@ public class PanelImpostor : MonoBehaviour
         // Votar (los compañeros; el Galán vota desde CitaManager)
         if (e.votando && Red.I.Modo == ModoJuego.Wingman && e.sospechosos != null)
             for (int i = 0; i < e.sospechosos.Length && i < 9; i++)
-                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) { Mundo.I.Accion("votar " + i); Sonidos.I?.Pop(); }
+                if (Teclas.Abajo(KeyCode.Alpha1 + i)) { Mundo.I.Accion("votar " + i); Sonidos.I?.Pop(); }
         // Mal consejo: tecla G, solo el impostor
-        if (SoyImpostor && Input.GetKeyDown(KeyCode.G) && !PanelConfig.Abierto) Mundo.I.Accion("sabotaje consejo");
+        if (SoyImpostor && Teclas.Abajo(KeyCode.G) && !PanelConfig.Abierto) Mundo.I.Accion("sabotaje consejo");
     }
 
     int MiVoto(EstadoMundo e)

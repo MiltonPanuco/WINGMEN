@@ -106,6 +106,7 @@ public static class Estilo
         Rect(r, resaltada ? Mostaza : Crema, 5);
         Rect(r, Tinta, 5, 2f);
         Texto(r, tecla, 14, Tinta, TextAnchor.MiddleCenter, true);
+        Tactil.Zona(r, tecla);
         return w;
     }
 
@@ -120,6 +121,7 @@ public static class Estilo
         Rect(fondo, resaltada ? new Color(Vino.r, Vino.g, Vino.b, 0.92f) : new Color(Tinta.r, Tinta.g, Tinta.b, 0.72f), 12);
         Texto(new Rect(fondo.x + 12, fondo.y, wTexto, 24), accion, 14, resaltada ? Mostaza : Crema, TextAnchor.MiddleLeft, true);
         Tecla(x, y, tecla, resaltada);
+        Tactil.Zona(fondo, tecla);   // en el celular también se puede tocar el texto, no solo la tecla
         return total;
     }
 

@@ -48,17 +48,17 @@ public class Rocola : MonoBehaviour
 
         if (!Abierta) return;
         for (int i = 0; i < Mundo.Generos.Length; i++)
-            if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Elegir(i);
+            if (Teclas.Abajo(KeyCode.Alpha1 + i)) Elegir(i);
         if (dj)
         {
-            if (Input.GetKeyDown(KeyCode.Z)) Luz(0);
-            if (Input.GetKeyDown(KeyCode.X)) Luz(1);
-            if (Input.GetKeyDown(KeyCode.C)) Luz(2);
-            if (Input.GetKeyDown(KeyCode.R)) Rayar();
-            if (Input.GetKeyDown(KeyCode.Q)) CambiarDisco(-1);
-            if (Input.GetKeyDown(KeyCode.E)) CambiarDisco(1);
+            if (Teclas.Abajo(KeyCode.Z)) Luz(0);
+            if (Teclas.Abajo(KeyCode.X)) Luz(1);
+            if (Teclas.Abajo(KeyCode.C)) Luz(2);
+            if (Teclas.Abajo(KeyCode.R)) Rayar();
+            if (Teclas.Abajo(KeyCode.Q)) CambiarDisco(-1);
+            if (Teclas.Abajo(KeyCode.E)) CambiarDisco(1);
         }
-        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Space) ||
+        if (Teclas.Abajo(KeyCode.Escape) || Teclas.Abajo(KeyCode.Space) ||
             Lugares.DistPlano(Red.I.jugador.transform.position, dj ? Lugares.CabinaDJ : Lugares.Rocola) > 2.5f) Cerrar();
     }
 
