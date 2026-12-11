@@ -128,7 +128,7 @@ public class Rocola : MonoBehaviour
         int suena = e.rocola;
         bool rayando = Time.time < rayandoHasta;
 
-        var r = new Rect(W / 2 - 435, H - 316, 870, 296);
+        var r = new Rect(W / 2 - 435, H - 422, 870, 296);   // arriba de los subtítulos de la cita
         Ui.SombraSuave(r, 22, 0.9f);
         Estilo.Rect(r, new Color(0.09f, 0.06f, 0.11f, 0.97f), 22);
         Estilo.Rect(new Rect(r.x, r.y, r.width, 4), new Color(1f, 0.42f, 0.6f, 0.9f), 2);
