@@ -134,6 +134,40 @@ public static class Munecos
         return m;
     }
 
+    // ================= ESTILO DE PAPEL =================
+    // Los muñecos son recortes de cartulina: cada pieza es plana (poco fondo), con textura de papel y una orilla
+    // blanca de recorte en lugar del contorno negro. (Los demás objetos que usan Pieza/Toon no cambian.)
+    public const float Plano = 0.38f;
+    static Texture2D grano;
+    static Texture2D Grano => grano ? grano : (grano = Resources.Load<Texture2D>("Papel/grano"));
+    public static readonly Color OrillaPapel = new Color(0.99f, 0.97f, 0.92f);
+
+    public static Material ToonP(Color c, float contorno = 2.2f, float emision = 0f)
+    {
+        string clave = "Papel " + ColorUtility.ToHtmlStringRGBA(c) + $" {contorno:0.0} {emision:0.0}";
+        if (materiales.TryGetValue(clave, out var m) && m) return m;
+        m = new Material(Shader.Find("WINGMEN/Toon")) { name = clave };
+        m.SetColor("_BaseColor", c);
+        if (Grano) m.SetTexture("_BaseMap", Grano);
+        m.SetColor("_EmissionColor", c * emision);
+        m.SetColor("_OutlineColor", OrillaPapel);
+        m.SetFloat("_OutlineWidth", contorno > 0 ? Mathf.Max(1.8f, contorno * 1.1f) : 0f);
+        m.SetColor("_ShadowTint", Color.Lerp(c * 0.68f, new Color(0.35f, 0.3f, 0.45f), 0.25f));
+        m.SetFloat("_ShadowEdge", 0.3f);
+        m.SetFloat("_RimStrength", 0.04f);
+        GuardarMaterial?.Invoke(m);
+        materiales[clave] = m;
+        return m;
+    }
+
+    // Pieza de muñeco: si cuelga de un pivote (no de otra pieza), se aplana hacia el frente
+    static Transform PiezaP(string nombre, Transform padre, Vector3 pos, Vector3 escala, Material mat,
+                            Vector3? rot = null, float radio = 0.3f, float arriba = 1f)
+    {
+        if (!padre.GetComponent<MeshFilter>()) { pos.z *= Plano; escala.z *= Plano; }
+        return Pieza(nombre, padre, pos, escala, mat, rot, radio, arriba);
+    }
+
     // ================= PIEZAS =================
     public static Transform Pieza(string nombre, Transform padre, Vector3 pos, Vector3 escala, Material mat,
                                   Vector3? rot = null, float radio = 0.3f, float arriba = 1f)
@@ -162,7 +196,7 @@ public static class Munecos
         q.name = nombre;
         Object.DestroyImmediate(q.GetComponent<Collider>());
         q.transform.SetParent(cabeza, false);
-        q.transform.localPosition = new Vector3(0, -0.01f, TamCabeza.z / 2 + adelante);
+        q.transform.localPosition = new Vector3(0, -0.01f, TamCabeza.z * Plano / 2 + adelante);
         q.transform.localRotation = Quaternion.Euler(0, 180f, 0);
         q.transform.localScale = new Vector3(tam, tam, 1);
         var r = q.GetComponent<Renderer>();
@@ -181,11 +215,12 @@ public static class Munecos
         ConstruirCuerpo(p, look, pose);
 
         p.cabeza = Pivote("Cabeza", go.transform, new Vector3(0, AltoCabeza * look.alto, 0));
-        Pieza("Craneo", p.cabeza, Vector3.zero, TamCabeza, Toon(look.piel), radio: 0.42f);
+        PiezaP("Craneo", p.cabeza, Vector3.zero, TamCabeza, ToonP(look.piel), radio: 0.42f);
         Rasgos(p.cabeza, look);
         if (conCara && !string.IsNullOrEmpty(look.cara) && BuscarCara != null)
             Calcomania("Cara", p.cabeza, Imagen(BuscarCara("npc_" + look.cara)));
         PonerPeinado(p.cabeza, look);
+        if (!go.GetComponent<Papel>()) go.AddComponent<Papel>();
         return p;
     }
 
@@ -197,7 +232,7 @@ public static class Munecos
         {
             p.cabeza.localPosition = new Vector3(0, AltoCabeza * look.alto, 0);
             var craneo = p.cabeza.Find("Craneo");
-            if (craneo) craneo.GetComponent<Renderer>().sharedMaterial = Toon(look.piel);
+            if (craneo) craneo.GetComponent<Renderer>().sharedMaterial = ToonP(look.piel);
             Rasgos(p.cabeza, look);
             PonerPeinado(p.cabeza, look);
         }
@@ -211,7 +246,7 @@ public static class Munecos
             var viejo = cabeza.Find(n);
             if (viejo) Object.DestroyImmediate(viejo.gameObject);
         }
-        var piel = Toon(look.piel * 0.93f + new Color(0.03f, 0, 0, 0), 1.4f);
+        var piel = ToonP(look.piel * 0.93f + new Color(0.03f, 0, 0, 0), 1.4f);
         int tipo = Mathf.Abs((int)(look.pelo.r * 97 + look.ropa.g * 53 + look.piel.b * 31 + look.ancho * 11)) % 5;
         Vector3 tam; float y = -0.035f, z = 0.245f;
         switch (tipo)
@@ -222,11 +257,11 @@ public static class Munecos
             case 3: tam = new Vector3(0.08f, 0.06f, 0.1f); z = 0.255f; break;         // respingada
             default: tam = new Vector3(0.07f, 0.07f, 0.065f); break;
         }
-        var nariz = Pieza("Nariz", cabeza, new Vector3(0, y, z), tam, piel, tipo == 3 ? new Vector3(-18, 0, 0) : (Vector3?)null, 0.5f);
+        var nariz = PiezaP("Nariz", cabeza, new Vector3(0, y, z), tam, piel, tipo == 3 ? new Vector3(-18, 0, 0) : (Vector3?)null, 0.5f);
         nariz.name = "Nariz";
         foreach (var lado in new[] { -1f, 1f })
         {
-            var o = Pieza(lado < 0 ? "Oreja izq" : "Oreja der", cabeza, new Vector3(lado * 0.265f, 0.0f, 0.02f), new Vector3(0.055f, 0.12f, 0.09f), piel, null, 0.5f);
+            var o = PiezaP(lado < 0 ? "Oreja izq" : "Oreja der", cabeza, new Vector3(lado * 0.265f, 0.0f, 0.02f), new Vector3(0.055f, 0.12f, 0.09f), piel, null, 0.5f);
             o.name = lado < 0 ? "Oreja izq" : "Oreja der";
         }
         if (look.cara != "gato") Ojos(cabeza, look);
@@ -240,22 +275,22 @@ public static class Munecos
         if (!m) m = cabeza.gameObject.AddComponent<Mirada>();
         float r = 0.056f;
         m.radio = r;
-        var blanco = Toon(new Color(0.98f, 0.97f, 0.94f), 1.6f);
-        var negro = Toon(new Color(0.1f, 0.07f, 0.08f), 0f);
-        var brillo = Toon(Color.white, 0f, 1.5f);
-        var piel = Toon(look.piel, 1.6f);
+        var blanco = ToonP(new Color(0.98f, 0.97f, 0.94f), 1.6f);
+        var negro = ToonP(new Color(0.1f, 0.07f, 0.08f), 0f);
+        var brillo = ToonP(Color.white, 0f, 1.5f);
+        var piel = ToonP(look.piel, 1.6f);
         float sep = 0.082f * Mathf.Lerp(0.95f, 1.08f, Mathf.Repeat(look.piel.g * 7.3f + look.ropa.b * 3.1f, 1f));
         for (int i = 0; i < 2; i++)
         {
             float lado = i == 0 ? -1 : 1;
             var c = new Vector3(lado * sep, 0.032f, TamCabeza.z / 2 - 0.004f);
-            m.centros[i] = c;
-            m.blancos[i] = Pieza("Ojo", g, c, new Vector3(r * 2, r * 2, r * 1.3f), blanco, null, 0.5f);
-            var pu = Pieza("Pupila", g, c + new Vector3(0, 0, r * 0.62f), new Vector3(r, r, r * 0.35f), negro, null, 0.5f);
-            Pieza("Brillo", pu, new Vector3(0.28f, 0.3f, 0.6f), new Vector3(0.32f, 0.32f, 0.5f), brillo, null, 0.5f);
+            m.centros[i] = new Vector3(c.x, c.y, c.z * Plano);
+            m.blancos[i] = PiezaP("Ojo", g, c, new Vector3(r * 2, r * 2, r * 1.3f), blanco, null, 0.5f);
+            var pu = PiezaP("Pupila", g, c + new Vector3(0, 0, r * 0.62f), new Vector3(r, r, r * 0.35f), negro, null, 0.5f);
+            PiezaP("Brillo", pu, new Vector3(0.28f, 0.3f, 0.6f), new Vector3(0.32f, 0.32f, 0.5f), brillo, null, 0.5f);
             m.pupilas[i] = pu;
-            m.arriba[i] = Pieza("Parpado", g, c, Vector3.one * 0.01f, piel, null, 0.48f);
-            m.abajo[i] = Pieza("Parpado abajo", g, c, Vector3.one * 0.01f, piel, null, 0.48f);
+            m.arriba[i] = PiezaP("Parpado", g, c, Vector3.one * 0.01f, piel, null, 0.48f);
+            m.abajo[i] = PiezaP("Parpado abajo", g, c, Vector3.one * 0.01f, piel, null, 0.48f);
             foreach (var t in new[] { m.pupilas[i], m.arriba[i], m.abajo[i] })
                 foreach (var rr in t.GetComponentsInChildren<Renderer>()) rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
@@ -282,17 +317,17 @@ public static class Munecos
             if (viejo) Object.DestroyImmediate(viejo.gameObject);
         }
         float al = look.alto, an = look.ancho;
-        var ropa = Toon(look.ropa);
-        var ropa2 = Toon(look.ropa2);
-        var piel = Toon(look.piel);
-        var guante = Toon(look.guante, 1.6f);
-        var zapato = Toon(new Color(0.14f, 0.1f, 0.12f));
+        var ropa = ToonP(look.ropa);
+        var ropa2 = ToonP(look.ropa2);
+        var piel = ToonP(look.piel);
+        var guante = ToonP(look.guante, 1.6f);
+        var zapato = ToonP(new Color(0.14f, 0.1f, 0.12f));
         var extra = Pivote("Ropa", p.raiz, Vector3.zero);
 
         // Cuerpo de frijol
         float altoCuerpo = (AltoHombro + 0.12f - AltoCadera) * al;
-        var colorCuerpo = look.prenda == Prenda.Mesero ? Toon(Color.white) : ropa;
-        p.cuerpo = Pieza("Cuerpo", p.raiz, new Vector3(0, AltoCadera * al + altoCuerpo / 2 - 0.04f, 0),
+        var colorCuerpo = look.prenda == Prenda.Mesero ? ToonP(Color.white) : ropa;
+        p.cuerpo = PiezaP("Cuerpo", p.raiz, new Vector3(0, AltoCadera * al + altoCuerpo / 2 - 0.04f, 0),
                          new Vector3(0.62f * an, altoCuerpo + 0.08f, 0.46f * an), colorCuerpo, radio: 0.38f, arriba: 0.82f);
 
         // Piernas con pivote en la cadera
@@ -300,14 +335,14 @@ public static class Munecos
         {
             var cadera = Pivote(lado < 0 ? "Cadera izq" : "Cadera der", p.raiz, new Vector3(0.14f * lado * an, AltoCadera * al, 0));
             var pierna = look.prenda == Prenda.Vestido ? piel : ropa2;
-            Pieza("Pierna", cadera, new Vector3(0, -0.22f * al, 0), new Vector3(0.2f, 0.46f * al, 0.22f), pierna, radio: 0.4f);
-            Pieza("Zapato", cadera, new Vector3(0, -0.46f * al, 0.05f), new Vector3(0.22f, 0.1f, 0.32f), zapato, radio: 0.4f);
+            PiezaP("Pierna", cadera, new Vector3(0, -0.22f * al, 0), new Vector3(0.2f, 0.46f * al, 0.22f), pierna, radio: 0.4f);
+            PiezaP("Zapato", cadera, new Vector3(0, -0.46f * al, 0.05f), new Vector3(0.22f, 0.1f, 0.32f), zapato, radio: 0.4f);
             if (lado < 0) p.caderaIzq = cadera; else p.caderaDer = cadera;
 
             var hombro = Pivote(lado < 0 ? "Hombro izq" : "Hombro der", p.raiz, new Vector3(0.36f * lado * an, AltoHombro * al, 0));
-            var manga = look.prenda == Prenda.Vestido || look.prenda == Prenda.Overol ? piel : look.prenda == Prenda.Mesero ? Toon(Color.white) : ropa;
-            Pieza("Brazo", hombro, new Vector3(0, -0.22f * al, 0), new Vector3(0.16f, 0.48f * al, 0.17f), manga, radio: 0.45f);
-            Pieza("Mano", hombro, new Vector3(0, -0.5f * al, 0.01f), new Vector3(0.19f, 0.19f, 0.2f), guante, radio: 0.48f);
+            var manga = look.prenda == Prenda.Vestido || look.prenda == Prenda.Overol ? piel : look.prenda == Prenda.Mesero ? ToonP(Color.white) : ropa;
+            PiezaP("Brazo", hombro, new Vector3(0, -0.22f * al, 0), new Vector3(0.16f, 0.48f * al, 0.17f), manga, radio: 0.45f);
+            PiezaP("Mano", hombro, new Vector3(0, -0.5f * al, 0.01f), new Vector3(0.19f, 0.19f, 0.2f), guante, radio: 0.48f);
             if (lado < 0) p.hombroIzq = hombro; else p.hombroDer = hombro;
         }
 
@@ -316,44 +351,44 @@ public static class Munecos
         switch (look.prenda)
         {
             case Prenda.Vestido:
-                Pieza("Falda", extra, new Vector3(0, AltoCadera * al - 0.02f, 0), new Vector3(0.72f * an, 0.28f, 0.54f * an), ropa, radio: 0.35f, arriba: 0.85f);
+                PiezaP("Falda", extra, new Vector3(0, AltoCadera * al - 0.02f, 0), new Vector3(0.72f * an, 0.28f, 0.54f * an), ropa, radio: 0.35f, arriba: 0.85f);
                 break;
             case Prenda.Saco:
-                Pieza("Camisa", extra, new Vector3(0, pecho, frente), new Vector3(0.16f, 0.32f, 0.03f), Toon(Color.white, 0), radio: 0.2f);
+                PiezaP("Camisa", extra, new Vector3(0, pecho, frente), new Vector3(0.16f, 0.32f, 0.03f), ToonP(Color.white, 0), radio: 0.2f);
                 break;
             case Prenda.Filipina:
                 for (int i = 0; i < 3; i++)
                     foreach (var x in new[] { -0.08f, 0.08f })
-                        Pieza("Boton", extra, new Vector3(x, pecho + 0.06f - i * 0.11f, frente + 0.01f), new Vector3(0.04f, 0.04f, 0.02f), Toon(new Color(0.1f, 0.08f, 0.1f), 0), radio: 0.5f);
+                        PiezaP("Boton", extra, new Vector3(x, pecho + 0.06f - i * 0.11f, frente + 0.01f), new Vector3(0.04f, 0.04f, 0.02f), ToonP(new Color(0.1f, 0.08f, 0.1f), 0), radio: 0.5f);
                 break;
             case Prenda.Overol:
-                Pieza("Peto", extra, new Vector3(0, pecho - 0.05f, frente), new Vector3(0.34f, 0.3f, 0.03f), ropa2, radio: 0.2f);
+                PiezaP("Peto", extra, new Vector3(0, pecho - 0.05f, frente), new Vector3(0.34f, 0.3f, 0.03f), ropa2, radio: 0.2f);
                 break;
             case Prenda.Sudadera:
-                Pieza("Gorro sudadera", extra, new Vector3(0, AltoHombro * al + 0.06f, -0.2f), new Vector3(0.44f, 0.2f, 0.16f), ropa, radio: 0.45f);
-                Pieza("Bolsa", extra, new Vector3(0, AltoCadera * al + 0.16f, frente - 0.01f), new Vector3(0.3f, 0.14f, 0.03f), ropa2, radio: 0.3f);
+                PiezaP("Gorro sudadera", extra, new Vector3(0, AltoHombro * al + 0.06f, -0.2f), new Vector3(0.44f, 0.2f, 0.16f), ropa, radio: 0.45f);
+                PiezaP("Bolsa", extra, new Vector3(0, AltoCadera * al + 0.16f, frente - 0.01f), new Vector3(0.3f, 0.14f, 0.03f), ropa2, radio: 0.3f);
                 break;
             case Prenda.Mesero:
-                Pieza("Chaleco", extra, new Vector3(0, pecho - 0.08f, 0.02f), new Vector3(0.6f * an, altoCuerpo * 0.7f, 0.44f * an), Toon(new Color(0.08f, 0.08f, 0.1f)), radio: 0.38f, arriba: 0.85f);
-                Pieza("Camisa", extra, new Vector3(0, pecho + 0.02f, frente + 0.015f), new Vector3(0.14f, 0.26f, 0.03f), Toon(Color.white, 0), radio: 0.2f);
-                Pieza("Moño mesero", extra, new Vector3(0, pecho + 0.15f, frente + 0.03f), new Vector3(0.16f, 0.06f, 0.03f), Toon(new Color(0.85f, 0.1f, 0.2f), 0), radio: 0.4f);
+                PiezaP("Chaleco", extra, new Vector3(0, pecho - 0.08f, 0.02f), new Vector3(0.6f * an, altoCuerpo * 0.7f, 0.44f * an), ToonP(new Color(0.08f, 0.08f, 0.1f)), radio: 0.38f, arriba: 0.85f);
+                PiezaP("Camisa", extra, new Vector3(0, pecho + 0.02f, frente + 0.015f), new Vector3(0.14f, 0.26f, 0.03f), ToonP(Color.white, 0), radio: 0.2f);
+                PiezaP("Moño mesero", extra, new Vector3(0, pecho + 0.15f, frente + 0.03f), new Vector3(0.16f, 0.06f, 0.03f), ToonP(new Color(0.85f, 0.1f, 0.2f), 0), radio: 0.4f);
                 break;
             case Prenda.Chamarra:
-                Pieza("Cierre", extra, new Vector3(0, pecho - 0.05f, frente + 0.005f), new Vector3(0.025f, 0.38f, 0.02f), Toon(new Color(0.8f, 0.8f, 0.85f), 0), radio: 0.4f);
+                PiezaP("Cierre", extra, new Vector3(0, pecho - 0.05f, frente + 0.005f), new Vector3(0.025f, 0.38f, 0.02f), ToonP(new Color(0.8f, 0.8f, 0.85f), 0), radio: 0.4f);
                 break;
             case Prenda.Blusa:
-                Pieza("Escote", extra, new Vector3(0, pecho + 0.1f, frente), new Vector3(0.18f, 0.1f, 0.02f), piel, radio: 0.4f);
+                PiezaP("Escote", extra, new Vector3(0, pecho + 0.1f, frente), new Vector3(0.18f, 0.1f, 0.02f), piel, radio: 0.4f);
                 break;
         }
         if ((look.accesorios & Accesorio.Corbata) != 0)
-            Pieza("Corbata", extra, new Vector3(0, pecho - 0.02f, frente + 0.02f), new Vector3(0.06f, 0.3f, 0.02f), Toon(new Color(0.9f, 0.1f, 0.2f), 0), radio: 0.3f);
+            PiezaP("Corbata", extra, new Vector3(0, pecho - 0.02f, frente + 0.02f), new Vector3(0.06f, 0.3f, 0.02f), ToonP(new Color(0.9f, 0.1f, 0.2f), 0), radio: 0.3f);
         if ((look.accesorios & Accesorio.Mandil) != 0)
-            Pieza("Mandil", extra, new Vector3(0, AltoCadera * al + 0.1f, frente), new Vector3(0.5f, 0.5f, 0.03f), Toon(new Color(0.95f, 0.95f, 0.97f)), radio: 0.2f);
+            PiezaP("Mandil", extra, new Vector3(0, AltoCadera * al + 0.1f, frente), new Vector3(0.5f, 0.5f, 0.03f), ToonP(new Color(0.95f, 0.95f, 0.97f)), radio: 0.2f);
         if ((look.accesorios & Accesorio.Collar) != 0)
             for (int i = 0; i < 7; i++)
             {
                 float a = (i / 6f - 0.5f) * 2.2f;
-                Pieza("Perla", extra, new Vector3(Mathf.Sin(a) * 0.16f, pecho + 0.14f - Mathf.Cos(a) * 0.08f, frente + 0.02f), Vector3.one * 0.045f, Toon(new Color(1f, 0.97f, 0.9f), 0, 0.3f), radio: 0.5f);
+                PiezaP("Perla", extra, new Vector3(Mathf.Sin(a) * 0.16f, pecho + 0.14f - Mathf.Cos(a) * 0.08f, frente + 0.02f), Vector3.one * 0.045f, ToonP(new Color(1f, 0.97f, 0.9f), 0, 0.3f), radio: 0.5f);
             }
         Posar(p, pose);
     }
@@ -374,10 +409,10 @@ public static class Munecos
         var viejo = cabeza.Find("Peinado");
         if (viejo) Object.DestroyImmediate(viejo.gameObject);
         var g = Pivote("Peinado", cabeza, Vector3.zero);
-        var m = Toon(look.pelo);
+        var m = ToonP(look.pelo);
         float w = TamCabeza.x, h = TamCabeza.y, d = TamCabeza.z;
         Transform P(string n, Vector3 pos, Vector3 esc, Material mat = null, Vector3? rot = null, float r = 0.45f) =>
-            Pieza(n, g, pos, esc, mat ? mat : m, rot, r);
+            PiezaP(n, g, pos, esc, mat ? mat : m, rot, r);
 
         switch (look.peinado)
         {
@@ -395,7 +430,7 @@ public static class Munecos
                 break;
             case Peinado.Gorra:
             {
-                var gorra = Toon(look.ropa2.grayscale > 0.5f ? look.ropa2 : new Color(0.95f, 0.3f, 0.25f));
+                var gorra = ToonP(look.ropa2.grayscale > 0.5f ? look.ropa2 : new Color(0.95f, 0.3f, 0.25f));
                 P("Gorra", new Vector3(0, h * 0.42f, -0.01f), new Vector3(w + 0.05f, 0.2f, d + 0.04f), gorra);
                 P("Visera", new Vector3(0, h * 0.36f, d / 2 + 0.1f), new Vector3(w - 0.06f, 0.04f, 0.24f), gorra, r: 0.4f);
                 break;
@@ -423,7 +458,7 @@ public static class Munecos
             case Peinado.ChongoLapiz:
                 P("Pelo", new Vector3(0, h * 0.45f, -0.02f), new Vector3(w + 0.04f, 0.12f, d + 0.04f));
                 P("Chongo", new Vector3(0, h * 0.95f, -0.06f), new Vector3(0.26f, 0.42f, 0.26f), r: 0.5f);
-                P("Lapiz", new Vector3(0.06f, h * 1.05f, -0.06f), new Vector3(0.03f, 0.4f, 0.03f), Toon(new Color(1f, 0.82f, 0.2f), 1.2f), new Vector3(0, 0, -38), 0.3f);
+                P("Lapiz", new Vector3(0.06f, h * 1.05f, -0.06f), new Vector3(0.03f, 0.4f, 0.03f), ToonP(new Color(1f, 0.82f, 0.2f), 1.2f), new Vector3(0, 0, -38), 0.3f);
                 break;
             case Peinado.Coletas:
                 P("Pelo", new Vector3(0, h * 0.45f, -0.02f), new Vector3(w + 0.05f, 0.14f, d + 0.05f));
@@ -459,14 +494,14 @@ public static class Munecos
                 break;
             case Peinado.Gorro:
             {
-                var tejido = Toon(look.ropa2);
+                var tejido = ToonP(look.ropa2);
                 P("Gorro", new Vector3(0, h * 0.42f, -0.01f), new Vector3(w + 0.05f, 0.26f, d + 0.05f), tejido, r: 0.5f);
-                P("Pompon", new Vector3(0, h * 0.75f, -0.01f), Vector3.one * 0.12f, Toon(Color.white), r: 0.5f);
+                P("Pompon", new Vector3(0, h * 0.75f, -0.01f), Vector3.one * 0.12f, ToonP(Color.white), r: 0.5f);
                 break;
             }
             case Peinado.GorroChef:
             {
-                var blanco = Toon(Color.white);
+                var blanco = ToonP(Color.white);
                 P("Banda", new Vector3(0, h * 0.45f, 0), new Vector3(w + 0.04f, 0.1f, d + 0.04f), blanco);
                 P("Gorro chef", new Vector3(0, h * 0.78f, 0), new Vector3(w + 0.12f, 0.32f, d + 0.12f), blanco, r: 0.5f);
                 break;
@@ -479,70 +514,70 @@ public static class Munecos
     {
         var a = look.accesorios;
         float w = TamCabeza.x, h = TamCabeza.y, d = TamCabeza.z;
-        var negro = Toon(new Color(0.06f, 0.06f, 0.08f), 1.2f);
+        var negro = ToonP(new Color(0.06f, 0.06f, 0.08f), 1.2f);
         if ((a & Accesorio.Lentes) != 0)
         {
-            Pieza("Lente", g, new Vector3(-0.1f, 0.03f, d / 2 + 0.03f), new Vector3(0.15f, 0.12f, 0.02f), negro, radio: 0.5f);
-            Pieza("Lente", g, new Vector3(0.1f, 0.03f, d / 2 + 0.03f), new Vector3(0.15f, 0.12f, 0.02f), negro, radio: 0.5f);
-            Pieza("Vidrio", g, new Vector3(-0.1f, 0.03f, d / 2 + 0.042f), new Vector3(0.11f, 0.08f, 0.005f), Toon(new Color(0.8f, 0.92f, 1f), 0), radio: 0.5f);
-            Pieza("Vidrio", g, new Vector3(0.1f, 0.03f, d / 2 + 0.042f), new Vector3(0.11f, 0.08f, 0.005f), Toon(new Color(0.8f, 0.92f, 1f), 0), radio: 0.5f);
+            PiezaP("Lente", g, new Vector3(-0.1f, 0.03f, d / 2 + 0.03f), new Vector3(0.15f, 0.12f, 0.02f), negro, radio: 0.5f);
+            PiezaP("Lente", g, new Vector3(0.1f, 0.03f, d / 2 + 0.03f), new Vector3(0.15f, 0.12f, 0.02f), negro, radio: 0.5f);
+            PiezaP("Vidrio", g, new Vector3(-0.1f, 0.03f, d / 2 + 0.042f), new Vector3(0.11f, 0.08f, 0.005f), ToonP(new Color(0.8f, 0.92f, 1f), 0), radio: 0.5f);
+            PiezaP("Vidrio", g, new Vector3(0.1f, 0.03f, d / 2 + 0.042f), new Vector3(0.11f, 0.08f, 0.005f), ToonP(new Color(0.8f, 0.92f, 1f), 0), radio: 0.5f);
         }
         if ((a & Accesorio.LentesSol) != 0)
-            Pieza("Lentes de sol", g, new Vector3(0, 0.04f, d / 2 + 0.03f), new Vector3(0.42f, 0.1f, 0.03f), negro, radio: 0.4f);
+            PiezaP("Lentes de sol", g, new Vector3(0, 0.04f, d / 2 + 0.03f), new Vector3(0.42f, 0.1f, 0.03f), negro, radio: 0.4f);
         if ((a & Accesorio.Lentes3D) != 0)
         {
-            Pieza("Marco 3D", g, new Vector3(0, 0.04f, d / 2 + 0.03f), new Vector3(0.42f, 0.12f, 0.02f), Toon(Color.white, 1.2f), radio: 0.3f);
-            Pieza("Rojo", g, new Vector3(-0.1f, 0.04f, d / 2 + 0.042f), new Vector3(0.14f, 0.08f, 0.005f), Toon(new Color(1f, 0.2f, 0.2f), 0, 0.6f), radio: 0.4f);
-            Pieza("Azul", g, new Vector3(0.1f, 0.04f, d / 2 + 0.042f), new Vector3(0.14f, 0.08f, 0.005f), Toon(new Color(0.2f, 0.6f, 1f), 0, 0.6f), radio: 0.4f);
+            PiezaP("Marco 3D", g, new Vector3(0, 0.04f, d / 2 + 0.03f), new Vector3(0.42f, 0.12f, 0.02f), ToonP(Color.white, 1.2f), radio: 0.3f);
+            PiezaP("Rojo", g, new Vector3(-0.1f, 0.04f, d / 2 + 0.042f), new Vector3(0.14f, 0.08f, 0.005f), ToonP(new Color(1f, 0.2f, 0.2f), 0, 0.6f), radio: 0.4f);
+            PiezaP("Azul", g, new Vector3(0.1f, 0.04f, d / 2 + 0.042f), new Vector3(0.14f, 0.08f, 0.005f), ToonP(new Color(0.2f, 0.6f, 1f), 0, 0.6f), radio: 0.4f);
         }
         if ((a & Accesorio.Arracadas) != 0)
         {
-            var oro = Toon(new Color(1f, 0.78f, 0.25f), 0, 0.4f);
+            var oro = ToonP(new Color(1f, 0.78f, 0.25f), 0, 0.4f);
             foreach (var lado in new[] { -1f, 1f })
                 for (int i = 0; i < 10; i++)
                 {
                     float t = i / 10f * Mathf.PI * 2;
-                    Pieza("Arracada", g, new Vector3((w / 2 + 0.01f) * lado, -0.18f + Mathf.Sin(t) * 0.06f, 0.02f + Mathf.Cos(t) * 0.06f), Vector3.one * 0.028f, oro, radio: 0.5f);
+                    PiezaP("Arracada", g, new Vector3((w / 2 + 0.01f) * lado, -0.18f + Mathf.Sin(t) * 0.06f, 0.02f + Mathf.Cos(t) * 0.06f), Vector3.one * 0.028f, oro, radio: 0.5f);
                 }
         }
         if ((a & Accesorio.OrejasGato) != 0)
         {
-            Pieza("Diadema", g, new Vector3(0, h * 0.55f, 0.04f), new Vector3(w + 0.04f, 0.04f, 0.06f), negro, radio: 0.4f);
+            PiezaP("Diadema", g, new Vector3(0, h * 0.55f, 0.04f), new Vector3(w + 0.04f, 0.04f, 0.06f), negro, radio: 0.4f);
             foreach (var lado in new[] { -1f, 1f })
             {
-                Pieza("Oreja gato", g, new Vector3(0.15f * lado, h * 0.72f, 0.04f), new Vector3(0.15f, 0.17f, 0.06f), negro, new Vector3(0, 0, -12 * lado), 0.3f, 0.1f);
-                Pieza("Oreja dentro", g, new Vector3(0.15f * lado, h * 0.7f, 0.075f), new Vector3(0.08f, 0.1f, 0.01f), Toon(new Color(1f, 0.55f, 0.7f), 0), new Vector3(0, 0, -12 * lado), 0.3f, 0.1f);
+                PiezaP("Oreja gato", g, new Vector3(0.15f * lado, h * 0.72f, 0.04f), new Vector3(0.15f, 0.17f, 0.06f), negro, new Vector3(0, 0, -12 * lado), 0.3f, 0.1f);
+                PiezaP("Oreja dentro", g, new Vector3(0.15f * lado, h * 0.7f, 0.075f), new Vector3(0.08f, 0.1f, 0.01f), ToonP(new Color(1f, 0.55f, 0.7f), 0), new Vector3(0, 0, -12 * lado), 0.3f, 0.1f);
             }
         }
         if ((a & Accesorio.Mono) != 0)
         {
-            var rosa = Toon(new Color(1f, 0.35f, 0.6f));
-            Pieza("Moño", g, new Vector3(-0.08f, h * 0.6f, 0.05f), new Vector3(0.14f, 0.12f, 0.06f), rosa, new Vector3(0, 0, 20), 0.45f);
-            Pieza("Moño", g, new Vector3(0.08f, h * 0.6f, 0.05f), new Vector3(0.14f, 0.12f, 0.06f), rosa, new Vector3(0, 0, -20), 0.45f);
+            var rosa = ToonP(new Color(1f, 0.35f, 0.6f));
+            PiezaP("Moño", g, new Vector3(-0.08f, h * 0.6f, 0.05f), new Vector3(0.14f, 0.12f, 0.06f), rosa, new Vector3(0, 0, 20), 0.45f);
+            PiezaP("Moño", g, new Vector3(0.08f, h * 0.6f, 0.05f), new Vector3(0.14f, 0.12f, 0.06f), rosa, new Vector3(0, 0, -20), 0.45f);
         }
         if ((a & Accesorio.Flor) != 0)
         {
             for (int i = 0; i < 5; i++)
             {
                 float t = i / 5f * Mathf.PI * 2;
-                Pieza("Petalo", g, new Vector3(w / 2 - 0.02f + Mathf.Cos(t) * 0.06f, h * 0.4f + Mathf.Sin(t) * 0.06f, 0.1f), new Vector3(0.07f, 0.07f, 0.03f), Toon(new Color(1f, 0.45f, 0.6f), 1f), radio: 0.5f);
+                PiezaP("Petalo", g, new Vector3(w / 2 - 0.02f + Mathf.Cos(t) * 0.06f, h * 0.4f + Mathf.Sin(t) * 0.06f, 0.1f), new Vector3(0.07f, 0.07f, 0.03f), ToonP(new Color(1f, 0.45f, 0.6f), 1f), radio: 0.5f);
             }
-            Pieza("Centro", g, new Vector3(w / 2 - 0.02f, h * 0.4f, 0.11f), Vector3.one * 0.05f, Toon(new Color(1f, 0.85f, 0.3f), 0), radio: 0.5f);
+            PiezaP("Centro", g, new Vector3(w / 2 - 0.02f, h * 0.4f, 0.11f), Vector3.one * 0.05f, ToonP(new Color(1f, 0.85f, 0.3f), 0), radio: 0.5f);
         }
         if ((a & Accesorio.Diadema) != 0)
-            Pieza("Diadema", g, new Vector3(0, h * 0.52f, 0.06f), new Vector3(w + 0.05f, 0.05f, 0.08f), Toon(look.ropa2), radio: 0.4f);
+            PiezaP("Diadema", g, new Vector3(0, h * 0.52f, 0.06f), new Vector3(w + 0.05f, 0.05f, 0.08f), ToonP(look.ropa2), radio: 0.4f);
         if ((a & Accesorio.Audifonos) != 0)
         {
-            var aud = Toon(new Color(0.9f, 0.15f, 0.2f));
-            Pieza("Diadema audífonos", g, new Vector3(0, h * 0.56f, 0), new Vector3(w + 0.1f, 0.06f, 0.1f), negro, radio: 0.45f);
-            Pieza("Audífono", g, new Vector3(-w / 2 - 0.04f, 0.02f, 0), new Vector3(0.1f, 0.2f, 0.2f), aud, radio: 0.5f);
-            Pieza("Audífono", g, new Vector3(w / 2 + 0.04f, 0.02f, 0), new Vector3(0.1f, 0.2f, 0.2f), aud, radio: 0.5f);
-            Pieza("Micrófono", g, new Vector3(-0.2f, -0.14f, 0.16f), new Vector3(0.03f, 0.03f, 0.22f), negro, new Vector3(0, 20, 0), 0.5f);
+            var aud = ToonP(new Color(0.9f, 0.15f, 0.2f));
+            PiezaP("Diadema audífonos", g, new Vector3(0, h * 0.56f, 0), new Vector3(w + 0.1f, 0.06f, 0.1f), negro, radio: 0.45f);
+            PiezaP("Audífono", g, new Vector3(-w / 2 - 0.04f, 0.02f, 0), new Vector3(0.1f, 0.2f, 0.2f), aud, radio: 0.5f);
+            PiezaP("Audífono", g, new Vector3(w / 2 + 0.04f, 0.02f, 0), new Vector3(0.1f, 0.2f, 0.2f), aud, radio: 0.5f);
+            PiezaP("Micrófono", g, new Vector3(-0.2f, -0.14f, 0.16f), new Vector3(0.03f, 0.03f, 0.22f), negro, new Vector3(0, 20, 0), 0.5f);
         }
         if ((a & Accesorio.Bigote) != 0)
-            Pieza("Bigote", g, new Vector3(0, -0.07f, d / 2 + 0.02f), new Vector3(0.22f, 0.05f, 0.04f), Toon(look.pelo, 1f), radio: 0.5f);
+            PiezaP("Bigote", g, new Vector3(0, -0.07f, d / 2 + 0.02f), new Vector3(0.22f, 0.05f, 0.04f), ToonP(look.pelo, 1f), radio: 0.5f);
         if ((a & Accesorio.Barba) != 0)
-            Pieza("Barba", g, new Vector3(0, -0.17f, d / 2 - 0.02f), new Vector3(w * 0.8f, 0.16f, 0.1f), Toon(look.pelo, 1.4f), radio: 0.5f);
+            PiezaP("Barba", g, new Vector3(0, -0.17f, d / 2 - 0.02f), new Vector3(w * 0.8f, 0.16f, 0.1f), ToonP(look.pelo, 1.4f), radio: 0.5f);
     }
 
     // ================= AL AZAR =================
