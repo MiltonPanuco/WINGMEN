@@ -8,6 +8,7 @@ public class Mirada : MonoBehaviour
     public Vector3[] centros = new Vector3[2];
     public float radio = 0.055f;
     public Transform objetivo;
+    public bool siempreTeVe;          // ella (y los retratos) sí te ven siempre; los NPCs solo a ratos y de cerca
 
     [Header("Forma (0 a 1)")]
     public float abierto = 0.8f, abiertoDer = -1f, felizAbajo, inclinacion, pupila = 1f;
@@ -45,10 +46,13 @@ public class Mirada : MonoBehaviour
     void Start()
     {
         siguienteParpadeo = Time.time + Random.Range(1f, 4f);
+        semilla = Random.value * 50f;
+        cambioInteres = Time.time + Random.Range(0f, 4f);
         abiertoVis = abierto; abiertoDerVis = abiertoDer >= 0 ? abiertoDer : abierto;
     }
 
     bool rojaPuesta;
+    bool interesado; float cambioInteres, semilla = -1f;
 
     void LateUpdate()
     {
@@ -67,7 +71,19 @@ public class Mirada : MonoBehaviour
 
         // Hacia dónde ve: a la cámara (o a su objetivo), más su desvío
         var o = objetivo ? objetivo : Camara.Activa;
+        // Los NPCs no se quedan viéndote todos: solo si estás cerca, y a ratos (cada quien a su tiempo)
+        if (!objetivo && !siempreTeVe && o)
+        {
+            float d = (o.position - transform.position).sqrMagnitude;
+            if (Time.time > cambioInteres)
+            {
+                interesado = d < 16f && Random.value < 0.35f;
+                cambioInteres = Time.time + (interesado ? Random.Range(1.2f, 2.8f) : Random.Range(3f, 8f));
+            }
+            if (!interesado || d >= 16f) o = null;
+        }
         Vector2 mira = desvio;
+        if (!o) mira += new Vector2(Mathf.PerlinNoise(Time.time * 0.25f + semilla, 0) - 0.5f, (Mathf.PerlinNoise(0, Time.time * 0.2f + semilla) - 0.5f) * 0.5f) * 1.2f;
         if (o)
         {
             var l = transform.InverseTransformPoint(o.position);

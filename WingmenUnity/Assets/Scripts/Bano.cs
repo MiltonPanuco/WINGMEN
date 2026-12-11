@@ -123,6 +123,9 @@ public class Bano : MonoBehaviour
     void Agua(float s) => Tocar(agua);
     void Secador(float s) => Tocar(secador);
     void Descarga() => Tocar(descarga);
+    public void SonarDescarga() => Tocar(descarga);
+    public void SonarSecador() => Tocar(secador);
+    public void SonarAgua() => Tocar(agua);
     void Tocar(AudioClip c) { fuente.clip = c; fuente.volume = 0.55f * Config.Efectos; fuente.Play(); }
 
     static float Borde(float t, float d, float a) => Mathf.Clamp01(t / a) * Mathf.Clamp01((d - t) / 0.25f);

@@ -20,7 +20,8 @@ public static class Antojos
     public static readonly string[] Tiendas = { "la barra del restaurante", "Abarrotes Don Chuy", "la tiendita de la gasolinera", "el puesto de flores de Doña Lupe" };
     public static readonly Vector3[] Mostrador =
     {
-        new Vector3(10.4f, 0, 13.9f), new Vector3(35.5f, 0, 1.1f), new Vector3(24.5f, 0, -27.7f), new Vector3(-3.6f, 0, -1.25f),
+        // La barra, y afuera tres locales a los que se entra: lejos del restaurante para que cueste trabajo
+        new Vector3(10.4f, 0, 13.0f), new Vector3(7.7f, 0, -46.65f), new Vector3(25.5f, 0, -29.05f), new Vector3(-27.05f, 0, -16.3f),
     };
 
     public static readonly Antojo[] Lista =

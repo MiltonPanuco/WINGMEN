@@ -90,13 +90,7 @@ public partial class CitaManager
     void PintarMetas(float W, float H)
     {
         if (metas.Count == 0) return;
-        var r = new Rect(16, 288, 286, 34 + metas.Count * 26);
-        Estilo.Tarjeta(r, Estilo.Crema, 8, 4, 2);
-        Estilo.Rect(new Rect(r.x + 3, r.y + 3, r.width - 6, 26), Estilo.Morado, 6);
-        Estilo.Texto(new Rect(r.x + 12, r.y + 3, r.width - 24, 26), "METAS DEL EQUIPO", 13, Estilo.Crema, TextAnchor.MiddleLeft, true);
-        for (int i = 0; i < metas.Count; i++)
-            Estilo.Texto(new Rect(r.x + 12, r.y + 32 + i * 26, r.width - 24, 24), (metas[i].hecha ? "✓  " : "○  ") + metas[i].texto, 14,
-                         metas[i].hecha ? new Color(0.2f, 0.5f, 0.25f) : Estilo.Tinta, TextAnchor.MiddleLeft, metas[i].hecha);
+        Estilo.Metas(W, MetasTexto(), MetasHechas());
     }
 
     // Para el equipo (va en la foto que se manda por la red)
@@ -249,7 +243,7 @@ public partial class CitaManager
             g = otros[rng.Next(otros.Count)]; leGusta = false;
         }
         Mundo.I.Estado.rocola = g; Mundo.I.Estado.rocolaVez++;
-        AvisoRed($"La rocola se puso a tocar sola: {Mundo.Generos[g]}");
+        AvisoRed($"El DJ se equivocó de disco: {Mundo.Generos[g]}");
         if (leGusta)
         {
             musicaFav = true;

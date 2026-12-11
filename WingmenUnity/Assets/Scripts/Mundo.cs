@@ -142,6 +142,12 @@ public class Mundo : MonoBehaviour
             case "chef_comanda":
                 if (Cerca(quien, Lugares.Refri, 2f)) { var m = Personal.I.ChefComanda(quien); if (m != null) AvisoA(quien, m); }
                 break;
+            case "chef_lavar":
+                if (Cerca(quien, Lugares.Tarja, 2f)) Personal.I.ChefLavar();
+                break;
+            case "chef_emplatar":
+                if (Cerca(quien, Lugares.TablaPicar, 2f)) Personal.I.ChefEmplatar();
+                break;
             case "chef_picar":
                 if (Cerca(quien, Lugares.TablaPicar, 2f)) Personal.I.ChefPicar();
                 break;

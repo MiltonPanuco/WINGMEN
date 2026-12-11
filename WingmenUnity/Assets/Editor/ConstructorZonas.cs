@@ -34,12 +34,12 @@ public static partial class ConstructorEscena
         // Lavabos con su mueble, espejo redondo, jabonera, patito y basurero
         var lavabos = new[]
         {
-            (pos: new Vector3(15.45f, 0, 12.5f), yaw: 90f, lado: 'x', plano: 15.1f, espejo: new Vector3(15.12f, 1.25f, 12.5f)),
-            (pos: new Vector3(21.6f, 0, 10.8f), yaw: 0f, lado: 'z', plano: 10.5f, espejo: new Vector3(21.6f, 1.25f, 10.52f)),
+            (pos: new Vector3(15.45f, 0, 12.5f), yaw: 90f, lado: 'x', plano: 15.1f, espejo: new Vector3(15.12f, 1.42f, 12.5f)),
+            (pos: new Vector3(21.6f, 0, 10.8f), yaw: 0f, lado: 'z', plano: 10.5f, espejo: new Vector3(21.6f, 1.42f, 10.52f)),
         };
         foreach (var l in lavabos)
         {
-            var mueble = ModeloAlto("Bano/cabinet_bathroom", l.pos, l.yaw, 1.0f, t);
+            var mueble = ModeloAlto("Bano/cabinet_bathroom", l.pos, l.yaw, 1.14f, t);   // más alto (antes quedaba muy bajito)
             AlMuro(mueble, l.lado, l.plano);
             Choque(mueble, choques);
             var espejo = ModeloAlto("Bano/mirror", l.espejo, l.yaw, 0.85f, t);
@@ -47,12 +47,13 @@ public static partial class ConstructorEscena
             var bm = Limites(mueble);
             var frente = Quaternion.Euler(0, l.yaw, 0) * Vector3.forward;
             var lado = Quaternion.Euler(0, l.yaw, 0) * Vector3.right;
-            float arriba = Superficie(bm.center + lado * 0.32f + Vector3.up * 2f, bm.max.y - 0.15f);
-            ModeloAlto("Bano/soap_dish_pink", bm.center + lado * 0.36f + new Vector3(0, arriba - bm.center.y, 0), l.yaw, 0.05f, t);
+            // La cubierta del mueble (con la malla real: la caja de choque llega hasta la llave y todo quedaba flotando)
+            float arriba = CubiertaReal(mueble, bm.center + lado * 0.36f + frente * 0.02f, bm.max.y - 0.15f);
             var patito = ModeloAlto("Bano/ducky", bm.center - lado * 0.36f + new Vector3(0, arriba - bm.center.y, 0) + frente * 0.05f, l.yaw + 30, 0.12f, t);
             var cp = NuevaCosa(patito, Cosa.Tipo.Chillido, "Apretar el patito", "", 1.3f, new Vector3(bm.center.x, 0, bm.center.z) + frente * 0.7f - lado * 0.6f);
             cp.pieza = patito.transform;
-            ModeloAlto("Bano/toothbrush_cup_decorated", bm.center - lado * 0.15f + new Vector3(0, arriba - bm.center.y, 0) - frente * 0.15f, l.yaw, 0.16f, t);
+            float arriba2 = CubiertaReal(mueble, bm.center - lado * 0.15f - frente * 0.15f, arriba);
+            ModeloAlto("Bano/toothbrush_cup_decorated", bm.center - lado * 0.15f + new Vector3(0, arriba2 - bm.center.y, 0) - frente * 0.15f, l.yaw, 0.16f, t);
             ModeloAlto("Bano/mat", new Vector3(bm.center.x, 0.03f, bm.center.z) + frente * 0.85f, l.yaw, 0.02f, t);
         }
         foreach (var p in new[] { new Vector3(15.45f, 0, 11.3f), new Vector3(20.85f, 0, 10.85f) })
@@ -67,7 +68,149 @@ public static partial class ConstructorEscena
         ModeloAlto("Bano/toilet_roll_stack", new Vector3(25.6f, 0, 15.5f), 0, 0.35f, t);
         ModeloAlto("Bano/candle", new Vector3(br.center.x, br.max.y, br.center.z - 0.3f), 0, 0.12f, t);
 
+        MingitoriosYPuertas(t);
         Fijar(t);
+    }
+
+    // Cuadros con marco (KayKit, CC0), separados entre sí y lejos de los apliques y de la cabina del DJ
+    static void CuadrosComedor(Transform t)
+    {
+        var g = Grupo("Cuadros", t);
+        var pared = new[]
+        {
+            (m: "Muebles/pictureframe_large_A", p: new Vector3(0.1f, 1.55f, 5.0f), yaw: 90f, alto: 1.0f, lado: 'x', plano: 0.1f),
+            (m: "Muebles/pictureframe_medium", p: new Vector3(0.1f, 1.7f, 8.75f), yaw: 90f, alto: 0.75f, lado: 'x', plano: 0.1f),
+            (m: "Muebles/pictureframe_large_B", p: new Vector3(0.1f, 1.55f, 13.3f), yaw: 90f, alto: 1.0f, lado: 'x', plano: 0.1f),
+            (m: "Muebles/pictureframe_large_A", p: new Vector3(5.75f, 1.6f, 15.9f), yaw: 180f, alto: 0.95f, lado: 'Z', plano: 15.9f),
+            (m: "Muebles/pictureframe_small_A", p: new Vector3(14.9f, 1.75f, 13.9f), yaw: -90f, alto: 0.5f, lado: 'X', plano: 14.9f),
+        };
+        foreach (var c in pared)
+        {
+            var go = ModeloAlto(c.m, c.p, c.yaw, c.alto, g);
+            AlMuro(go, c.lado, c.plano);
+        }
+    }
+
+    // Altura de la cubierta en ese punto, tocando la malla del modelo (no su caja)
+    static float CubiertaReal(GameObject modelo, Vector3 punto, float siNoHay)
+    {
+        var temp = new System.Collections.Generic.List<MeshCollider>();
+        foreach (var mf in modelo.GetComponentsInChildren<MeshFilter>())
+        {
+            var mc = mf.gameObject.AddComponent<MeshCollider>();
+            mc.sharedMesh = mf.sharedMesh;
+            temp.Add(mc);
+        }
+        Physics.SyncTransforms();
+        float y = siNoHay;
+        var desde = new Vector3(punto.x, 3f, punto.z);
+        foreach (var h in Physics.RaycastAll(desde, Vector3.down, 4f))
+            if (temp.Contains(h.collider as MeshCollider)) { y = h.point.y; break; }
+        // RaycastAll no viene ordenado: el más alto de la malla es la cubierta
+        foreach (var h in Physics.RaycastAll(desde, Vector3.down, 4f))
+            if (temp.Contains(h.collider as MeshCollider) && h.point.y > y) y = h.point.y;
+        foreach (var mc in temp) Object.DestroyImmediate(mc);
+        return y;
+    }
+
+    // Mingitorios de porcelana (no cajas), mamparas, puertas de los cubículos y de los baños que abren y cierran,
+    // secadores y dispensadores de toallas que se usan con E.
+    static void MingitoriosYPuertas(Transform t)
+    {
+        var porcelana = Mat("Porcelana", new Color(0.97f, 0.97f, 1f));
+        var hueco = Mat("Porcelana sombra", new Color(0.78f, 0.84f, 0.9f), contorno: 0);
+        var cromo = Mat("Cromo", new Color(0.85f, 0.85f, 0.9f), emision: 0.2f);
+        var pastilla = Mat("Pastilla mingitorio", new Color(0.35f, 0.75f, 1f), contorno: 0);
+        var mampara = Mat("Cubiculo H", new Color(0.5f, 0.7f, 1f));
+        const float muro = 25.9f;   // cara de la pared este del baño de caballeros
+        foreach (var z in new[] { 12f, 13f, 14f })
+        {
+            var g = new GameObject("Mingitorio").transform;
+            g.SetParent(t, false);
+            g.position = new Vector3(muro, 0, z);
+            // Cuerpo ovalado pegado a la pared, la boca más clara y la pastilla azul abajo
+            var cuerpo = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            cuerpo.name = "Cuerpo mingitorio"; cuerpo.transform.SetParent(g, false);
+            cuerpo.transform.position = new Vector3(muro - 0.12f, 0.86f, z);
+            cuerpo.transform.localScale = new Vector3(0.34f, 0.36f, 0.4f);
+            cuerpo.GetComponent<Renderer>().sharedMaterial = porcelana;
+            var boca = Esfera("Boca mingitorio", new Vector3(muro - 0.27f, 0.8f, z), 1f, hueco, g, false);
+            boca.transform.localScale = new Vector3(0.06f, 0.42f, 0.26f);
+            var p = Esfera("Pastilla", new Vector3(muro - 0.25f, 0.62f, z), 1f, pastilla, g, false);
+            p.transform.localScale = new Vector3(0.05f, 0.03f, 0.08f);
+            // Tubo y fluxómetro cromados, con su palanca
+            Cilindro("Tubo", new Vector3(muro - 0.07f, 1.36f, z), 0.04f, 0.3f, cromo, g, false);
+            var valv = Cilindro("Fluxometro", new Vector3(muro - 0.12f, 1.52f, z), 0.08f, 0.14f, cromo, g, false);
+            valv.transform.rotation = Quaternion.Euler(0, 0, 90);
+            Cilindro("Tubo pared", new Vector3(muro - 0.05f, 1.52f, z), 0.04f, 0.1f, cromo, g, false).transform.rotation = Quaternion.Euler(0, 0, 90);
+            var palanca = Caja("Palanca", new Vector3(muro - 0.2f, 1.48f, z + 0.06f), new Vector3(0.025f, 0.025f, 0.12f), cromo, g, false);
+            var c = NuevaCosa(g.gameObject, Cosa.Tipo.Chillido, "Jalarle al mingitorio", "", 1.2f, new Vector3(muro - 0.65f, 0, z));
+            c.pieza = palanca.transform;
+            c.sonido = "descarga";
+        }
+        // Mamparas entre mingitorios
+        foreach (var z in new[] { 11.5f, 12.5f, 13.5f, 14.5f })
+            Caja("Mampara", new Vector3(muro - 0.3f, 1.05f, z), new Vector3(0.6f, 0.9f, 0.04f), mampara, t);
+
+        // Puertas de los cubículos: frente fijo + puerta con bisagra (empiezan abiertas)
+        var madera = Mat("Puerta baño", new Color(0.36f, 0.22f, 0.16f));
+        for (int i = 0; i < Lugares.Inodoros.Length; i++)
+        {
+            var w = Lugares.Inodoros[i];
+            var col = Mat(i < 3 ? "Cubiculo" : "Cubiculo H", i < 3 ? new Color(1f, 0.6f, 0.75f) : new Color(0.5f, 0.7f, 1f));
+            const float zf = 14.2f;
+            Caja("Frente cubiculo", new Vector3(w.x + 0.455f, 1.05f, zf), new Vector3(0.47f, 1.7f, 0.04f), col, t);
+            var bis = new GameObject("Puerta cubiculo").transform;
+            bis.SetParent(t, false);
+            bis.position = new Vector3(w.x - 0.66f, 0, zf);
+            var hoja = Caja("Hoja", new Vector3(w.x - 0.66f + 0.235f + 0.21f, 1.05f, zf), new Vector3(0.88f, 1.62f, 0.035f), col, bis);
+            hoja.transform.position = bis.position + new Vector3(0.44f, 1.05f, 0);
+            Caja("Jaladera", bis.position + new Vector3(0.8f, 1.05f, -0.03f), new Vector3(0.03f, 0.14f, 0.03f), cromo, bis, false);
+            Caja("Jaladera", bis.position + new Vector3(0.8f, 1.05f, 0.03f), new Vector3(0.03f, 0.14f, 0.03f), cromo, bis, false);
+            var cp = NuevaCosa(bis.gameObject, Cosa.Tipo.Bisagra, "Abrir la puerta", "Cerrar la puerta", 1.0f, new Vector3(w.x - 0.1f, 0, zf - 0.55f));
+            cp.pieza = bis; cp.eje = Vector3.up; cp.angulo = 90f; cp.prendidaAlInicio = true;
+        }
+
+        // Puertas de entrada de cada baño (cerradas; abren hacia adentro)
+        foreach (var (x0, dama) in new[] { (17.02f, true), (23.02f, false) })
+        {
+            var bis = new GameObject(dama ? "Puerta baño damas" : "Puerta baño caballeros").transform;
+            bis.SetParent(t, false);
+            bis.position = new Vector3(x0, 0, 10.4f);
+            var hoja = Caja("Hoja", bis.position + new Vector3(0.48f, 1.18f, 0), new Vector3(0.94f, 2.34f, 0.05f), madera, bis);
+            var col = dama ? Mat("Rosa baño", new Color(1f, 0.35f, 0.65f), emision: 1.4f) : Mat("Azul baño", new Color(0.25f, 0.55f, 1f), emision: 1.4f);
+            foreach (var lado in new[] { -1f, 1f })
+            {
+                Caja("Placa empuje", bis.position + new Vector3(0.78f, 1.1f, lado * 0.03f), new Vector3(0.1f, 0.3f, 0.01f), cromo, bis, false);
+                Caja("Zoclo puerta", bis.position + new Vector3(0.48f, 0.12f, lado * 0.03f), new Vector3(0.9f, 0.2f, 0.01f), cromo, bis, false);
+                Caja("Franja puerta", bis.position + new Vector3(0.48f, 1.75f, lado * 0.03f), new Vector3(0.9f, 0.04f, 0.01f), col, bis, false);
+            }
+            var cp = NuevaCosa(bis.gameObject, Cosa.Tipo.Bisagra, "Abrir la puerta", "Cerrar la puerta", 1.35f, new Vector3(x0 + 0.48f, 0, 10.4f));
+            cp.pieza = bis; cp.eje = Vector3.up; cp.angulo = -100f;
+        }
+
+        // Secadores de manos (redondeados, con boquilla) y dispensadores de toallas de papel
+        foreach (var (pared, haciaAdentro, aparato) in new[] { (15.1f, 1f, Lugares.Secadores[0].aparato), (25.9f, -1f, Lugares.Secadores[1].aparato) })
+        {
+            var cuerpo = Caja("Secador", new Vector3(pared + haciaAdentro * 0.09f, aparato.y + 0.02f, aparato.z), new Vector3(0.18f, 0.26f, 0.3f), Mat("Secador", new Color(0.95f, 0.95f, 0.97f)), t, false);
+            Caja("Frente secador", new Vector3(pared + haciaAdentro * 0.185f, aparato.y + 0.05f, aparato.z), new Vector3(0.01f, 0.12f, 0.22f), cromo, t, false);
+            Cilindro("Boquilla", new Vector3(pared + haciaAdentro * 0.12f, aparato.y - 0.15f, aparato.z), 0.07f, 0.1f, cromo, t, false);
+        }
+        foreach (var (pos, frente) in new[] { (new Vector3(15.1f, 1.35f, 11.55f), Vector3.right), (new Vector3(22.55f, 1.35f, 10.5f), Vector3.forward) })
+        {
+            var g = new GameObject("Toallas de papel").transform;
+            g.SetParent(t, false);
+            g.SetPositionAndRotation(pos + frente * 0.07f, Quaternion.LookRotation(frente));
+            var caja = Caja("Dispensador", g.position, new Vector3(0.3f, 0.38f, 0.14f), Mat("Secador", Color.white), g, false);
+            caja.transform.rotation = g.rotation;
+            var ventana = Caja("Ventanita", g.position + frente * 0.071f + Vector3.up * 0.06f, new Vector3(0.12f, 0.12f, 0.005f), Mat("Porcelana sombra", Color.gray), g, false);
+            ventana.transform.rotation = g.rotation;
+            var hojita = Caja("Toalla", g.position + frente * 0.05f - Vector3.up * 0.22f, new Vector3(0.2f, 0.08f, 0.005f), Mat("Toallas", new Color(0.92f, 0.92f, 0.95f)), g, false);
+            hojita.transform.rotation = g.rotation;
+            var c = NuevaCosa(g.gameObject, Cosa.Tipo.Chillido, "Sacar una toalla", "", 1.1f, new Vector3(pos.x, 0, pos.z) + frente * 0.6f);
+            c.pieza = hojita.transform;
+            c.sonido = "papel";
+        }
     }
 
     // ================= COMEDOR =================
@@ -82,25 +225,30 @@ public static partial class ConstructorEscena
         for (int i = 0; i < macetas.Length; i++)
             Choque(ModeloAlto(i % 2 == 0 ? "Muebles/cactus_medium_A" : "Bano/plant", macetas[i], Random.Range(0, 360), i % 2 == 0 ? 1.1f : 0.8f, t), choques);
 
-        // Lámparas que se prenden y apagan: una de pie junto a la pared y dos en la barra
-        var lamparas = new[]
+        // Lámparas colgantes de vidrio sobre la barra; el apagador está en la orilla de la barra
+        var vidrio = Mat("Vidrio ambar", new Color(1f, 0.6f, 0.25f), emision: 1.6f, contorno: 0);
+        var negro = Mat("Metal oscuro", new Color(0.15f, 0.13f, 0.17f));
+        var colgantes = Grupo("Colgantes barra", t);
+        Renderer focoMedio = null; var otros = new System.Collections.Generic.List<Renderer>();
+        foreach (var x in new[] { 8.2f, 10.4f, 12.6f })
         {
-            (nombre: "Muebles/lamp_standing", pos: new Vector3(0.55f, 0, 7.9f), alto: 1.65f),
-            (nombre: "Muebles/lamp_table", pos: new Vector3(7.25f, 1.15f, 14.85f), alto: 0.45f),
-            (nombre: "Muebles/lamp_table", pos: new Vector3(13.55f, 1.15f, 14.85f), alto: 0.45f),
-        };
-        foreach (var l in lamparas)
-        {
-            var lampara = ModeloAlto(l.nombre, l.pos, 0, l.alto, t);
-            var b = Limites(lampara);
-            var f = Esfera("Foco", new Vector3(b.center.x, b.max.y - b.size.y * 0.22f, b.center.z), b.size.x * 0.35f, foco, lampara.transform, false);
-            f.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            var punto = l.pos.y > 0.5f ? new Vector3(l.pos.x, 0, 14.0f) : new Vector3(l.pos.x + 0.5f, 0, l.pos.z);
-            var c = NuevaCosa(lampara, Cosa.Tipo.Luz, "Prender la lámpara", "Apagar la lámpara", 1.3f, punto);
-            c.foco = f.GetComponent<Renderer>();
-            c.prendidaAlInicio = true;
-            if (l.pos.y < 0.5f) Choque(lampara, choques);
+            Cilindro("Cable colgante", new Vector3(x, 2.95f, 14.2f), 0.012f, 1.1f, negro, colgantes, false);
+            Cilindro("Casquillo", new Vector3(x, 2.37f, 14.2f), 0.07f, 0.08f, negro, colgantes, false);
+            var v = Esfera("Globo colgante", new Vector3(x, 2.2f, 14.2f), 1f, vidrio, colgantes, false);
+            v.transform.localScale = new Vector3(0.26f, 0.32f, 0.26f);
+            v.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (x == 10.4f) focoMedio = v.GetComponent<Renderer>(); else otros.Add(v.GetComponent<Renderer>());
         }
+        var luzBarra = new GameObject("Luz colgantes").AddComponent<Light>();
+        luzBarra.transform.SetParent(colgantes, false);
+        luzBarra.transform.position = new Vector3(10.4f, 2f, 14.2f);
+        luzBarra.type = LightType.Point; luzBarra.color = new Color(1f, 0.7f, 0.4f); luzBarra.intensity = 1.6f; luzBarra.range = 5f;
+        var apagador = Caja("Apagador barra", new Vector3(13.95f, 1.3f, 15.88f), new Vector3(0.1f, 0.14f, 0.03f), Mat("Placa baño", Color.black), colgantes, false);
+        var cl = NuevaCosa(colgantes.gameObject, Cosa.Tipo.Luz, "Apagar las luces de la barra", "Apagar las luces de la barra", 1.3f, new Vector3(13.9f, 0, 15.1f));
+        cl.texto = "Prender las luces de la barra";
+        cl.luz = luzBarra; cl.foco = focoMedio; cl.focosExtra = otros.ToArray(); cl.prendidaAlInicio = true;
+
+        CuadrosComedor(t);
         Fijar(t);
     }
 
@@ -108,16 +256,20 @@ public static partial class ConstructorEscena
     // Faroles de KayKit (el brazo hacia la calle) que se pueden apagar; sólo algunos con luz de verdad
     static void FarolesModelos(Transform t, (Vector3 p, bool luz)[] faroles)
     {
-        var foco = Mat("Foco", new Color(1f, 0.85f, 0.55f), emision: 3f, contorno: 0);
+        var foco = Mat("Foco farol", new Color(1f, 0.88f, 0.62f), emision: 1.4f, contorno: 0);
         foreach (var (p, conLuz) in faroles)
         {
             // Hacia dónde queda la calle desde este farol
-            Vector3 brazo = p.z > -2f ? Vector3.back : p.x < -10f ? Vector3.left : p.x > 25f ? Vector3.right : p.z < -32f ? Vector3.back : Vector3.forward;
+            Vector3 brazo = p.z > -2f ? Vector3.back : p.x < -22f ? Vector3.right : p.x > 38f ? Vector3.left : p.z < -40f ? Vector3.forward
+                          : p.x < -10f ? Vector3.left : p.x > 25f ? Vector3.right : p.z < -32f ? Vector3.back : Vector3.forward;
             float yaw = YawDesdeX(brazo);   // el brazo del modelo apunta a +x
             var farol = ModeloAlto("Ciudad/streetlight", p, yaw, 4.6f, t);
             var b = Limites(farol);
             var punta = new Vector3(b.center.x, b.max.y - 0.25f, b.center.z) + Vector3.Scale(brazo, b.extents) - brazo * 0.25f;
-            var f = Esfera("Foco", punta, 0.32f, foco, farol.transform, false);
+            // El foco cuelga del modelo (que está escalado): su tamaño se corrige para que mida 18 cm de verdad
+            var f = Esfera("Foco", punta, 1f, foco, farol.transform, false);
+            float k = 1f / farol.transform.lossyScale.x;
+            f.transform.localScale = new Vector3(0.2f, 0.1f, 0.2f) * k;
             f.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var c = NuevaCosa(farol, Cosa.Tipo.Luz, "Prender el farol", "Apagar el farol", 1.1f, new Vector3(p.x, 0, p.z));
             c.foco = f.GetComponent<Renderer>();
@@ -136,17 +288,25 @@ public static partial class ConstructorEscena
     static int cualEdificio;
     static Transform grupoEdificios;
 
-    static void EdificioModelo(Transform t, Vector3 pos, Vector3 frente, float escala, bool bajo)
+    static Bounds EdificioModelo(Transform t, Vector3 pos, Vector3 frente, float escala, bool bajo, float linea = float.NaN)
     {
         if (!grupoEdificios) grupoEdificios = Grupo("Edificios modelos", t);
         t = grupoEdificios;
         var lista = bajo ? edificiosBajos : edificiosAltos;
         var nombre = lista[cualEdificio++ % lista.Length];
         var e = Modelo("Ciudad/" + nombre, pos, Quaternion.LookRotation(frente).eulerAngles.y, Vector3.one * escala, t);
-        Choque(e, t);
         var b = Limites(e);
+        if (!float.IsNaN(linea))
+        {
+            // Que el frente no se meta a la banqueta: si se pasa de la línea, se recorre para atrás
+            float cara = frente.z > 0.5f ? b.max.z : frente.z < -0.5f ? -b.min.z : frente.x > 0.5f ? b.max.x : -b.min.x;
+            float limite = frente.z > 0.5f || frente.x > 0.5f ? linea : -linea;
+            if (cara > limite) { e.transform.position -= frente.normalized * (cara - limite); b = Limites(e); }
+        }
+        Choque(e, t);
         if (!bajo && cualEdificio % 2 == 0)
             ModeloAlto("Ciudad/watertower", new Vector3(b.center.x + 1.2f, b.max.y, b.center.z - 0.8f), 0, 2.6f, t);
+        return b;
     }
 
     static void CalleModelos(Transform raiz)
@@ -155,7 +315,7 @@ public static partial class ConstructorEscena
         var choques = Grupo("Choques calle", t);
 
         // Hidrantes que echan agua con E
-        foreach (var p in new[] { new Vector3(4f, 0, -0.3f), new Vector3(-12f, 0, -8.8f), new Vector3(29.7f, 0, -27f) })
+        foreach (var p in new[] { new Vector3(4f, 0, -0.3f), new Vector3(-12f, 0, -11.05f), new Vector3(29.75f, 0, -27f) })
         {
             var h = ModeloAlto("Ciudad/firehydrant", p, 0, 0.75f, t);
             Choque(h, choques);
@@ -167,18 +327,15 @@ public static partial class ConstructorEscena
             c.fuerzaChorro = 5f;
         }
         // Botes de basura y contenedor en el callejón
-        foreach (var p in new[] { new Vector3(-3f, 0, -0.3f), new Vector3(25f, 0, -0.3f), new Vector3(5f, 0, -8.9f), new Vector3(29.7f, 0, -12f) })
+        // (pocos y pegados a la pared: los de media banqueta y el que quedó en la calle se quitaron)
+        foreach (var p in new[] { new Vector3(25.6f, 0, -0.3f), new Vector3(9f, 0, -11.1f), new Vector3(29.75f, 0, -12.2f) })
             Choque(ModeloAlto("Parque/pp_trashcan", p, 0, 0.85f, t), choques);
         var cont = ModeloAlto("Ciudad/dumpster", new Vector3(27.1f, 0, 13.5f), 90, 1.25f, t);
         Choque(cont, choques);
         ModeloAlto("Ciudad/box_A", new Vector3(27.2f, 0, 11.6f), 15, 0.45f, t);
         ModeloAlto("Ciudad/box_B", new Vector3(27.3f, 0, 11.1f), -10, 0.4f, t);
         // Semáforos en las esquinas de la avenida
-        foreach (var (p, yaw) in new[] { (new Vector3(-14.4f, 0, -1.2f), 90f), (new Vector3(30.4f, 0, -1.2f), -90f), (new Vector3(-14.4f, 0, -9.6f), 90f), (new Vector3(30.4f, 0, -9.6f), -90f) })
-            Choque(ModeloAlto("Ciudad/trafficlight_A", p, yaw, 3.3f, t), choques);
-        // Arbustos frente a las casas de la avenida
-        foreach (var x in new[] { -11f, -7f, -19f, -15f })
-            ModeloAlto("Ciudad/bush", new Vector3(x, 0, 0.6f), Random.Range(0, 360), 0.9f, t);
+        SemaforosYCruces(t, choques);
         Fijar(t);
         if (grupoEdificios) Fijar(grupoEdificios);
     }
@@ -258,6 +415,7 @@ public static partial class ConstructorEscena
             var farol = ModeloAlto("Parque/pp_street_lantern", p, 0, 3.2f, g);
             var b = Limites(farol);
             var f = Esfera("Foco", new Vector3(b.center.x, b.max.y - 0.55f, b.center.z), 0.3f, foco, farol.transform, false);
+            f.transform.localScale = Vector3.one * 0.24f / farol.transform.lossyScale.x;
             f.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var cl = NuevaCosa(farol, Cosa.Tipo.Luz, "Prender el farol", "Apagar el farol", 1.1f, new Vector3(p.x, 0, p.z));
             cl.foco = f.GetComponent<Renderer>();

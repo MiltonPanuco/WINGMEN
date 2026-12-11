@@ -26,7 +26,7 @@ public static class Config
         Efectos = PlayerPrefs.GetFloat("cfg_efectos", 0.8f);
         Sensibilidad = PlayerPrefs.GetFloat("cfg_sensibilidad", 2f);
         PantallaCompleta = PlayerPrefs.GetInt("cfg_completa", 0) == 1;
-        Calidad = PlayerPrefs.GetInt("cfg_calidad", 2);
+        Calidad = PlayerPrefs.GetInt("cfg_calidad", Application.isMobilePlatform ? 0 : 1);
         GananciaMicro = PlayerPrefs.GetFloat("cfg_ganancia", 1.5f);
         Subtitulos = PlayerPrefs.GetInt("cfg_subs", 1) == 1;
         VozReal = PlayerPrefs.GetInt("cfg_vozreal", 1) == 1;
@@ -98,6 +98,24 @@ public static class Config
     {
         int i = System.Array.IndexOf(QualitySettings.names, NivelesUnity[Mathf.Clamp(Calidad, 0, 2)]);
         if (i >= 0) QualitySettings.SetQualityLevel(i, true);
+
+        // Sin sincronía vertical: con ella, cuando el juego baja de 60 se va a 30 de golpe y se siente "pegado".
+        // En su lugar, un tope a la frecuencia de la pantalla.
+        QualitySettings.vSyncCount = 0;
+        int hz = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
+        Application.targetFrameRate = Application.isMobilePlatform ? 60 : Mathf.Clamp(hz, 60, 144);
+
+        // Los tres niveles comparten el mismo asset de URP: lo caro (antialias, resolución, sombras, luces) se ajusta aquí
+        if (Application.isEditor) return;
+        if (!(UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset urp)) return;
+        bool movil = Application.isMobilePlatform;
+        switch (Mathf.Clamp(Calidad, 0, 2))
+        {
+            case 0: urp.msaaSampleCount = 1; urp.renderScale = movil ? 0.7f : 0.85f; urp.shadowDistance = movil ? 12f : 18f; urp.maxAdditionalLightsCount = 4; break;
+            case 1: urp.msaaSampleCount = movil ? 1 : 2; urp.renderScale = movil ? 0.8f : 1f; urp.shadowDistance = movil ? 18f : 26f; urp.maxAdditionalLightsCount = 6; break;
+            default: urp.msaaSampleCount = movil ? 2 : 4; urp.renderScale = movil ? 0.9f : 1f; urp.shadowDistance = movil ? 22f : 35f; urp.maxAdditionalLightsCount = 8; break;
+        }
+        Debug.Log($"WINGMEN-CALIDAD: {NombresCalidad[Mathf.Clamp(Calidad, 0, 2)]} · msaa {urp.msaaSampleCount} · escala {urp.renderScale} · sombras {urp.shadowDistance} m · tope {Application.targetFrameRate} fps");
     }
 
     static void AplicarPantalla()
@@ -166,21 +184,15 @@ public class PanelConfig : MonoBehaviour
         GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
         float W = Screen.width / escala, H = 720;
 
-        Rect(new Rect(0, 0, W, H), new Color(0.05f, 0.02f, 0.06f, 0.7f), 0);
-        var p = new Rect(W / 2 - 320, H / 2 - 340, 640, 680);
-        Rect(new Rect(p.x + 6, p.y + 8, p.width, p.height), new Color(0, 0, 0, 0.45f), 22);
-        Rect(p, new Color(0.16f, 0.07f, 0.15f, 0.98f), 22);
-        Rect(new Rect(p.x, p.y, p.width, 70), new Color(0.85f, 0.15f, 0.4f), 22);
-        Rect(new Rect(p.x, p.y + 48, p.width, 22), new Color(0.85f, 0.15f, 0.4f), 0);
-        Texto(new Rect(p.x + 30, p.y, p.width - 60, 70), "<b>Configuración</b>", 28, Color.white, TextAnchor.MiddleLeft, Fuentes.Titulo);
+        Ui.Velo(W, H, 0.7f);
+        var p = new Rect(W / 2 - 330, H / 2 - 344, 660, 688);
+        if (Ui.Panel(p, "Configuración", null, true)) { Cerrar(); return; }
 
         float y = p.y + 84, x = p.x + 40, ancho = p.width - 80;
         float v;
         // Pestañas
         string[] pest = { "General", "Micrófono y voz", "Controles", "Privacidad" };
-        float anchoP = ancho / pest.Length;
-        for (int i = 0; i < pest.Length; i++)
-            if (Boton(new Rect(x + i * anchoP, y, anchoP - 8, 36), pest[i], pestana == i ? new Color(0.85f, 0.15f, 0.4f) : new Color(1, 1, 1, 0.1f), 15)) pestana = i;
+        pestana = Ui.Pestanas(new Rect(x, y, ancho, 40), pest, pestana);
         y += 58;
 
         if (pestana == 0)
@@ -202,7 +214,8 @@ public class PanelConfig : MonoBehaviour
             Fila(ref y, x, ancho, "Subtítulos", Config.Subtitulos, Config.SetSubtitulos);
             Texto(new Rect(x, y, 260, 40), "Tu nombre", 18, Color.white, TextAnchor.MiddleLeft);
             var estiloCampo = new GUIStyle(GUI.skin.textField) { fontSize = 18, alignment = TextAnchor.MiddleLeft };
-            estiloCampo.normal.textColor = estiloCampo.focused.textColor = Color.white;
+            estiloCampo.normal.textColor = estiloCampo.focused.textColor = Estilo.Tinta;
+            estiloCampo.normal.background = estiloCampo.focused.background = estiloCampo.hover.background = Estilo.Blanco;
             string n = GUI.TextField(new Rect(x + ancho - 260, y, 260, 40), Config.Nombre, 16, estiloCampo);
             if (n != Config.Nombre) Config.SetNombre(n);
             y += 50;
@@ -218,7 +231,7 @@ public class PanelConfig : MonoBehaviour
             float nivel = Voz.I ? Mathf.Clamp01(Voz.I.Nivel * 12f) : 0;
             Texto(new Rect(x, y, 200, 26), "Habla para probar:", 15, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleLeft);
             var barra = new Rect(x + 150, y + 6, ancho - 260, 16);
-            Rect(barra, new Color(1, 1, 1, 0.1f), 8);
+            Rect(barra, new Color(0.12f, 0.07f, 0.1f, 0.12f), 8);
             Rect(new Rect(barra.x, barra.y, barra.width * nivel, barra.height), nivel > 0.15f ? new Color(0.3f, 0.85f, 0.45f) : new Color(0.6f, 0.6f, 0.6f), 8);
             Rect(new Rect(barra.x + barra.width * 0.144f, barra.y - 3, 2, barra.height + 6), new Color(1, 0.8f, 0.3f), 0);  // umbral para "hablando"
             if (Boton(new Rect(x + ancho - 100, y - 4, 100, 34), "Reintentar", new Color(1, 1, 1, 0.12f), 14)) Voz.I?.Reintentar();
@@ -313,8 +326,8 @@ public class PanelConfig : MonoBehaviour
         if (Boton(new Rect(x + 180, by, 190, 46), "Repetir tutorial", new Color(1, 1, 1, 0.12f), 16)) { CitaManager.ReiniciarTutorial(); avisoIa = "Listo: el tutorial vuelve a salir."; }
         if (Boton(new Rect(x + ancho - 150, by, 150, 46), "<b>Listo</b>", new Color(0.85f, 0.15f, 0.4f))) Cerrar();
         bool enPartida = Red.I && Red.I.Modo != ModoJuego.Ninguno;
-        Texto(new Rect(p.x, p.yMax + 8, p.width, 24), enPartida ? "F1 o ESC para cerrar" : "ESC para cerrar", 13,
-              new Color(1, 1, 1, 0.55f), TextAnchor.MiddleCenter);
+        Estilo.Texto(new Rect(p.x, p.yMax + 6, p.width, 22), enPartida ? "F1 o ESC para cerrar" : "ESC para cerrar", 13,
+              new Color(1, 1, 1, 0.7f), TextAnchor.MiddleCenter);
     }
 
     // Barra deslizante dibujada a mano para que combine con el resto del menú.
@@ -326,10 +339,11 @@ public class PanelConfig : MonoBehaviour
         Texto(new Rect(r.x, r.y - 4, r.width, 28), porcentaje ? Mathf.RoundToInt(valor * 100) + "%" : valor.ToString("0.0"),
               15, new Color(1f, 0.8f, 0.9f), TextAnchor.MiddleRight);
         var pista = new Rect(r.x, r.y + 28, r.width, 10);
-        Rect(pista, new Color(1, 1, 1, 0.12f), 5);
-        Rect(new Rect(pista.x, pista.y, pista.width * t, pista.height), new Color(1f, 0.45f, 0.7f), 5);
+        Rect(pista, new Color(0.12f, 0.07f, 0.1f, 0.12f), 5);
+        Rect(new Rect(pista.x, pista.y, pista.width * t, pista.height), Estilo.Rosa, 5);
         var bolita = new Rect(pista.x + pista.width * t - 11, pista.y - 6, 22, 22);
         Rect(bolita, Color.white, 11);
+        GUI.DrawTexture(bolita, blanco, ScaleMode.StretchToFill, true, 0, Estilo.Vino, 2.5f, 11);
 
         var e = Event.current;
         var zona = new Rect(pista.x - 10, pista.y - 12, pista.width + 20, pista.height + 24);
@@ -373,7 +387,7 @@ public class PanelConfig : MonoBehaviour
             botonAntes[i] = p;
             if (i >= 12 && !p) continue;   // los botones raros solo se ven si se presionan
             var b = new Rect(bx, by, 52, 26);
-            GUI.color = p ? new Color(0.55f, 0.95f, 0.6f) : new Color(1, 1, 1, 0.12f);
+            GUI.color = p ? new Color(0.3f, 0.75f, 0.4f) : new Color(0, 0, 0, 0.08f);
             GUI.DrawTexture(b, Texture2D.whiteTexture);
             GUI.color = Color.white;
             Texto(b, i < nombres.Length ? nombres[i] : "b" + i, 12, p ? Color.black : Color.white, TextAnchor.MiddleCenter);
@@ -388,7 +402,7 @@ public class PanelConfig : MonoBehaviour
             if (Mathf.Abs(v) > 0.5f && Mathf.Abs(ejeAntes[i]) <= 0.5f) Debug.Log($"WINGMEN-MANDO: eje {Mando.Ejes[i]} = {v:0.00}");
             ejeAntes[i] = v;
             var b = new Rect(r.x + i * (w + 6), by, w, 40);
-            GUI.color = new Color(1, 1, 1, 0.1f); GUI.DrawTexture(b, Texture2D.whiteTexture);
+            GUI.color = new Color(0, 0, 0, 0.07f); GUI.DrawTexture(b, Texture2D.whiteTexture);
             GUI.color = new Color(0.55f, 0.95f, 0.6f);
             float c = b.center.x, largo = v * b.width / 2;
             GUI.DrawTexture(new Rect(Mathf.Min(c, c + largo), b.y + 22, Mathf.Abs(largo), 16), Texture2D.whiteTexture);
@@ -397,14 +411,15 @@ public class PanelConfig : MonoBehaviour
         }
     }
 
+    // Botones con el kit (Ui): el color viejo dice qué tipo de botón es
     bool Boton(Rect r, string texto, Color c, int tam = 18)
     {
-        bool encima = r.Contains(Event.current.mousePosition);
-        Rect(r, encima ? Color.Lerp(c, Color.white, 0.2f) : c, 10);
-        Texto(r, texto, tam, Color.white, TextAnchor.MiddleCenter);
-        bool clic = Estilo.Clic(r);
-        if (clic) Sonidos.I?.Pop();
-        return clic;
+        texto = texto.Replace("<b>", "").Replace("</b>", "");
+        Ui.Tipo t = c.a < 0.5f ? Ui.Tipo.Suave
+                  : c.g > 0.5f && c.r < 0.4f ? Ui.Tipo.Exito
+                  : c.b > 0.6f && c.r < 0.5f ? Ui.Tipo.Azul
+                  : Ui.Tipo.Principal;
+        return Ui.Boton(r, texto, t);
     }
 
     void Rect(Rect r, Color c, float radio) =>
@@ -412,6 +427,9 @@ public class PanelConfig : MonoBehaviour
 
     void Texto(Rect r, string t, int tam, Color c, TextAnchor a, Font fuente = null)
     {
+        if (c.r > 0.9f && c.g > 0.9f && c.b > 0.9f) c = new Color(Estilo.Tinta.r, Estilo.Tinta.g, Estilo.Tinta.b, Mathf.Min(1f, c.a + 0.1f));
+        else if (c.r > 0.9f && c.g > 0.7f) c = Estilo.Vino;
+        t = t.Replace("#8CF0A0", "#2E8B47").Replace("#FF9CA8", "#C0283F").Replace("#7CFC9A", "#2E8B47").Replace("#FFFFFF88", "#00000088");
         estilo.font = fuente ? fuente : Fuentes.Texto;
         // En el celular Fuentes.Titulo ya es Inter SemiBold (sin negrita falsa) y el tamaño se ajusta a Inter
         estilo.fontStyle = fuente == Fuentes.Titulo && !Estilo.FuentesPropias ? FontStyle.Bold : FontStyle.Normal;

@@ -102,6 +102,8 @@ public partial class CitaManager : MonoBehaviour
     readonly Dictionary<TipoIni, int> iniUsos = new Dictionary<TipoIni, int>();
     readonly HashSet<Ocurrencia> iniUsadas = new HashSet<Ocurrencia>();
     bool bebidaServida; float platicaListo;
+    string porDecir;          // lo que escribiste mientras ella hablaba: se dice en cuanto se calla
+    TouchScreenKeyboard teclado;   // en el celular: el teclado del sistema
 
     // Baño
     public bool Fuera { get; private set; }
@@ -161,6 +163,11 @@ public partial class CitaManager : MonoBehaviour
 
             case Estado.Cita:
                 EntradaCita();
+                if (porDecir != null && libre && !iniOcupado && !GalanEscribiendo && !Fuera && Time.time > platicaListo)
+                {
+                    var t = porDecir; porDecir = null;
+                    Dicho(t);
+                }
                 RevisarMetas();
                 RevisarAntojo();
                 RevisarImpostor();
@@ -191,7 +198,7 @@ public partial class CitaManager : MonoBehaviour
         subQuien = subTexto = wingman = ""; wingmanHasta = 0;
         pasoActual = null; mostrarOpciones = ventanaAsentir = asintioAhora = ellaMirando = false;
         menuAbierto = celularAbierto = alertaActiva = false;
-        libre = iniOcupado = Fuera = bebidaServida = false; iniMenu = 0;
+        libre = iniOcupado = Fuera = bebidaServida = false; iniMenu = 0; porDecir = null;
         cartaEnMesa = esperandoCarta = false;
         if (cartaObj) { Destroy(cartaObj); cartaObj = null; }
         iniUsos.Clear(); iniUsadas.Clear();
@@ -216,7 +223,7 @@ public partial class CitaManager : MonoBehaviour
         estado = Estado.Explorando;
         JugadorFPS.BloquearCursor(true);
         // Un paso afuera y a un lado de la puerta (en la puerta misma pasaba la gente a través de ti)
-        if (jugador && !jugador.Sentado) jugador.Teletransportar(new Vector3(12.4f, 0.1f, -3.4f), Quaternion.Euler(0, 22f, 0));
+        if (jugador && !jugador.Sentado) jugador.Teletransportar(new Vector3(12.4f, 0.1f, -1.2f), Quaternion.Euler(0, 22f, 0));
         Mundo.I?.NuevaCita(exp);
         Wingman($"Ya llegó {pj.nombre}. Entra al restaurante y siéntate en la mesa de la vela.", 8f);
         AlEmpezar?.Invoke();
@@ -229,6 +236,10 @@ public partial class CitaManager : MonoBehaviour
         Vector3 a = jugador.transform.position, b = Manejo.I.volante.position;
         return Mathf.Abs(a.y - b.y) < 1.5f && Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z)) < 1.2f;
     }
+
+    // El Galán caminando: la E es de la cita sólo junto a su silla o al volante; lo demás lo atiende Interaccion
+    public bool Paseando => estado == Estado.Explorando || (estado == Estado.Cita && Fuera);
+    public bool EGuardada => estado == Estado.Explorando ? (CercaDelAsiento() || CercaDelVolante()) : CercaDelAsiento();
 
     bool CercaDelAsiento()
     {
@@ -816,7 +827,12 @@ public partial class CitaManager : MonoBehaviour
             return;
         }
         if (OidoGalan.Tiene(n, "bano", "ahorita vengo", "ahorita regreso", "con permiso")) { IrAlBano(); return; }
-        if (!libre || iniOcupado) { Aviso("Espera a que termine de hablar", Color.gray); return; }
+        if (!libre || iniOcupado || Time.time <= platicaListo)
+        {
+            porDecir = texto;
+            Aviso("Se lo dices en cuanto termine de hablar", Color.gray);
+            return;
+        }
 
         for (int c = 0; c < Iniciativas.PalabrasVoz.Length; c++)
         {
@@ -835,7 +851,7 @@ public partial class CitaManager : MonoBehaviour
         }
 
         // Platicar de lo que sea en un momento libre también cuenta (poquito)
-        if (Time.time > platicaListo && texto.Trim().Length > 1)
+        if (texto.Trim().Length > 1)
         {
             platicaListo = Time.time + 6f;
             StartCoroutine(Platicar(texto));
@@ -953,10 +969,31 @@ public partial class CitaManager : MonoBehaviour
             dy = 30;
         }
         var campo = new Rect(r.x + 16, r.y + 24 + dy, r.width - 32, 44);
-        GUI.SetNextControlName("galan");
-        mensajeGalan = GUI.TextField(campo, mensajeGalan, 120, campoTexto);
+        if (Tactil.Activo)
+        {
+            if (teclado == null)
+                teclado = TouchScreenKeyboard.Open(mensajeGalan ?? "", TouchScreenKeyboardType.Default, false, false, false, false, $"Dile algo a {pj.nombre}", 120);
+            if (teclado != null)
+            {
+                mensajeGalan = teclado.text ?? "";
+                if (mensajeGalan.Length > 120) mensajeGalan = mensajeGalan.Substring(0, 120);
+                if (ev.type == EventType.Repaint)
+                {
+                    if (teclado.status == TouchScreenKeyboard.Status.Done) escribirPendiente = 1;
+                    else if (teclado.status == TouchScreenKeyboard.Status.Canceled) escribirPendiente = -1;
+                }
+            }
+            GUI.Box(campo, GUIContent.none, campoTexto);
+            Estilo.Texto(new Rect(campo.x + 10, campo.y, campo.width - 20, campo.height), mensajeGalan.Length > 0 ? mensajeGalan : "<i>Toca aquí para escribir…</i>", 18, Estilo.Tinta, TextAnchor.MiddleLeft);
+            if (Estilo.Clic(campo) && teclado != null && !teclado.active) teclado.active = true;
+        }
+        else
+        {
+            GUI.SetNextControlName("galan");
+            mensajeGalan = GUI.TextField(campo, mensajeGalan, 120, campoTexto);
+            GUI.FocusControl("galan");
+        }
         Estilo.Rect(campo, Estilo.Tinta, 4, 1.5f);
-        GUI.FocusControl("galan");
 
         Estilo.Texto(new Rect(r.x + 18, r.y + 78 + dy, 330, 40), $"{mensajeGalan.Length}/120  ·  lo que digas cuenta como tu respuesta", 13, new Color(0.3f, 0.2f, 0.2f, 0.75f), TextAnchor.MiddleLeft);
         var cancelar = new Rect(r.xMax - 336, r.y + 76 + dy, 150, 42);
@@ -975,6 +1012,7 @@ public partial class CitaManager : MonoBehaviour
     {
         GalanEscribiendo = false;
         GUIUtility.keyboardControl = 0;
+        if (teclado != null) { teclado.active = false; teclado = null; }
         var m = (mensajeGalan ?? "").Replace('\n', ' ').Trim();
         mensajeGalan = "";
         Debug.Log($"WINGMEN-ESCRIBIR: {(decir ? "dijo" : "canceló")} «{m}»");
@@ -1294,10 +1332,10 @@ public partial class CitaManager : MonoBehaviour
             bool manejando = Manejo.I && Manejo.I.Manejando;
             if (!manejando) Texto(new Rect(W / 2 - 4, H / 2 - 10, 20, 20), "+", 18, Color.white);
             string que = manejando ? null : CercaDelAsiento() ? "Sentarte con ella" : CercaDelVolante() ? "Manejar la Van" : null;
-            if (que != null) { float w = Estilo.Ancho(que, 14, true) + 60; Estilo.Ficha(W / 2 - w / 2, H / 2 + 44, "E", que, true); }
+            if (que != null) Estilo.Accion(W / 2, H / 2 + 40, que);
             var fichas = Tactil.Activo ? (manejando ? new (string, string)[0] : new[] { ("E", "Usar") })
                        : manejando ? new[] { ("W/S", "Acelerar / frenar"), ("A/D", "Dar vuelta"), ("E", "Bajarte") }
-                                   : new[] { ("WASD", "Caminar"), ("SHIFT", "Correr"), ("E", "Usar") };
+                                   : Estilo.Ayuda() ? new[] { ("WASD", "Caminar"), ("SHIFT", "Correr"), ("E", "Usar") } : new (string, string)[0];
             float yF = H - 40;
             for (int i = fichas.Length - 1; i >= 0; i--) { Estilo.Ficha(W - 18, yF, fichas[i].Item1, fichas[i].Item2, false, true); yF -= 30; }
         }
@@ -1344,70 +1382,139 @@ public partial class CitaManager : MonoBehaviour
     // Un tablero de corcho con "expedientes": foto instantánea de cada cita (su muñeco de verdad),
     // nombre en cinta, su manía y qué tan paciente es. Al pasar el ratón, la ficha se endereza y se levanta.
     int elegidaEncima = -1; float elegidaDesde;
+    int eleccion, eleccionDir = 1; float eleccionDesde = -10f;
+
+    // La tarjeta de perfil: foto grande arriba con el nombre encima, y abajo cómo es (paciencia, rapidez y sus gustos)
+    void TarjetaCita(Rect r, Personaje x, bool grande, float alfa)
+    {
+        var colAntes = GUI.color; GUI.color = new Color(1, 1, 1, alfa);
+        Estilo.Rect(new Rect(r.x, r.y + 6, r.width, r.height), new Color(0, 0, 0, 0.3f), 20);
+        Estilo.Rect(r, Color.white, 20);
+        var foto = new Rect(r.x, r.y, r.width, r.height * 0.6f);
+        Estilo.Rect(foto, Color.Lerp(x.look.ropa, Estilo.Crema, 0.45f), 20);
+        if (Retratos.Fotos.TryGetValue(x.id, out var tex) && tex) GUI.DrawTexture(foto, tex, ScaleMode.ScaleAndCrop, true, 0, GUI.color, 0, 20);
+        // Sombra abajo de la foto para que se lea el nombre
+        for (int k = 0; k < 10; k++)
+            Estilo.Rect(new Rect(foto.x, foto.yMax - 70 + k * 7, foto.width, 7), new Color(0, 0, 0, 0.05f * k), 0);
+        int tamNombre = grande ? 30 : 20;
+        Estilo.Texto(new Rect(foto.x + 18, foto.yMax - (grande ? 48 : 36), foto.width - 30, grande ? 38 : 28), x.nombre, tamNombre, Color.white, TextAnchor.MiddleLeft, true);
+        if (!grande) { GUI.color = colAntes; return; }
+        float y = foto.yMax + 14;
+        // Paciencia y tiempo
+        Estilo.Texto(new Rect(r.x + 18, y, 90, 18), "PACIENCIA", 11, new Color(0.5f, 0.4f, 0.45f), TextAnchor.MiddleLeft, true);
+        int pac = Mathf.Clamp(Mathf.RoundToInt(x.paciencia / 20f), 1, 5);
+        for (int k = 0; k < 5; k++) Estilo.Rect(new Rect(r.x + 100 + k * 16, y + 4, 11, 11), k < pac ? Estilo.Rosa : new Color(0, 0, 0, 0.1f), 6);
+        Estilo.Texto(new Rect(r.xMax - 150, y, 132, 18), $"contesta en {x.tiempo:0} s", 12, new Color(0.5f, 0.4f, 0.45f), TextAnchor.MiddleRight, true);
+        y += 26;
+        // Gustos como etiquetas
+        var gustos = new System.Collections.Generic.List<string>();
+        if (x.humor >= 7) gustos.Add("Ama los chistes"); else if (x.humor <= 4) gustos.Add("Seria");
+        if (x.amaAnimales) gustos.Add("Ama los animales");
+        if (x.sarcastica) gustos.Add("Sarcástica");
+        if (x.mamaIgual) gustos.Add("Independiente");
+        if (x.cursi.q >= 3) gustos.Add("Romántica"); else if (x.cursi.q < 0) gustos.Add("Odia lo cursi");
+        float gx = r.x + 18;
+        foreach (var g in gustos)
+        {
+            float w = Estilo.Ancho(g, 12, true) + 18;
+            if (gx + w > r.xMax - 18) break;
+            Estilo.Rect(new Rect(gx, y, w, 22), new Color(1f, 0.42f, 0.6f, 0.14f), 11);
+            Estilo.Texto(new Rect(gx, y, w, 22), g, 12, Estilo.Vino, TextAnchor.MiddleCenter, true);
+            gx += w + 6;
+        }
+        if (gustos.Count > 0) y += 30;
+        Estilo.Texto(new Rect(r.x + 18, y, r.width - 36, r.yMax - y - 10), x.descripcion, 13, Estilo.Tinta, TextAnchor.UpperLeft, false);
+        GUI.color = colAntes;
+    }
 
     void PintarEleccion(float W, float H)
     {
         PintaMicro = enLinea;   // en línea, el micrófono se ve en la tarjeta "Tu equipo"
         if (!Retratos.Listos && ella) StartCoroutine(Retratos.Tomar(ella));
-        Estilo.Rect(new Rect(0, 0, W, H), new Color(0.42f, 0.27f, 0.17f));
-        // Textura de corcho: puntitos fijos
-        var rnd = new System.Random(7);
-        for (int k = 0; k < 260; k++)
-            Estilo.Rect(new Rect((float)rnd.NextDouble() * W, (float)rnd.NextDouble() * H, 3, 3), new Color(0.3f, 0.18f, 0.1f, 0.5f), 1.5f);
-        Estilo.Rect(new Rect(0, 0, W, H), new Color(0, 0, 0, 0.18f));
-
-        // Título en letrero
-        var tit = new Rect(W / 2 - 330, 14, 660, 64);
-        var m0 = GUI.matrix; GUIUtility.RotateAroundPivot(-1f, tit.center);
-        Estilo.Tarjeta(tit, Estilo.Vino, 6, 6, 3);
-        Estilo.Texto(new Rect(tit.x, tit.y + 4, tit.width, 36), "¿CON QUIÉN ES TU CITA A CIEGAS?", 30, Estilo.Mostaza, TextAnchor.MiddleCenter, true);
-        Estilo.Texto(new Rect(tit.x, tit.y + 38, tit.width, 20), "Cada una tiene sus gustos, sus manías y sus preguntas", 14, Estilo.Crema, TextAnchor.MiddleCenter, true);
-        GUI.matrix = m0;
-
-        int n = Datos.Orden.Length, columnas = Mathf.Max(5, Mathf.CeilToInt(n / 3f));
-        float ancho = Mathf.Min(214f, (W - 60) / columnas - 18), alto = 176;
-        float x0 = W / 2 - (columnas * (ancho + 18) - 18) / 2, y0 = 96;
+        // ===== Estilo "app de citas": fondo de noche, una tarjeta grande con foto, las vecinas a los lados y caritas abajo =====
+        for (int k = 0; k < 24; k++)
+            Estilo.Rect(new Rect(0, H * k / 24f, W, H / 24f + 1), Color.Lerp(new Color(0.16f, 0.05f, 0.2f), new Color(0.42f, 0.07f, 0.2f), k / 23f));
+        // Lucecitas (bokeh) que suben despacio
+        var rnd = new System.Random(11);
+        for (int k = 0; k < 26; k++)
+        {
+            float bx = (float)rnd.NextDouble() * W, vel = 6 + (float)rnd.NextDouble() * 14, tam = 6 + (float)rnd.NextDouble() * 26;
+            float by = Mathf.Repeat((float)rnd.NextDouble() * H - Time.unscaledTime * vel, H + 40) - 20;
+            Estilo.Rect(new Rect(bx, by, tam, tam), new Color(1f, 0.55f, 0.7f, 0.05f + (float)rnd.NextDouble() * 0.08f), tam / 2);
+        }
+        int n = Datos.Orden.Length;
+        if (eleccion < 0 || eleccion >= n) eleccion = 0;
         var raton = Event.current.mousePosition;
-        int encima = -1;
+        bool libre = !PanelProgreso.Abierto && !PanelConfig.Abierto;
+
+        Estilo.Texto(new Rect(0, 22, W, 20), "ESTA NOCHE", 13, Estilo.Rosa, TextAnchor.MiddleCenter, true);
+        Estilo.Texto(new Rect(0, 40, W, 38), "Elige tu cita a ciegas", 30, Color.white, TextAnchor.MiddleCenter, true);
+
+        // Navegar: flechas del teclado, los botones redondos o tocando a las vecinas
+        void Mover(int d) { eleccionDir = d; eleccion = (eleccion + d + n) % n; eleccionDesde = Time.unscaledTime; Sonidos.I?.Papel(); }
+        if (libre && (Teclas.Abajo(KeyCode.RightArrow) || Teclas.Abajo(KeyCode.D))) Mover(1);
+        if (libre && (Teclas.Abajo(KeyCode.LeftArrow) || Teclas.Abajo(KeyCode.A))) Mover(-1);
+
+        float anim = Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.unscaledTime - eleccionDesde) / 0.22f));
+        float cx = W / 2;
+        var card = new Rect(cx - 180 + (1 - anim) * eleccionDir * 60, 92, 360, 424);
+        // Vecinas: más chicas, de lado y medio transparentes
+        for (int lado = -1; lado <= 1; lado += 2)
+        {
+            int vi = (eleccion + lado + n) % n;
+            var vr = new Rect(cx + lado * 330 - 120, 150, 240, 300);
+            var mv = GUI.matrix;
+            GUIUtility.RotateAroundPivot(lado * 5f, vr.center);
+            TarjetaCita(vr, Datos.Personajes[Datos.Orden[vi]], false, 0.55f);
+            GUI.matrix = mv;
+            if (libre && Clic(vr)) { Mover(lado); return; }
+        }
+        TarjetaCita(card, Datos.Personajes[Datos.Orden[eleccion]], true, Mathf.Lerp(0.4f, 1f, anim));
+        foreach (var (lado, txt) in new[] { (-1, "‹"), (1, "›") })
+        {
+            var b = new Rect(cx + lado * 232 - 24, 280, 48, 48);
+            bool sobre = b.Contains(raton);
+            Estilo.Rect(new Rect(b.x, b.y + 3, b.width, b.height), new Color(0, 0, 0, 0.25f), 24);
+            Estilo.Rect(b, sobre ? Estilo.Mostaza : Color.white, 24);
+            Estilo.Texto(new Rect(b.x, b.y - 3, b.width, b.height), txt, 30, Estilo.Vino, TextAnchor.MiddleCenter, true);
+            if (libre && Clic(b)) { Mover(lado); return; }
+        }
+
+        // Elegir (corazón) y sorpresa
+        var x = Datos.Personajes[Datos.Orden[eleccion]];
+        var bElegir = new Rect(cx - 180, 530, 250, 52);
+        var bAzar = new Rect(cx + 80, 530, 100, 52);
+        if (Ui.Boton(bElegir, "♥  Salir con " + x.nombre, Ui.Tipo.Principal, null, false, libre) || (libre && (Teclas.Abajo(KeyCode.Return) || Teclas.Abajo(KeyCode.KeypadEnter))))
+        { Sonidos.I?.Papel(); Debug.Log($"WINGMEN-CITA: t={Time.unscaledTime:0.00} elegiste a {x.nombre}"); Empezar(x.id); return; }
+        if (Ui.Boton(bAzar, "Sorpresa", Ui.Tipo.Secundario, null, false, libre)) { Empezar(Datos.Orden[Random.Range(0, n)]); return; }
+
+        // Caritas de todas abajo
+        float paso = Mathf.Min(54, (W - 80) / n);
+        float tx = cx - paso * n / 2;
         for (int i = 0; i < n; i++)
         {
-            var r = new Rect(x0 + (i % columnas) * (ancho + 18), y0 + (i / columnas) * (alto + 14), ancho, alto);
-            if (r.Contains(raton)) encima = i;
+            var p = Datos.Personajes[Datos.Orden[i]];
+            var c = new Rect(tx + i * paso + (paso - 44) / 2, 606, 44, 44);
+            bool sel = i == eleccion, sobre = c.Contains(raton);
+            if (sel) Estilo.Rect(new Rect(c.x - 4, c.y - 4, c.width + 8, c.height + 8), Estilo.Mostaza, 26);
+            Estilo.Rect(c, Color.Lerp(p.look.ropa, Color.white, 0.5f), 22);
+            if (Retratos.Fotos.TryGetValue(p.id, out var ft) && ft) GUI.DrawTexture(c, ft, ScaleMode.ScaleAndCrop, true, 0, Color.white, 0, 22);
+            if (!sel) Estilo.Rect(c, new Color(0.16f, 0.05f, 0.2f, sobre ? 0.05f : 0.35f), 22);
+            if (libre && i != eleccion && Clic(c)) { eleccionDir = i > eleccion ? 1 : -1; eleccion = i; eleccionDesde = Time.unscaledTime; Sonidos.I?.Papel(); return; }
         }
-        if (encima != elegidaEncima) { elegidaEncima = encima; elegidaDesde = Time.time; if (encima >= 0) Sonidos.I?.Papel(); }
 
-        // Primero las demás, al final la que está bajo el ratón (encima de todo)
-        for (int pasada = 0; pasada < 2; pasada++)
-            for (int i = 0; i < n; i++)
-            {
-                if ((i == encima) != (pasada == 1)) continue;
-                var x = Datos.Personajes[Datos.Orden[i]];
-                var r = new Rect(x0 + (i % columnas) * (ancho + 18), y0 + (i / columnas) * (alto + 14), ancho, alto);
-                bool sobre = i == encima;
-                float t = sobre ? Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.time - elegidaDesde) / 0.15f)) : 0;
-                float giro = Mathf.Lerp(((i * 37) % 7 - 3) * 0.9f, 0, t);
-                var m = GUI.matrix;
-                GUIUtility.ScaleAroundPivot(Vector2.one * (1f + 0.06f * t), r.center);
-                GUIUtility.RotateAroundPivot(giro, r.center);
-                Ficha(r, x, sobre);
-                GUI.matrix = m;
-                if (sobre && Clic(r)) { Sonidos.I?.Papel(); Debug.Log($"WINGMEN-CITA: t={Time.unscaledTime:0.00} elegiste a {x.nombre}"); Empezar(x.id); return; }
-            }
-
-        // Abajo: botón de cita sorpresa y la nota de cómo se juega
-        float yb = y0 + 3 * (alto + 14) + 2;
-        var azar = new Rect(W - 330, H - 60, 310, 46);
-        bool enAzar = azar.Contains(raton);
-        Estilo.Tarjeta(azar, enAzar ? Estilo.Mostaza : Estilo.Rosa, 23, 5, 3);
-        Estilo.Texto(azar, "¡CITA SORPRESA!  <size=14>(al azar)</size>", 21, Estilo.Tinta, TextAnchor.MiddleCenter, true);
-        if (Clic(azar)) { Empezar(Datos.Orden[Random.Range(0, Datos.Orden.Length)]); return; }
-
-        // Arriba a la izquierda: tu carrera (ahorros, reputación) y el botón de mejoras
-        var carrera = new Rect(16, 16, 230, 70);
+        // Arriba a la izquierda: regresar, y tu carrera (ahorros, reputación) con el botón de mejoras
+        if (libre && Ui.BotonRegresar(new Vector2(14, 28), null, true))
+        {
+            Debug.Log("WINGMEN-CITA: regresar al menú desde elegir cita");
+            Red.I.VolverAlMenu();
+            return;
+        }
+        var carrera = new Rect(64, 22, 200, 52);
         bool enCarrera = carrera.Contains(raton);
-        Estilo.Tarjeta(carrera, enCarrera ? Estilo.Mostaza : Estilo.Crema, 10, 4, 2);
-        Estilo.Texto(new Rect(carrera.x + 12, carrera.y + 6, carrera.width - 24, 24), $"Ahorros <b>${Progreso.Ahorros:N0}</b>  ·  Rep. <b>{Progreso.Reputacion}</b>", 14, Estilo.Tinta, TextAnchor.MiddleLeft);
-        Estilo.Texto(new Rect(carrera.x + 12, carrera.y + 34, carrera.width - 24, 28), "<b>U</b>  Mejoras y ropa", 16, Estilo.Vino, TextAnchor.MiddleLeft, true);
+        Estilo.Rect(carrera, enCarrera ? new Color(1, 1, 1, 0.22f) : new Color(1, 1, 1, 0.12f), 14);
+        Estilo.Texto(new Rect(carrera.x + 14, carrera.y + 4, carrera.width - 24, 22), $"${Progreso.Ahorros:N0}  ·  Rep. {Progreso.Reputacion}", 14, Color.white, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(carrera.x + 14, carrera.y + 25, carrera.width - 24, 20), "Mejoras y ropa  (U)", 12, Estilo.Mostaza, TextAnchor.MiddleLeft, true);
         if (Clic(carrera)) { PanelProgreso.Abrir(); }
 
         // Arriba a la derecha: quién está en la sala y quién ya dijo "listo"
@@ -1436,14 +1543,13 @@ public partial class CitaManager : MonoBehaviour
             if (compas > 0) Estilo.Texto(new Rect(sala.x + 12, sala.y + 30, 230, altoNombres), nombres.ToString(), 13, Estilo.Tinta, TextAnchor.UpperLeft, false);
         }
 
-        var nota = new Rect(20, H - 62, W - 370, 50);
-        Estilo.Tarjeta(nota, new Color(1f, 0.96f, 0.6f), 3, 4, 0);
-        Estilo.Texto(new Rect(nota.x + 14, nota.y + 4, nota.width - 28, nota.height - 8),
+        var nota = new Rect(20, H - 50, W - 40, 44);
+        Estilo.Texto(new Rect(nota.x, nota.y, nota.width, nota.height),
             (enLinea ? $"Llegas con <b>${Progreso.DineroInicial}</b>. Tu equipo está en la Van y en el restaurante: escúchalos.   " +
                        (Red.I.CodigoSala != "" ? "Código de sala: <b>" + Red.I.CodigoSala + "</b>" : "Tu IP: <b>" + string.Join("  ", Red.IPsLocales()) + "</b>") :
                        $"Llegas con <b>${Progreso.DineroInicial}</b>. Te ayuda un Wingman por el audífono, pero no siempre alcanza a oír.") +
             "\nEn la mesa: 1-4 o en voz alta para responder · ENTER escribirle · I iniciativa · M carta · TAB celular",
-            13, Estilo.Tinta, TextAnchor.MiddleCenter, false);
+            11, new Color(1, 1, 1, 0.55f), TextAnchor.MiddleCenter, false);
     }
 
     void Ficha(Rect r, Personaje x, bool sobre)
@@ -1499,65 +1605,96 @@ public partial class CitaManager : MonoBehaviour
         return Time.time < c.hasta ? c.delta : 0;
     }
 
+    // Marcador de la cita: tarjeta limpia arriba a la izquierda. Lo importante (química) grande;
+    // paciencia y sospecha lado a lado; abajo las red flags y la cartera.
     void PintarMedidores()
     {
         if (pj == null) return;
-        var antes = GUI.matrix;
-        var r = new Rect(16, 14, 286, 214);
-        GUIUtility.RotateAroundPivot(-1.2f, r.center);
-        Estilo.Tarjeta(r, Estilo.Crema, 10, 6, 3);
+        if (Estilo.Compacto)
+        {
+            // Tira de iconos: química, paciencia, sospecha, red flags y dinero
+            var datos = new (Color c, string v, string ico)[]
+            {
+                (Estilo.Rojo, $"{q}", "♥"),
+                (Estilo.Turquesa, $"{p}", "PAC"),
+                (s >= 70 ? Color.Lerp(Estilo.Morado, Estilo.Rojo, 0.5f + Mathf.Sin(Time.time * 8f) * 0.5f) : Estilo.Morado, $"{s}", "SOS"),
+                (rf > 0 ? Estilo.Rojo : new Color(0.6f, 0.55f, 0.58f), $"{rf}/5", "RF"),
+                (Estilo.Verde, $"${dinero}", null),
+            };
+            float ancho = 6 + 34;
+            foreach (var d in datos) ancho += Estilo.AnchoDato(d.v, d.ico);
+            var t = new Rect(16, 14, ancho, 34);
+            Estilo.Rect(new Rect(t.x, t.y + 2, t.width, t.height), new Color(0, 0, 0, 0.18f), 17);
+            Estilo.Rect(t, new Color(1f, 0.98f, 0.95f, 0.94f), 17);
+            float x = t.x + 6;
+            foreach (var d in datos) x += Estilo.DatoCompacto(x, t.y + 2, d.c, d.v, d.ico);
+            Estilo.BotonPlegar(new Rect(t.xMax - 30, t.y + 6, 22, 22));
+            return;
+        }
+        var r = new Rect(16, 14, 286, 212);
+        Ui.SombraSuave(r, 16, 0.8f);
+        Estilo.Rect(r, Ui.Fondo, 16);
         // Encabezado
-        Estilo.Rect(new Rect(r.x + 3, r.y + 3, r.width - 6, 30), Estilo.Vino, 8);
-        Estilo.Texto(new Rect(r.x + 14, r.y + 3, r.width - 28, 30), $"CITA CON {pj.nombre.ToUpper()}", 17, Estilo.Mostaza, TextAnchor.MiddleLeft, true);
-        Estilo.Texto(new Rect(r.x + 14, r.y + 3, r.width - 28, 30), $"Nº {System.Array.IndexOf(Datos.Orden, pj.id) + 1}", 13, Estilo.Crema, TextAnchor.MiddleRight, true);
+        var cab = new Rect(r.x, r.y, r.width, 38);
+        Estilo.Rect(cab, Estilo.Vino, 16);
+        Estilo.Rect(new Rect(r.x, r.y + 22, r.width, 16), Estilo.Vino);
+        Estilo.Texto(new Rect(r.x + 16, r.y, r.width - 80, 38), $"Cita con {pj.nombre}", 18, Estilo.Crema, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 16, r.y, r.width - 56, 38), $"Nº {System.Array.IndexOf(Datos.Orden, pj.id) + 1}", 13, Estilo.Mostaza, TextAnchor.MiddleRight, true);
+        Estilo.BotonPlegar(new Rect(r.xMax - 32, r.y + 8, 22, 22), true);
 
-        // Química: el corazón grande
-        float latido = 1f + Mathf.Max(0, Mathf.Sin(Time.time * (2f + q / 30f))) * 0.08f;
-        var corazon = new Rect(r.x + 10, r.y + 38, 58, 54);
+        // Química: corazón que late, número grande y barra continua
+        float latido = 1f + Mathf.Max(0, Mathf.Sin(Time.time * (2f + q / 30f))) * 0.1f;
+        var corazon = new Rect(r.x + 12, r.y + 46, 34, 34);
         var m2 = GUI.matrix; GUIUtility.ScaleAroundPivot(Vector2.one * latido, corazon.center);
-        Estilo.Texto(new Rect(corazon.x + 2, corazon.y + 3, corazon.width, corazon.height), "♥", 54, Estilo.Tinta, TextAnchor.MiddleCenter);
-        Estilo.Texto(corazon, "♥", 54, Color.Lerp(Estilo.CremaOscura, Estilo.Rojo, q / 100f), TextAnchor.MiddleCenter);
+        Estilo.Texto(corazon, "♥", 32, Color.Lerp(Estilo.CremaOscura, Estilo.Rojo, 0.35f + q / 150f), TextAnchor.MiddleCenter);
         GUI.matrix = m2;
-        Estilo.Texto(new Rect(r.x + 74, r.y + 38, 120, 22), "QUÍMICA", 14, Estilo.Tinta, TextAnchor.MiddleLeft, true);
-        Estilo.Texto(new Rect(r.x + 150, r.y + 32, 120, 34), $"{q}", 30, Estilo.Rojo, TextAnchor.MiddleRight, true);
-        Estilo.Segmentos(new Rect(r.x + 76, r.y + 66, r.width - 92, 14), q / 100f, Estilo.Rojo, 10);
-        // El +10 va pegado a la izquierda del número (antes tenía lugar fijo y se encimaba con 2 cifras)
-        float finDelta = r.x + 270 - Estilo.Ancho($"{q}", 30, true) - 6;
-        PintarDelta(new Rect(finDelta - 44, r.y + 38, 44, 22), Delta("q", q));
+        Estilo.Texto(new Rect(r.x + 50, r.y + 46, 120, 20), "QUÍMICA", 13, Ui.TextoSuave, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 50, r.y + 62, 160, 22), q >= 75 ? "¡Le encantas!" : q >= 50 ? "Va bien" : q >= 25 ? "Tibia" : "Se está enfriando", 14, Estilo.Tinta, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x + 150, r.y + 44, r.width - 166, 40), $"{q}", 34, Estilo.Rojo, TextAnchor.MiddleRight, true);
+        float finDelta = r.xMax - 16 - Estilo.Ancho($"{q}", 34, true) - 6;
+        PintarDelta(new Rect(finDelta - 44, r.y + 52, 44, 22), Delta("q", q));
+        Barra(new Rect(r.x + 14, r.y + 90, r.width - 28, 12), q / 100f, Estilo.Rojo);
 
-        Medidor(new Rect(r.x + 14, r.y + 96, r.width - 30, 30), "PACIENCIA", p, Estilo.Turquesa, Delta("p", p), false);
-        Medidor(new Rect(r.x + 14, r.y + 128, r.width - 30, 30), "SOSPECHA", s, Estilo.Morado, Delta("s", s), true);
+        // Paciencia y sospecha, lado a lado
+        float mitad = (r.width - 28 - 14) / 2f;
+        Medidor(new Rect(r.x + 14, r.y + 114, mitad, 32), "Paciencia", p, Estilo.Turquesa, Delta("p", p), false);
+        Medidor(new Rect(r.x + 14 + mitad + 14, r.y + 114, mitad, 32), "Sospecha", s, Estilo.Morado, Delta("s", s), true);
+        Estilo.Rect(new Rect(r.x + 14, r.y + 156, r.width - 28, 1), Ui.Linea);
 
-        // Red flags: banderitas
-        Estilo.Texto(new Rect(r.x + 14, r.y + 162, 100, 20), "RED FLAGS", 13, Estilo.Tinta, TextAnchor.MiddleLeft, true);
+        // Red flags: cinco puntitos
+        Estilo.Texto(new Rect(r.x + 14, r.y + 162, 90, 22), "Red flags", 13, Ui.TextoSuave, TextAnchor.MiddleLeft, true);
         for (int i = 0; i < 5; i++)
         {
-            float x = r.x + 104 + i * 22, y = r.y + 160;
-            bool puesta = i < rf;
-            Estilo.Texto(new Rect(x - 2, y - 4, 24, 28), "⚑", 22, puesta ? Estilo.Rojo : new Color(0, 0, 0, 0.18f), TextAnchor.MiddleCenter);
+            var d = new Rect(r.x + 92 + i * 18, r.y + 167, 12, 12);
+            Estilo.Rect(d, i < rf ? Estilo.Rojo : new Color(0.12f, 0.07f, 0.1f, 0.14f), 6);
         }
-        if (rf >= 3) Estilo.Texto(new Rect(r.x + 214, r.y + 160, 70, 22), "¡OJO!", 13, Estilo.Rojo, TextAnchor.MiddleLeft, true);
+        if (rf >= 3) Estilo.Texto(new Rect(r.x + 186, r.y + 162, 80, 22), "¡OJO!", 13, Estilo.Rojo, TextAnchor.MiddleLeft, true);
 
-        // La cartera (un billete)
-        var b = new Rect(r.x + 12, r.y + 186, 128, 22);
-        Estilo.Rect(b, Estilo.Verde, 4); Estilo.Rect(b, Estilo.Tinta, 4, 2f);
-        Estilo.Texto(b, $"${dinero}", 16, Estilo.Crema, TextAnchor.MiddleCenter, true);
-        Estilo.Texto(new Rect(r.x + 148, r.y + 186, 130, 22), $"gastado ${cuenta}", 13, new Color(Estilo.Tinta.r, Estilo.Tinta.g, Estilo.Tinta.b, .7f), TextAnchor.MiddleLeft, true);
+        // La cartera
+        var b = new Rect(r.x + 14, r.y + 186, 84, 20);
+        Estilo.Rect(b, Estilo.Verde, 10);
+        Estilo.Texto(b, $"${dinero}", 14, Estilo.Crema, TextAnchor.MiddleCenter, true);
+        Estilo.Texto(new Rect(b.xMax + 10, b.y, 160, 20), $"gastado ${cuenta}", 12, Ui.TextoSuave, TextAnchor.MiddleLeft, true);
         if (Time.time < gastoHasta)
         {
             float t = 1f - (gastoHasta - Time.time) / 2.5f;
-            Estilo.Texto(new Rect(b.x + 60, b.y + 18 + t * 26, 120, 24), $"−${gastoUltimo}", 18, new Color(Estilo.Rojo.r, Estilo.Rojo.g, Estilo.Rojo.b, 1f - t), TextAnchor.MiddleLeft, true);
+            Estilo.Texto(new Rect(b.x + 40, b.y + 16 + t * 26, 120, 24), $"−${gastoUltimo}", 18, new Color(Estilo.Rojo.r, Estilo.Rojo.g, Estilo.Rojo.b, 1f - t), TextAnchor.MiddleLeft, true);
         }
-        GUI.matrix = antes;
+    }
+
+    static void Barra(Rect r, float frac, Color c)
+    {
+        Estilo.Rect(r, new Color(0.12f, 0.07f, 0.1f, 0.12f), r.height / 2);
+        if (frac > 0.01f) Estilo.Rect(new Rect(r.x, r.y, Mathf.Max(r.height, r.width * Mathf.Clamp01(frac)), r.height), c, r.height / 2);
     }
 
     void Medidor(Rect r, string nombre, int valor, Color c, int delta, bool alarma)
     {
-        Estilo.Texto(new Rect(r.x, r.y, 120, 16), nombre, 13, Estilo.Tinta, TextAnchor.MiddleLeft, true);
         var col = alarma && valor >= 70 ? Color.Lerp(c, Estilo.Rojo, 0.5f + Mathf.Sin(Time.time * 8f) * 0.5f) : c;
-        Estilo.Texto(new Rect(r.x, r.y - 2, r.width, 18), $"{valor}", 16, col, TextAnchor.MiddleRight, true);
-        Estilo.Segmentos(new Rect(r.x + 2, r.y + 18, r.width - 4, 9), valor / 100f, col, 16);
-        PintarDelta(new Rect(r.x + r.width - 80, r.y - 2, 40, 18), delta);
+        Estilo.Texto(new Rect(r.x, r.y, r.width, 18), nombre.ToUpper(), 12, Ui.TextoSuave, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(r.x, r.y - 2, r.width, 20), $"{valor}", 17, col, TextAnchor.MiddleRight, true);
+        PintarDelta(new Rect(r.x + r.width - 70, r.y - 1, 40, 18), delta);
+        Barra(new Rect(r.x, r.y + 21, r.width, 8), valor / 100f, col);
     }
 
     void PintarDelta(Rect r, int d)
@@ -1640,8 +1777,26 @@ public partial class CitaManager : MonoBehaviour
     }
 
     // Los controles: fichas de teclas en la orilla derecha, solo las que sirven ahorita
+    // En el celular no hay TAB: un botón redondo de "Cel" a media pantalla, con un puntito cuando vibra
+    void BotonCelularTactil(float W, float H)
+    {
+        if (!Tactil.Activo || Fuera || GalanEscribiendo) return;
+        var r = new Rect(W - 104, H / 2 - 120, 84, 84);
+        float pulso = alertaActiva ? 1f + Mathf.Sin(Time.time * 14f) * 0.05f : 1f;
+        var m = GUI.matrix; GUIUtility.ScaleAroundPivot(Vector2.one * pulso, r.center);
+        Estilo.Tarjeta(r, celularFijo ? Estilo.Mostaza : Estilo.Crema, 42, 4, 2.5f);
+        var tel = new Rect(r.center.x - 13, r.y + 14, 26, 40);
+        Estilo.Tarjeta(tel, Estilo.Tinta, 6, 0, 0);
+        Estilo.Tarjeta(new Rect(tel.x + 3, tel.y + 5, tel.width - 6, tel.height - 12), alertaActiva ? Estilo.Rosa : Estilo.Turquesa, 3, 0, 0);
+        Estilo.Texto(new Rect(r.x, r.yMax - 30, r.width, 22), celularFijo ? "Guardar" : "Cel", 13, Estilo.Tinta, TextAnchor.MiddleCenter, true);
+        if (alertaActiva) Estilo.Tarjeta(new Rect(r.xMax - 22, r.y + 2, 20, 20), Estilo.Rojo, 10, 0, 0);
+        GUI.matrix = m;
+        Tactil.Zona(r, "TAB");
+    }
+
     void PintarControles(float W, float H)
     {
+        BotonCelularTactil(W, H);
         var l = new List<(string tecla, string que, bool ojo)>();
         if (Fuera) { }
         else if (mostrarOpciones) { l.Add(("1-4", Tactil.Activo ? "Toca una respuesta" : "Responder", true)); l.Add(("ENTER", "Escribirle", false)); l.Add(("C", "Comodín +5 s", false)); }
@@ -1653,13 +1808,14 @@ public partial class CitaManager : MonoBehaviour
             l.Add(("B", "Ir al baño", false));
             l.Add(("ENTER", "Decirle algo", false));
         }
+        bool ayuda = Estilo.Ayuda(60f);
         if (!Fuera)
         {
-            l.Add(("M", menuAbierto ? "Guardar la carta" : "Pedir la carta", false));
-            l.Add(("TAB", alertaActiva ? "¡Te vibró el cel!" : Tactil.Activo ? (celularFijo ? "Guardar el cel" : "Ver el cel") : "Celular", alertaActiva));
+            if (ayuda || menuAbierto) l.Add(("M", menuAbierto ? "Guardar la carta" : "Pedir la carta", false));
+            if (!Tactil.Activo && (ayuda || alertaActiva)) l.Add(("TAB", alertaActiva ? "¡Te vibró el cel!" : Tactil.Activo ? (celularFijo ? "Guardar el cel" : "Ver el cel") : "Celular", alertaActiva));
         }
         bool mudo = Voz.I && Voz.I.Silenciado;
-        l.Add(("V", mudo ? "Prender micrófono" : "Silenciar micrófono", mudo));
+        if (ayuda || mudo) l.Add(("V", mudo ? "Prender micrófono" : "Silenciar micrófono", mudo));
         float y = H - 40;
         for (int i = l.Count - 1; i >= 0; i--)
         {
@@ -1788,23 +1944,26 @@ public partial class CitaManager : MonoBehaviour
         var o = OidoGalan.I;
         bool mudo = Voz.I && Voz.I.Silenciado;
         bool hablando = Voz.I && Voz.I.Hablando;
-        var r = new Rect(20, 240, 282, 30);
-        Estilo.Tarjeta(r, mudo ? new Color(.95f, .8f, .8f) : Estilo.Crema, 15, 4, 2);
-        var punto = new Rect(r.x + 8, r.y + 7, 16, 16);
-        Estilo.Rect(punto, mudo ? Estilo.Rojo : hablando ? Estilo.Verde : new Color(.6f, .6f, .6f), 8);
-        string txt;
-        if (mudo) txt = "Micrófono apagado (V)";
-        else if (o && !string.IsNullOrEmpty(o.Escuchando)) txt = $"«{o.Escuchando}»";
-        else if (o && Time.time < o.UltimoHasta) txt = $"Dijiste: «{o.UltimoDicho}»";
-        else if (o && o.Activo) txt = string.IsNullOrEmpty(o.Estado) || o.Estado == "listo" ? "Te escucho: háblale" : o.Estado;
-        else txt = Voz.I && Voz.I.EstadoActual == Voz.Estado.SinMicro ? "No encuentro micrófono" : "Micrófono abierto";
-        Estilo.Texto(new Rect(r.x + 30, r.y, r.width - 36, r.height), txt, 13, Estilo.Tinta, TextAnchor.MiddleLeft, true);
-        if (Voz.I && !mudo)
-            Estilo.Rect(new Rect(r.x + 8, r.yMax - 6, (r.width - 16) * Mathf.Clamp01(Voz.I.Nivel * 12f), 3), Estilo.Verde, 1);
+        bool sinMicro = Voz.I && Voz.I.EstadoActual == Voz.Estado.SinMicro;
+        var ic = Estilo.Microfono(46, H - 46, Voz.I ? Voz.I.Nivel * 12f : 0, mudo, sinMicro);
+        if (Tactil.Activo) Tactil.Zona(ic, "V");
+        // Solo cuando hay algo que decir: lo que te está entendiendo, o lo que dijiste
+        string txt = null;
+        // (mientras escucha solo se llena el icono de verde: nada de "…")
+        if (!mudo && o && !string.IsNullOrEmpty(o.Escuchando) && o.Escuchando.Trim('…', '.', ' ').Length > 0) txt = $"«{o.Escuchando}»";
+        else if (!mudo && o && Time.time < o.UltimoHasta) txt = $"«{o.UltimoDicho}»";
+        if (txt != null)
+        {
+            float w = Mathf.Min(Estilo.Ancho(txt, 13) + 28, 420);
+            var g = new Rect(ic.xMax + 10, H - 62, w, 32);
+            Estilo.Rect(new Rect(g.x, g.y + 2, g.width, g.height), new Color(0, 0, 0, 0.18f), 16);
+            Estilo.Rect(g, new Color(1f, 0.98f, 0.95f, 0.93f), 16);
+            Estilo.Texto(new Rect(g.x + 14, g.y, g.width - 24, g.height), txt, 13, Estilo.Tinta, TextAnchor.MiddleLeft);
+        }
         if (o && !string.IsNullOrEmpty(o.Problema) && Time.time - inicioCita < 25f)
         {
             float h = Estilo.Alto(o.Problema, 12, 262) + 12;
-            var p2 = new Rect(20, r.yMax + 8, 282, h);
+            var p2 = new Rect(20, H - 90 - h, 282, h);
             Estilo.Tarjeta(p2, new Color(1f, .9f, .7f), 6, 3, 1.5f);
             Estilo.Texto(new Rect(p2.x + 10, p2.y + 6, p2.width - 20, h), o.Problema, 12, Estilo.Tinta);
         }

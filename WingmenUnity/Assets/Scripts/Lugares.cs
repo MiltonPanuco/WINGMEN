@@ -40,26 +40,27 @@ public static class Lugares
     // ---- La barra ----
     public static readonly Vector3[] Bancos =
     {
-        new Vector3(7.6f, 0, 14.0f), new Vector3(8.8f, 0, 14.0f), new Vector3(10.0f, 0, 14.0f),
-        new Vector3(11.2f, 0, 14.0f), new Vector3(12.4f, 0, 14.0f),
+        new Vector3(7.6f, 0, 13.4f), new Vector3(8.8f, 0, 13.4f), new Vector3(10.0f, 0, 13.4f),
+        new Vector3(11.2f, 0, 13.4f), new Vector3(12.4f, 0, 13.4f),
     };
     public const int BancoCliente = 1;     // el cliente de la barra (NPC o jugador)
-    public static readonly Vector3 Cantinero = new Vector3(10.4f, 0, 15.55f);
+    public static readonly Vector3 Cantinero = new Vector3(10.4f, 0, 15.2f);
     public static readonly Vector3 Rocola = new Vector3(0.75f, 0, 15.2f);
-    public static readonly Vector3 CabinaDJ = new Vector3(2.9f, 0, 15.25f);       // la cabina del DJ, junto a la rocola
+    public static readonly Vector3 CabinaDJ = new Vector3(3.0f, 0.2f, 15.15f);     // donde se para el DJ: atrás de la consola, viendo al público (sobre la tarima)
     public static readonly Vector3 Fusibles = new Vector3(14.8f, 0, 12.8f);       // la caja de fusibles (pared entre comedor y baños)
 
     // ---- Lo que usa el Chef ----
     public static readonly Vector3 InicioChef = new Vector3(23.6f, 0, 2.6f);
     public static readonly Vector3 Refri = new Vector3(17.0f, 0, 6.6f);
     public static readonly Vector3 TablaPicar = new Vector3(20.2f, 0, 2.45f);
+    public static readonly Vector3 Tarja = new Vector3(20.52f, 0, 1.3f);        // la tarja de la cocina (lavar antes de picar)
 
     // ---- El pase (ventana entre la cocina y el comedor) ----
     public static readonly Vector3 PaseComedor = new Vector3(14.3f, 0, 6.05f);   // el mesero recoge aquí
     public static readonly Vector3 PaseCocina = new Vector3(15.8f, 0, 6.05f);    // el cocinero deja aquí
     public static Vector3 PuntoPase(int i) => new Vector3(15f, 1.1f, 5.45f + i * 0.4f);
     public const int LugaresPase = 4;
-    public static readonly Vector3[] EsperaMeseros = { new Vector3(13.9f, 0, 7.4f), new Vector3(13.9f, 0, 8.4f) };
+    public static readonly Vector3[] EsperaMeseros = { new Vector3(13.9f, 0, 7.4f) };   // un solo mesero (antes eran dos parados ahí)
 
     // ---- Cocina ----
     public static readonly Vector3[] Estufas = { new Vector3(24.6f, 0, 2.6f), new Vector3(24.6f, 0, 4.4f), new Vector3(24.6f, 0, 6.2f) };
@@ -70,14 +71,14 @@ public static class Lugares
     // ---- Baños: los excusados (uno se sienta viendo hacia la puerta del cubículo, -z) ----
     public static readonly Vector3[] Inodoros =
     {
-        new Vector3(16.2f, 0, 15.45f), new Vector3(17.6f, 0, 15.45f), new Vector3(19.0f, 0, 15.45f),
+        new Vector3(16.85f, 0, 15.45f), new Vector3(18.25f, 0, 15.45f), new Vector3(19.65f, 0, 15.45f),   // damas: pegados a la pared de la derecha
         new Vector3(22.0f, 0, 15.45f), new Vector3(23.4f, 0, 15.45f),
     };
     // Lavabos (dónde te paras y dónde sale el agua), secadores, la banca del pasillo y las plantas
     public static readonly (Vector3 parado, Vector3 llave)[] Lavabos =
     {
-        (new Vector3(15.95f, 0, 12.5f), new Vector3(15.3f, 0.95f, 12.5f)),
-        (new Vector3(21.6f, 0, 11.3f), new Vector3(21.6f, 0.95f, 10.68f)),
+        (new Vector3(15.95f, 0, 12.5f), new Vector3(15.3f, 1.07f, 12.5f)),
+        (new Vector3(21.6f, 0, 11.3f), new Vector3(21.6f, 1.07f, 10.68f)),
     };
     public static readonly (Vector3 parado, Vector3 aparato)[] Secadores =
     {
@@ -94,14 +95,14 @@ public static class Lugares
     }
 
     // ---- Calle y Van ----
-    public static readonly Vector3 VanInicio = new Vector3(5.5f, 0, -3.0f);
+    public static readonly Vector3 VanInicio = new Vector3(5.5f, 0, -4.45f);   // estacionada en el carril de junto a la banqueta
     // El barrio: la avenida del restaurante, dos calles que bajan y la calle de atrás (una vuelta a la manzana).
     public static readonly Rect[] Calles =
     {
         // 8 m de ancho (antes 6): con la Van de 2.9 m casi no había espacio para dar vuelta
-        new Rect(-23f, -9.4f, 62f, 8f),     // avenida (enfrente del restaurante)
-        new Rect(-23f, -42f, 8f, 40.6f),    // calle oeste
-        new Rect(31f, -42f, 8f, 40.6f),     // calle este
+        new Rect(-23f, -9.4f, 62f, 6.6f),   // avenida (6.6 m); la banqueta del restaurante es de 2.8 m para que quepa la gente
+        new Rect(-23f, -42f, 8f, 39.2f),    // calle oeste
+        new Rect(31f, -42f, 8f, 39.2f),     // calle este
         new Rect(-23f, -42f, 62f, 8f),      // calle de atrás
     };
     // ¿Este punto está sobre la calle, con margen?

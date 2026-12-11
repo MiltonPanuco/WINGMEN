@@ -93,22 +93,20 @@ public class MenuPausa : MonoBehaviour
         float escala = Screen.height / 720f;
         GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
         float W = Screen.width / escala, H = 720;
-        Estilo.Rect(new Rect(0, 0, W, H), new Color(0.05f, 0.02f, 0.06f, 0.65f));
+        Ui.Velo(W, H);
         string[] ops = eligiendoRol ? System.Array.ConvertAll(RolesElegibles, Cuerpos.NombreRol) : Opciones();
-        var p = new Rect(W / 2 - 200, H / 2 - 60 - ops.Length * 28, 400, 110 + ops.Length * 56);
-        Estilo.Tarjeta(p, Estilo.Crema, 16, 6, 3);
-        Estilo.Texto(new Rect(p.x, p.y + 14, p.width, 40), eligiendoRol ? "¿QUÉ ROL QUIERES?" : "PAUSA", 30, Estilo.Vino, TextAnchor.MiddleCenter, true);
-        if (!eligiendoRol && Red.I.Modo != ModoJuego.Solo)
-            Estilo.Texto(new Rect(p.x, p.y + 52, p.width, 20), "La partida sigue corriendo para los demás", 12, Estilo.Tinta, TextAnchor.MiddleCenter);
+        bool aviso = !eligiendoRol && Red.I.Modo != ModoJuego.Solo;
+        var p = new Rect(W / 2 - 220, H / 2 - (130 + ops.Length * 58) / 2f, 440, 130 + ops.Length * 58 + (aviso ? 16 : 0));
+        bool atras = Ui.Panel(p, eligiendoRol ? "¿Qué rol quieres?" : "Pausa", aviso ? "La partida sigue corriendo para los demás" : null, true);
+        if (atras) { if (eligiendoRol) eligiendoRol = false; else Cerrar(); return; }
+        float y0 = p.y + (aviso ? 104 : 88);
         for (int i = 0; i < ops.Length; i++)
         {
-            var b = new Rect(p.x + 30, p.y + 80 + i * 56, p.width - 60, 46);
-            bool encima = b.Contains(Event.current.mousePosition);
-            if (encima && Event.current.type == EventType.MouseMove) sel = i;
-            Estilo.Rect(b, sel == i ? Estilo.Rosa : new Color(0, 0, 0, 0.08f), 12);
-            Estilo.Texto(b, ops[i], 19, sel == i ? Estilo.Crema : Estilo.Tinta, TextAnchor.MiddleCenter, true);
-            if (Estilo.Clic(b)) Elegir(i);
+            var b = new Rect(p.x + 28, y0 + i * 58, p.width - 56, 48);
+            if (b.Contains(Event.current.mousePosition) && Event.current.type == EventType.MouseMove) sel = i;
+            var tipo = eligiendoRol ? Ui.Tipo.Suave : i == 0 ? Ui.Tipo.Principal : ops[i] == "Salir del juego" ? Ui.Tipo.Peligro : Ui.Tipo.Suave;
+            if (Ui.Boton(b, ops[i], tipo, null, sel == i)) { Elegir(i); return; }
         }
-        if (Mando.Conectado) Estilo.Texto(new Rect(p.x, p.yMax - 26, p.width, 20), "A elegir · B regresar", 12, Estilo.Tinta, TextAnchor.MiddleCenter);
+        if (Mando.Conectado) Estilo.Texto(new Rect(p.x, p.yMax - 24, p.width, 20), "A elegir · B regresar", 12, Ui.TextoSuave, TextAnchor.MiddleCenter);
     }
 }

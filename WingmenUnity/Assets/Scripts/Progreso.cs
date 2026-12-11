@@ -135,11 +135,20 @@ public class PanelProgreso : MonoBehaviour
             previa.transform.position = Lugar;
             rt = new RenderTexture(560, 720, 24) { antiAliasing = 4 };
             var c = new GameObject("Camara").transform; c.SetParent(previa.transform);
-            c.position = Lugar + new Vector3(0, 1.05f, 3.6f);
-            c.LookAt(Lugar + new Vector3(0, 0.88f, 0));
+            c.position = Lugar + new Vector3(0, 1.15f, 4.6f);
+            c.LookAt(Lugar + new Vector3(0, 0.82f, 0));
             camPrevia = c.gameObject.AddComponent<Camera>();
             camPrevia.clearFlags = CameraClearFlags.SolidColor;
-            camPrevia.backgroundColor = new Color(0.98f, 0.86f, 0.78f);
+            camPrevia.backgroundColor = FondoTienda;
+            // Pedestal con una orilla rosa que brilla
+            var ped = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(ped.GetComponent<Collider>()); ped.transform.SetParent(previa.transform);
+            ped.transform.position = Lugar + new Vector3(0, -0.06f, 0); ped.transform.localScale = new Vector3(1.5f, 0.06f, 1.5f);
+            ped.GetComponent<Renderer>().sharedMaterial = Munecos.Toon(new Color(0.3f, 0.1f, 0.24f), 0f, 0f);
+            var aro = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(aro.GetComponent<Collider>()); aro.transform.SetParent(previa.transform);
+            aro.transform.position = Lugar + new Vector3(0, -0.075f, 0); aro.transform.localScale = new Vector3(1.6f, 0.05f, 1.6f);
+            aro.GetComponent<Renderer>().sharedMaterial = Munecos.Toon(Estilo.Rosa, 0f, 1.6f);
             camPrevia.fieldOfView = 30; camPrevia.nearClipPlane = 0.1f; camPrevia.farClipPlane = 20;
             camPrevia.targetTexture = rt;
             foreach (var (pos, intens) in new[] { (new Vector3(1.6f, 2.4f, 2.6f), 3.2f), (new Vector3(-2f, 1.4f, 1.5f), 1.4f), (new Vector3(0, 2f, -2f), 1.6f) })
@@ -165,6 +174,8 @@ public class PanelProgreso : MonoBehaviour
 
     void OnDestroy() { if (previa) Destroy(previa); if (rt) rt.Release(); }
 
+    static readonly Color FondoTienda = new Color(0.16f, 0.05f, 0.13f);
+
     void OnGUI()
     {
         if (!Abierto) return;
@@ -174,56 +185,69 @@ public class PanelProgreso : MonoBehaviour
         float W = Screen.width / escala, H = 720;
         var ev = Event.current;
 
-        // Fondo: papel tapiz del restaurante (vino con rayitas)
-        Estilo.Rect(new Rect(0, 0, W, H), new Color(0.32f, 0.07f, 0.16f));
-        for (float x = -H; x < W; x += 46) { var m = GUI.matrix; GUIUtility.RotateAroundPivot(20, new Vector2(x, 0)); Estilo.Rect(new Rect(x, -40, 14, H * 2), new Color(1, 1, 1, 0.035f)); GUI.matrix = m; }
+        // Fondo: ciruela liso (el mismo de la vista previa) con burbujitas que suben
+        Estilo.Rect(new Rect(0, 0, W, H), FondoTienda);
+        for (int i = 0; i < 14; i++)
+        {
+            float bx = Mathf.Repeat(i * 173.3f, W), by = Mathf.Repeat(H - Time.unscaledTime * (8 + i % 5 * 3) - i * 97f, H + 80) - 40;
+            float d = 18 + i % 4 * 14;
+            Estilo.Rect(new Rect(bx, by, d, d), new Color(1f, 0.42f, 0.6f, 0.05f), d / 2);
+        }
 
-        // Barra de arriba
-        Estilo.Texto(new Rect(40, 18, 600, 50), "TIENDA Y PERSONAJE", 34, Estilo.Mostaza, TextAnchor.MiddleLeft, true);
-        Estilo.Texto(new Rect(40, 60, 700, 24), $"Ahorros <b>${Progreso.Ahorros:N0}</b>   ·   Reputación <b>{Progreso.Reputacion}</b>   ·   Citas ganadas {Progreso.Ganadas}/{Progreso.Jugadas}", 16, Estilo.Crema, TextAnchor.MiddleLeft);
-        var volver = new Rect(W - 210, 24, 170, 48);
-        bool enV = volver.Contains(ev.mousePosition);
-        Estilo.Tarjeta(volver, enV ? Estilo.Mostaza : Estilo.Crema, 24, 4, 2);
-        Estilo.Texto(volver, "←  Volver  <size=12>(ESC)</size>", 18, Estilo.Tinta, TextAnchor.MiddleCenter, true);
-        if (Estilo.Clic(volver)) { Sonidos.I?.Pop(); Abierto = false; }
+        // Arriba: regresar, título y la cartera
+        if (Ui.BotonRegresar(new Vector2(20, 18), "Volver")) { Sonidos.I?.Pop(); Abierto = false; }
+        Estilo.Texto(new Rect(150, 14, 400, 48), "Tienda y personaje", 26, Color.white, TextAnchor.MiddleLeft, true);
+        float cx = W - 24;
+        cx = Chip(cx, 22, $"{Progreso.Ganadas}/{Progreso.Jugadas} citas ganadas", new Color(1, 1, 1, 0.1f), Color.white, null);
+        cx = Chip(cx, 22, $"Rep. {Progreso.Reputacion}", new Color(1, 1, 1, 0.1f), Color.white, Estilo.Rosa);
+        cx = Chip(cx, 22, $"${Progreso.Ahorros:N0}", Estilo.Verde, Color.white, null);
 
-        // Izquierda: tu personaje
-        var izq = new Rect(40, 100, 400, H - 130);
-        Estilo.Tarjeta(izq, Estilo.Crema, 18, 6, 3);
-        var foto = new Rect(izq.x + 14, izq.y + 14, izq.width - 28, izq.height - 108);
+        // Izquierda: el personaje sobre su pedestal (sin marco: el fondo es el mismo)
+        float altoFoto = H - 190, anchoFoto = altoFoto * 560f / 720f;
+        float xf = Mathf.Max(30, (W * 0.4f - anchoFoto) / 2);
+        var foto = new Rect(xf, 72, anchoFoto, altoFoto);
         if (rt) GUI.DrawTexture(foto, rt, ScaleMode.ScaleAndCrop);
-        // Girarlo con el mouse
         if (ev.type == EventType.MouseDown && foto.Contains(ev.mousePosition)) { arrastrando = true; ev.Use(); }
         if (ev.type == EventType.MouseDrag && arrastrando) { giro -= ev.delta.x * 0.8f; ev.Use(); }
         if (ev.rawType == EventType.MouseUp) arrastrando = false;
-        Estilo.Texto(new Rect(foto.x, foto.yMax - 26, foto.width, 22), "Arrastra para girarlo", 12, new Color(0.3f, 0.2f, 0.2f, 0.7f), TextAnchor.MiddleCenter);
-        // Ver como...
-        Estilo.Texto(new Rect(izq.x + 16, izq.yMax - 88, 200, 22), "VER CON EL TRAJE DE:", 12, Estilo.Vino, TextAnchor.MiddleLeft, true);
+        Estilo.Texto(new Rect(foto.x, foto.yMax - 4, foto.width, 20), "‹  arrastra para girarlo  ›", 12, new Color(1, 1, 1, 0.45f), TextAnchor.MiddleCenter);
+        // Con qué traje se ve: control segmentado
         var roles = new[] { RolJugador.Galan, RolJugador.Wingman, RolJugador.Ayudante, RolJugador.Chef, RolJugador.Mesero, RolJugador.DJ, RolJugador.Cliente };
-        float bw = (izq.width - 32 - 6 * 4) / 4f;
-        for (int i = 0; i < roles.Length; i++)
+        string NombreCorto(RolJugador rl) => rl == RolJugador.Cliente ? "Cliente" : Cuerpos.NombreRol(rl);
+        float anchoRoles = 0; foreach (var rl in roles) anchoRoles += Estilo.Ancho(NombreCorto(rl), 13, true) + 22;
+        var barra = new Rect(Mathf.Max(20, foto.center.x - anchoRoles / 2 - 4), H - 86, anchoRoles + 8, 38);
+        Estilo.Rect(barra, new Color(0, 0, 0, 0.3f), 19);
+        float rx = barra.x + 4;
+        foreach (var rl in roles)
         {
-            var b = new Rect(izq.x + 16 + (i % 4) * (bw + 4), izq.yMax - 62 + (i / 4) * 28, bw, 24);
-            bool sel = rolPrevia == roles[i];
-            Estilo.Rect(b, sel ? Estilo.Vino : new Color(0, 0, 0, 0.08f), 12);
-            Estilo.Texto(b, Cuerpos.NombreRol(roles[i]), 12, sel ? Estilo.Crema : Estilo.Tinta, TextAnchor.MiddleCenter, true);
-            if (Estilo.Clic(b)) { rolPrevia = roles[i]; Sonidos.I?.Pop(); }
+            string n = NombreCorto(rl);
+            var b = new Rect(rx, barra.y + 4, Estilo.Ancho(n, 13, true) + 22, 30);
+            bool sel = rolPrevia == rl, sobre = b.Contains(ev.mousePosition);
+            if (sel) Estilo.Rect(b, Estilo.Rosa, 15); else if (sobre) Estilo.Rect(b, new Color(1, 1, 1, 0.1f), 15);
+            Estilo.Texto(b, n, 13, sel ? Color.white : new Color(1, 1, 1, 0.75f), TextAnchor.MiddleCenter, true);
+            if (Estilo.Clic(b)) { rolPrevia = rl; Sonidos.I?.Pop(); }
+            rx += b.width;
         }
+        Estilo.Texto(new Rect(barra.x, barra.yMax + 6, barra.width, 20), "Ver con el traje de cada rol", 12, new Color(1, 1, 1, 0.4f), TextAnchor.MiddleCenter);
 
-        // Derecha: pestañas
-        var der = new Rect(470, 100, W - 510, H - 130);
-        string[] nombres = { "MI PERSONAJE", "ROPA DEL GALÁN", "MEJORAS" };
-        float tw = (der.width - 16) / 3f;
+        // Derecha: tarjeta clara con pestañas tipo píldora
+        float xd = Mathf.Max(foto.xMax + 30, W * 0.42f);
+        var der = new Rect(xd, 76, W - xd - 28, H - 104);
+        Ui.SombraSuave(der, 24, 0.8f);
+        Estilo.Rect(der, Ui.Fondo, 24);
+        string[] nombres = { "Mi estilo", "Ropa del Galán", "Mejoras" };
+        var seg = new Rect(der.x + 20, der.y + 18, der.width - 40, 44);
+        Estilo.Rect(seg, new Color(0.12f, 0.07f, 0.1f, 0.07f), 22);
+        float tw = (seg.width - 8) / 3f;
         for (int i = 0; i < 3; i++)
         {
-            var t = new Rect(der.x + i * (tw + 8), der.y, tw, 46);
+            var t = new Rect(seg.x + 4 + i * tw, seg.y + 4, tw, 36);
             bool sel = pestana == i;
-            Estilo.Tarjeta(t, sel ? Estilo.Mostaza : new Color(1, 1, 1, 0.12f), 12, sel ? 4 : 0, sel ? 2 : 0);
-            Estilo.Texto(t, nombres[i], 17, sel ? Estilo.Tinta : Estilo.Crema, TextAnchor.MiddleCenter, true);
+            if (sel) { Estilo.Rect(new Rect(t.x, t.y + 2, t.width, t.height), new Color(0, 0, 0, 0.12f), 18); Estilo.Rect(t, Color.white, 18); }
+            Estilo.Texto(t, nombres[i], 15, sel ? Estilo.Vino : Ui.TextoSuave, TextAnchor.MiddleCenter, true);
             if (Estilo.Clic(t)) { pestana = i; Sonidos.I?.Pop(); }
         }
-        var cont = new Rect(der.x, der.y + 58, der.width, der.height - 58);
-        Estilo.Tarjeta(cont, Estilo.Crema, 16, 6, 3);
+        var cont = new Rect(der.x, seg.yMax + 6, der.width, der.yMax - seg.yMax - 6);
         if (pestana == 0) Personaje(cont);
         else Lista(cont, pestana == 1);
 
@@ -232,11 +256,22 @@ public class PanelProgreso : MonoBehaviour
         if (ev.type == EventType.MouseDown || ev.type == EventType.MouseUp) ev.Use();
     }
 
+    // Pastilla de arriba a la derecha (se acomoda de derecha a izquierda). Devuelve dónde sigue la siguiente.
+    static float Chip(float derecha, float y, string t, Color fondo, Color texto, Color? punto)
+    {
+        float w = Estilo.Ancho(t, 14, true) + (punto.HasValue ? 40 : 28);
+        var r = new Rect(derecha - w, y, w, 32);
+        Estilo.Rect(r, fondo, 16);
+        if (punto.HasValue) Estilo.Rect(new Rect(r.x + 13, r.y + 12, 8, 8), punto.Value, 4);
+        Estilo.Texto(new Rect(r.x + (punto.HasValue ? 26 : 14), r.y, w, 32), t, 14, texto, TextAnchor.MiddleLeft, true);
+        return r.x - 8;
+    }
+
     void Personaje(Rect c)
     {
-        float y = c.y + 22, x = c.x + 28, w = c.width - 56;
-        Estilo.Texto(new Rect(x, y, w, 26), "Así te ven tus amigos, con el rol que te toque.", 15, Estilo.Tinta, TextAnchor.MiddleLeft);
-        y += 40;
+        float y = c.y + 12, x = c.x + 28, w = c.width - 56;
+        Estilo.Texto(new Rect(x, y, w, 24), "Así te ven tus amigos, con el rol que te toque.", 13, Ui.TextoSuave, TextAnchor.MiddleLeft);
+        y += 36;
         y = Opcion(x, y, w, "Tono de piel", MiEstilo.Piel, Munecos.TonosPiel.Length, i => "", v => MiEstilo.Piel = v, i => Munecos.TonosPiel[i]);
         y = Opcion(x, y, w, "Peinado", MiEstilo.Pelo, MiEstilo.Peinados.Length, i => MiEstilo.NombresPeinado[i], v => MiEstilo.Pelo = v, null);
         y = Opcion(x, y, w, "Color de pelo", MiEstilo.ColorPelo, Mathf.Min(7, Munecos.ColoresPelo.Length), i => "", v => MiEstilo.ColorPelo = v, i => Munecos.ColoresPelo[i]);
@@ -252,19 +287,19 @@ public class PanelProgreso : MonoBehaviour
     float Opcion(float x, float y, float w, string nombre, int valor, int n, System.Func<int, string> texto, System.Action<int> poner, System.Func<int, Color> color)
     {
         Estilo.Texto(new Rect(x, y, 190, 44), nombre, 18, Estilo.Tinta, TextAnchor.MiddleLeft, true);
-        float bx = x + 200;
+        float bx = x + 170;
         if (color != null)
         {
             // Muestra "del rol" + cada color
-            var d = new Rect(bx, y + 4, 70, 36);
+            var d = new Rect(bx, y + 6, 60, 32);
             Estilo.Rect(d, valor == 0 ? Estilo.Vino : new Color(0, 0, 0, 0.08f), 18);
             Estilo.Texto(d, "Rol", 13, valor == 0 ? Estilo.Crema : Estilo.Tinta, TextAnchor.MiddleCenter, true);
             if (Estilo.Clic(d)) { poner(0); Sonidos.I?.Pop(); }
             for (int i = 0; i < n; i++)
             {
-                var m = new Rect(bx + 80 + i * 42, y + 4, 36, 36);
-                if (valor == i + 1) Estilo.Rect(new Rect(m.x - 4, m.y - 4, m.width + 8, m.height + 8), Estilo.Vino, 22);
-                Estilo.Rect(m, color(i), 18);
+                var m = new Rect(bx + 68 + i * 37, y + 6, 32, 32);
+                if (valor == i + 1) Estilo.Rect(new Rect(m.x - 3, m.y - 3, m.width + 6, m.height + 6), Estilo.Vino, 19);
+                Estilo.Rect(m, color(i), 16);
                 if (Estilo.Clic(m)) { poner(i + 1); Sonidos.I?.Pop(); }
             }
         }
@@ -283,49 +318,73 @@ public class PanelProgreso : MonoBehaviour
 
     void Lista(Rect c, bool ropa)
     {
-        float y = c.y + 20;
-        Estilo.Texto(new Rect(c.x + 28, y, c.width - 56, 26),
-            ropa ? "Se desbloquea con reputación (ganando citas). Solo la ve el Galán... y su cita."
-                 : "Se compran con tus ahorros (lo que te sobra de la cartera y los premios).", 15, Estilo.Tinta, TextAnchor.MiddleLeft);
-        y += 40;
+        float y = c.y + 12;
+        Estilo.Texto(new Rect(c.x + 24, y, c.width - 48, 24),
+            ropa ? "Se desbloquea ganando citas (reputación). Solo la ve el Galán... y su cita."
+                 : "Se compran con tus ahorros: lo que te sobra de la cartera y los premios.", 13, Ui.TextoSuave, TextAnchor.MiddleLeft);
+        y += 34;
+        int n = 0;
+        float cw = (c.width - 48 - 14) / 2f;
         foreach (var cosa in Progreso.Cosas)
         {
             if (cosa.ropa != ropa) continue;
-            Fila(new Rect(c.x + 24, y, c.width - 48, 74), cosa);
-            y += 84;
+            Tarjeta(new Rect(c.x + 24 + (n % 2) * (cw + 14), y + (n / 2) * 184, cw, 170), cosa);
+            n++;
         }
     }
 
-    void Fila(Rect r, Progreso.Cosa c)
+    // Una cosa de la tienda como tarjeta: icono grande, nombre, efecto y el botón abajo
+    void Tarjeta(Rect r, Progreso.Cosa c)
     {
-        Estilo.Rect(r, new Color(0, 0, 0, 0.06f), 12);
-        float tx = r.x + 16;
+        bool sobre = r.Contains(Event.current.mousePosition);
+        bool bloqueada = c.ropa && !Progreso.Disponible(c);
+        Estilo.Rect(new Rect(r.x, r.y + 3, r.width, r.height), new Color(0, 0, 0, sobre ? 0.12f : 0.07f), 18);
+        Estilo.Rect(r, Color.white, 18);
+        // Icono: los colores de la prenda, o la inicial de la mejora
+        var ico = new Rect(r.x + 16, r.y + 16, 56, 56);
         if (c.ropa)
         {
-            Estilo.Rect(new Rect(r.x + 14, r.y + 13, 48, 48), c.color2, 24);
-            Estilo.Rect(new Rect(r.x + 20, r.y + 19, 36, 36), c.color, 18);
-            tx = r.x + 76;
+            Estilo.Rect(ico, c.color2, 28);
+            Estilo.Rect(new Rect(ico.x + 8, ico.y + 8, 40, 40), c.color, 20);
         }
-        Estilo.Texto(new Rect(tx, r.y + 10, r.width - 230 - (tx - r.x), 28), c.nombre, 18, Estilo.Tinta, TextAnchor.MiddleLeft, true);
-        Estilo.Texto(new Rect(tx, r.y + 38, r.width - 230 - (tx - r.x), 26), c.efecto, 14, Estilo.Tinta, TextAnchor.MiddleLeft);
-        var b = new Rect(r.xMax - 196, r.y + 15, 180, 44);
-        string txt; bool activo; Color col;
+        else
+        {
+            Estilo.Rect(ico, new Color(Estilo.Mostaza.r, Estilo.Mostaza.g, Estilo.Mostaza.b, 0.25f), 28);
+            Estilo.Texto(ico, c.nombre.Substring(0, 1), 26, new Color(0.55f, 0.35f, 0.02f), TextAnchor.MiddleCenter, true);
+        }
+        if (bloqueada) Estilo.Rect(ico, new Color(1, 1, 1, 0.55f), 28);
+        float tx = ico.xMax + 14, tw = r.xMax - 16 - tx;
+        Estilo.Texto(new Rect(tx, r.y + 14, tw, Estilo.Alto(c.nombre, 16, tw, true) + 4), c.nombre, 16, Estilo.Tinta, TextAnchor.UpperLeft, true);
+        Estilo.Texto(new Rect(r.x + 16, r.y + 80, r.width - 32, 36), c.efecto, 13, Ui.TextoSuave, TextAnchor.UpperLeft);
+
+        var b = new Rect(r.x + 16, r.yMax - 50, r.width - 32, 38);
         if (c.ropa)
         {
             bool puesta = Progreso.Puesta == c.id;
-            if (!Progreso.Disponible(c)) { txt = $"🔒 Reputación {c.reputacion}"; activo = false; col = new Color(0, 0, 0, 0.12f); }
-            else if (puesta) { txt = "Puesta (quitar)"; activo = true; col = Estilo.Turquesa; }
-            else { txt = "Ponérmela"; activo = true; col = Estilo.Rosa; }
+            if (bloqueada)
+            {
+                // Barra de cuánto le falta de reputación
+                float k = Mathf.Clamp01(Progreso.Reputacion / (float)c.reputacion);
+                Estilo.Texto(new Rect(b.x, b.y - 2, b.width, 18), $"Te falta reputación: {Progreso.Reputacion}/{c.reputacion}", 12, Ui.TextoSuave, TextAnchor.MiddleLeft, true);
+                Estilo.Rect(new Rect(b.x, b.y + 22, b.width, 8), new Color(0, 0, 0, 0.08f), 4);
+                if (k > 0.02f) Estilo.Rect(new Rect(b.x, b.y + 22, b.width * k, 8), Estilo.Rosa, 4);
+                return;
+            }
+            if (Ui.Boton(b, puesta ? "Puesta  ·  quitar" : "Ponérmela", puesta ? Ui.Tipo.Exito : Ui.Tipo.Principal))
+            { Sonidos.I?.Pop(); Progreso.Puesta = puesta ? "" : c.id; rolPrevia = RolJugador.Galan; }
+            return;
         }
-        else if (Progreso.Tiene(c.id)) { txt = "Ya la tienes"; activo = false; col = Estilo.Turquesa; }
-        else { txt = $"Comprar ${c.precio:N0}"; activo = Progreso.Ahorros >= c.precio; col = activo ? Estilo.Mostaza : new Color(0, 0, 0, 0.12f); }
-        Estilo.Tarjeta(b, col, 22, activo ? 3 : 0, activo ? 2 : 0);
-        Estilo.Texto(b, txt.Replace("🔒 ", ""), 16, Estilo.Tinta, TextAnchor.MiddleCenter, true);
-        if (activo && Estilo.Clic(b))
+        if (Progreso.Tiene(c.id))
+        {
+            Estilo.Rect(b, new Color(Estilo.Turquesa.r, Estilo.Turquesa.g, Estilo.Turquesa.b, 0.15f), 19);
+            Estilo.Texto(b, "✓  Ya la tienes", 15, Estilo.Turquesa, TextAnchor.MiddleCenter, true);
+            return;
+        }
+        bool alcanza = Progreso.Ahorros >= c.precio;
+        if (Ui.Boton(b, alcanza ? $"Comprar  ${c.precio:N0}" : $"${c.precio:N0}  ·  te falta ${c.precio - Progreso.Ahorros:N0}", Ui.Tipo.Secundario, null, false, alcanza))
         {
             Sonidos.I?.Pop();
-            if (c.ropa) { Progreso.Puesta = Progreso.Puesta == c.id ? "" : c.id; rolPrevia = RolJugador.Galan; }
-            else if (Progreso.Comprar(c)) { mensaje = $"¡Compraste {c.nombre}!"; mensajeHasta = Time.time + 3f; Sonidos.I?.Ding(); }
+            if (Progreso.Comprar(c)) { mensaje = $"¡Compraste {c.nombre}!"; mensajeHasta = Time.time + 3f; Sonidos.I?.Ding(); }
         }
     }
 }

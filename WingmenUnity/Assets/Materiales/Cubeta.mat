@@ -34,10 +34,10 @@ Material:
     - _RimStrength: 0.25
     - _ShadowEdge: 0.04
     m_Colors:
-    - _BaseColor: {r: 1, g: 0.85, b: 0.1, a: 1}
+    - _BaseColor: {r: 1, g: 0.82, b: 0.1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 0}
     - _OutlineColor: {r: 0.08, g: 0.05, b: 0.07, a: 1}
     - _RimColor: {r: 1, g: 0.9, b: 0.8, a: 1}
-    - _ShadowTint: {r: 0.5875, g: 0.475, b: 0.5875, a: 1}
+    - _ShadowTint: {r: 0.5875, g: 0.4675, b: 0.5875, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

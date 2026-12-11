@@ -32,6 +32,7 @@ public class Personal : MonoBehaviour
         public float tiempo;                    // cocinando o esperando
         public float siguienteVapor;
         public int quehacer = -1;
+        public int rondaMesa = -1; public float ronda;   // mesero sin pendientes: va de mesa en mesa
         public System.Action carta;             // va a llevar la carta a la mesa de la cita
         public bool violinista; public int fase; public System.Action alTocar;
         public bool retirado;                   // un jugador hace su trabajo (Chef o Mesero): se va a descansar
@@ -54,7 +55,8 @@ public class Personal : MonoBehaviour
     // cocinar en la estufa (sacarlo en su punto) y dejarlo en el pase. Los NPC solo hacen lo de las otras mesas.
     Pedido chefPedido; int chefPaso, chefPicadas; float chefInicio; ulong chefId;
     public const int PicadasNecesarias = 8;
-    public int ChefPaso { get; private set; }            // 0 nada, 1 picar, 2 a la estufa, 3 cocinando, 4 al pase
+    public const int LavadasNecesarias = 4, AdornosNecesarios = 3;
+    public int ChefPaso { get; private set; }            // 0 nada, 5 lavar, 1 picar, 2 a la estufa, 3 cocinando, 6 emplatar, 4 al pase
     public int ChefItem { get; private set; } = -1;
     public int ChefMesa { get; private set; } = -1;      // -1 la cita; si no, la mesa de la comanda
     public int ChefPicadas { get; private set; }
@@ -82,11 +84,39 @@ public class Personal : MonoBehaviour
             bool gana = mejor == null || ((p.mesa < 0) != (mejor.mesa < 0) ? p.mesa < 0 : p.creado < mejor.creado);
             if (gana) mejor = p;
         }
-        if (mejor == null) return "No hay comandas por ahora. Ya vendrán.";
+        bool libre = false;
+        if (mejor == null)
+        {
+            // Sin comandas también se puede cocinar: un platillo de cortesía para una mesa cualquiera
+            var platos = new System.Collections.Generic.List<int>();
+            for (int i = 0; i < Datos.Menu.Count; i++) if (Datos.Menu[i].tipo == "plato" || Datos.Menu[i].tipo == "postre") platos.Add(i);
+            if (platos.Count == 0 || Lugares.Mesas.Length == 0) return "No hay comandas por ahora. Ya vendrán.";
+            mejor = new Pedido { item = platos[Random.Range(0, platos.Count)], mesa = Random.Range(0, Lugares.Mesas.Length), creado = Time.time };
+            pedidos.Add(mejor);
+            libre = true;
+        }
         mejor.estado = 1; mejor.quien = null;
-        chefPedido = mejor; chefPaso = 1; chefPicadas = 0; chefId = quien;
+        chefPedido = mejor; chefPaso = 5; chefPicadas = 0; chefId = quien;
         Sonidos.I?.Pop();
-        return $"Comanda{(mejor.mesa < 0 ? " DE LA CITA" : $" de la mesa {mejor.mesa + 1}")}: {Datos.Menu[mejor.item].nombre}. Ahora a picar en la isla.";
+        string sig = Recetas.De(mejor.item).lavar.ToLower();
+        if (libre) return $"No hay comandas: cocinas por tu cuenta {Datos.Menu[mejor.item].nombre} de cortesía para la mesa {mejor.mesa + 1}. Primero: {sig}, en la tarja.";
+        return $"Comanda{(mejor.mesa < 0 ? " DE LA CITA" : $" de la mesa {mejor.mesa + 1}")}: {Datos.Menu[mejor.item].nombre}. Primero: {sig}, en la tarja.";
+    }
+
+    public void ChefLavar()
+    {
+        if (chefPaso != 5) return;
+        chefPicadas++;
+        Sonidos.I?.Blip(0.9f + chefPicadas * 0.04f);
+        if (chefPicadas >= LavadasNecesarias) { chefPaso = 1; chefPicadas = 0; }
+    }
+
+    public void ChefEmplatar()
+    {
+        if (chefPaso != 6) return;
+        chefPicadas++;
+        Sonidos.I?.Pop();
+        if (chefPicadas >= AdornosNecesarios) { chefPaso = 4; chefPicadas = 0; Sonidos.I?.Ding(); }
     }
 
     public void ChefPicar()
@@ -103,10 +133,11 @@ public class Personal : MonoBehaviour
         if (chefPaso != 3) return null;
         float t = Time.time - chefInicio; var v = Punto(chefPedido.item);
         chefPedido.calidad = t < v.x ? -1 : t <= v.y ? 1 : t <= v.y + 3f ? 0 : -2;
-        chefPaso = 4;
+        chefPaso = 6; chefPicadas = 0;
         Sonidos.I?.Pop();
-        return chefPedido.calidad == 1 ? "¡En su punto! Llévalo al pase." : chefPedido.calidad == -1 ? "Uy... quedó medio crudo."
-             : chefPedido.calidad == -2 ? "¡Se quemó! Ni modo, al pase." : "Quedó bien. Al pase.";
+        string sig = " Ahora a emplatar en la isla.";
+        return (chefPedido.calidad == 1 ? "¡En su punto!" : chefPedido.calidad == -1 ? "Uy... quedó medio crudo."
+             : chefPedido.calidad == -2 ? "¡Se quemó! Ni modo." : "Quedó bien.") + sig;
     }
 
     public void ChefPase()
@@ -133,8 +164,8 @@ public class Personal : MonoBehaviour
         if (chefPedido != null && chefPedido.estado == 4) { chefPedido = null; chefPaso = 0; }
         if (chefPaso == 3 && Time.time - chefInicio > Punto(chefPedido.item).y + 9f)
         {
-            chefPedido.calidad = -2; chefPaso = 4;
-            Mundo.I?.AvisoEquipo(chefPedido.mesa < 0 ? "¡Se quemó la comida de la cita! Chef, llévala al pase" : "¡Se quemó una comanda! Chef, llévala al pase");
+            chefPedido.calidad = -2; chefPaso = 6; chefPicadas = 0;
+            Mundo.I?.AvisoEquipo(chefPedido.mesa < 0 ? "¡Se quemó la comida de la cita! Chef, emplátala y al pase" : "¡Se quemó una comanda! Chef, emplátala y al pase");
         }
         ChefPaso = chefPaso; ChefItem = chefPedido != null ? chefPedido.item : -1; ChefPicadas = chefPicadas;
         ChefMesa = chefPedido != null ? chefPedido.mesa : -1;
@@ -487,9 +518,34 @@ public class Personal : MonoBehaviour
                     && (listo == null || pase[i].creado < listo.creado)) listo = pase[i];
             if (listo != null)
             {
-                listo.reclamado = true; listo.quien = g; g.tarea = listo;
+                listo.reclamado = true; listo.quien = g; g.tarea = listo; g.rondaMesa = -1;
                 IrA(g, new[] { Lugares.PaseComedor });
                 return;
+            }
+            // Llegó a una mesa de su ronda: pregunta si falta algo
+            if (g.rondaMesa >= 0)
+            {
+                var m = Lugares.Mesas[g.rondaMesa];
+                var d = m - g.pos;
+                g.yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                g.animo = Animo.Saludando; g.tiempo = 2.4f;
+                if (Gente.I) Gente.I.Decir(g.c.transform, FrasesRonda[Random.Range(0, FrasesRonda.Length)], 3f);
+                g.rondaMesa = -1;
+                g.ronda = Time.time + Random.Range(3f, 7f);
+                return;
+            }
+            // Sin pendientes no se queda parado: da su vuelta por las mesas con gente (y a veces regresa a su lugar)
+            if (Time.time > g.ronda)
+            {
+                var ocupadas = new List<int>();
+                for (int i = 0; i < Lugares.Mesas.Length; i++) if (Gente.I && Gente.I.MesaOcupada(i)) ocupadas.Add(i);
+                if (ocupadas.Count > 0 && Random.value < 0.8f)
+                {
+                    g.rondaMesa = ocupadas[Random.Range(0, ocupadas.Count)];
+                    IrA(g, CaminoComedor(g.pos, Lugares.ServirMesa(g.rondaMesa, out _)));
+                    return;
+                }
+                g.ronda = Time.time + Random.Range(5f, 9f);
             }
             if (Lugares.DistPlano(g.pos, espera) > 0.2f) IrA(g, CaminoComedor(g.pos, espera));
             else g.yaw = -90f;
@@ -512,6 +568,12 @@ public class Personal : MonoBehaviour
             g.tiempo = 1.2f;
         }
     }
+
+    static readonly string[] FrasesRonda =
+    {
+        "¿Todo bien por aquí? ¿Les falta algo?", "¿Les traigo algo más de tomar?", "¿Qué tal la comida?",
+        "¿Les recojo los platos?", "Cualquier cosa, aquí ando.", "¿Ya vieron los postres? El pastel está buenísimo.",
+    };
 
     static Vector3 Destino(Pedido p) => p.mesa < 0 ? Lugares.ServirCita : Lugares.ServirMesa(p.mesa, out _);
 

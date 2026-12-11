@@ -123,46 +123,122 @@ public class MenuPrincipal : MonoBehaviour
             return;
         }
 
-        // Oscurecer el lado izquierdo para que se lea el menú
-        GUI.DrawTexture(new Rect(0, 0, Mathf.Min(W * 0.62f, 820), H), degradado);
-        Caja(new Rect(0, H - 60, W, 60), new Color(0, 0, 0, 0.35f), 0);
+        // ===== El logo flota a la izquierda sobre el restaurante; a la derecha, los mosaicos del menú =====
+        // Viñeta suave en las orillas (el restaurante se sigue viendo en medio)
+        GUI.DrawTexture(new Rect(0, 0, Mathf.Min(W * 0.55f, 700), H), degradado);
+        Caja(new Rect(0, 0, W, H), new Color(0.06f, 0.02f, 0.06f, 0.25f), 0);
 
-        float x = 70, ancho = 470;
+        float anchoCarta = 460, xCarta = Mathf.Max(W * 0.5f + 20, W - anchoCarta - 70);
+        float xLogo = 60, anchoLogo = Mathf.Min(460, xCarta - 110);
         if (logo)
         {
-            float flota = Mathf.Sin(Time.time * 1.3f) * 4f;
-            float alto = ancho * logo.height / logo.width;
-            GUI.DrawTexture(new Rect(x - 10, 26 + flota, ancho + 20, alto + 20 * logo.height / logo.width), logo);
+            float flota = Mathf.Sin(Time.time * 1.3f) * 5f;
+            float alto = anchoLogo * logo.height / logo.width;
+            GUI.DrawTexture(new Rect(xLogo, H / 2 - alto / 2 - 40 + flota, anchoLogo, alto), logo);
         }
-        else Texto(new Rect(x, 60, ancho, 120), "FLORES Y PLOMERÍA", 46, new Color(1f, 0.89f, 0.48f), TextAnchor.MiddleCenter, Fuentes.Titulo);
+        else Texto(new Rect(xLogo, H / 2 - 100, anchoLogo, 120), "FLORES Y PLOMERÍA", 46, new Color(1f, 0.89f, 0.48f), TextAnchor.MiddleCenter, Fuentes.Titulo);
+        Texto(new Rect(xLogo, H / 2 + 120, anchoLogo, 30), "Una cita a ciegas. Un equipo escondido. Cero presión.", 15,
+              new Color(1, 1, 1, 0.8f), TextAnchor.MiddleCenter);
 
-        float y = 330;
         string ocupado = Red.I.Ocupado;
         if (ocupado != "")
         {
             float puntos = Mathf.Repeat(Time.time * 2, 3);
-            Texto(new Rect(x, y + 40, ancho, 50), ocupado.TrimEnd('.') + new string('.', 1 + (int)puntos), 24,
+            Texto(new Rect(xCarta, H / 2 - 25, anchoCarta, 50), ocupado.TrimEnd('.') + new string('.', 1 + (int)puntos), 24,
                   new Color(1f, 0.85f, 0.4f), TextAnchor.MiddleCenter);
         }
-        else if (pantalla == Pantalla.Principal) BotonesPrincipales(x, y, ancho);
-        else PantallaUnirse(x, 262, ancho);
+        else if (pantalla == Pantalla.Principal) Carta(xCarta, anchoCarta, H);
+        else PantallaUnirse(xCarta, 150, anchoCarta);
 
         if (!string.IsNullOrEmpty(Red.I.Error))
-            Texto(new Rect(x, H - 120, ancho, 50), Red.I.Error, 15, new Color(1f, 0.6f, 0.6f), TextAnchor.MiddleCenter);
+            Texto(new Rect(xLogo, H - 110, anchoLogo, 50), Red.I.Error, 15, new Color(1f, 0.6f, 0.6f), TextAnchor.MiddleCenter);
+        Texto(new Rect(24, H - 40, W - 48, 30), Version, 12, new Color(1, 1, 1, 0.45f), TextAnchor.MiddleLeft);
+    }
 
-        Texto(new Rect(24, H - 60, W - 48, 60), "Una cita a ciegas. Un equipo escondido. Cero presión.", 15,
-              new Color(1, 1, 1, 0.75f), TextAnchor.MiddleLeft);
-        Texto(new Rect(24, H - 60, W - 48, 60), Version, 13, new Color(1, 1, 1, 0.45f), TextAnchor.MiddleRight);
+    // El menú principal: mosaicos de colores (dos grandes para jugar con amigos, dos medianos, y dos chiquitos abajo)
+    float[] brillo = new float[6];
+    void Carta(float x, float ancho, float H)
+    {
+        var items = new (string nombre, string desc, string icono, Color color, bool oscuro, System.Action hacer)[]
+        {
+            ("Crear sala", "Tú eres el Galán. Tus amigos entran con un código", "♥", new Color(0.93f, 0.24f, 0.45f), false, () => Red.I.CrearSala()),
+            ("Unirme con código", "Wingman, Chef, Mesero o DJ: lo eliges en la sala", "#", new Color(0.09f, 0.55f, 0.55f), false, () => { pantalla = Pantalla.Unirse; codigo = ""; }),
+            ("Practicar solo", "Tú y tu cita", "1", new Color(0.99f, 0.76f, 0.2f), true, () => Red.I.IniciarSolo()),
+            ("Tienda", "Ropa y mejoras", "$", new Color(0.5f, 0.27f, 0.66f), false, () => PanelProgreso.Abrir()),
+            ("Configuración", null, null, Color.clear, false, () => PanelConfig.I.Abrir()),
+            ("Salir", null, null, Color.clear, false, () => Application.Quit()),
+        };
+        float alto = 112 * 2 + 96 + 46 + 12 * 2 + 18;
+        float y0 = H / 2 - alto / 2 - 6;
+        var rects = new Rect[6];
+        rects[0] = new Rect(x, y0, ancho, 112);
+        rects[1] = new Rect(x, y0 + 124, ancho, 112);
+        float mitad = (ancho - 12) / 2;
+        rects[2] = new Rect(x, y0 + 248, mitad, 96);
+        rects[3] = new Rect(x + mitad + 12, y0 + 248, mitad, 96);
+        rects[4] = new Rect(x, y0 + 362, mitad, 46);
+        rects[5] = new Rect(x + mitad + 12, y0 + 362, mitad, 46);
+
+        var raton = Event.current.mousePosition;
+        bool libre = !PanelConfig.Abierto;
+        for (int i = 0; i < items.Length; i++)
+        {
+            var it = items[i];
+            var r0 = rects[i];
+            bool sobre = libre && r0.Contains(raton);
+            brillo[i] = Mathf.MoveTowards(brillo[i], sobre ? 1 : 0, Time.unscaledDeltaTime * 7);
+            float b = Mathf.SmoothStep(0, 1, brillo[i]);
+            // entrada escalonada al abrir el menú
+            float entra = Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.time - inicio - 0.35f - i * 0.07f) / 0.45f));
+            var r = new Rect(r0.x + (1 - entra) * 60, r0.y - 4 * b, r0.width, r0.height);
+            var antes = GUI.color; GUI.color = new Color(1, 1, 1, entra);
+
+            if (it.icono == null)
+            {
+                // Botones chiquitos: vidrio oscuro con texto
+                Caja(r, new Color(0.08f, 0.03f, 0.08f, 0.55f + 0.2f * b), 23);
+                Caja(new Rect(r.x + 1, r.y + 1, r.width - 2, r.height - 2), new Color(1, 1, 1, 0.06f + 0.08f * b), 22);
+                Caja(new Rect(r.x + 2, r.y + 2, r.width - 4, r.height - 4), new Color(0.12f, 0.05f, 0.11f, 0.85f), 21);
+                Texto(r, it.nombre, 16, new Color(1, 1, 1, 0.8f + 0.2f * b), TextAnchor.MiddleCenter, Fuentes.Titulo);
+            }
+            else
+            {
+                bool grande = r.height > 100;
+                // Sombra, mosaico y brillo de arriba
+                Caja(new Rect(r.x, r.y + 6 + 4 * b, r.width, r.height), new Color(0, 0, 0, 0.32f + 0.1f * b), 20);
+                Caja(new Rect(r.x, r.y + 4, r.width, r.height), Color.Lerp(it.color, Color.black, 0.28f), 20);
+                Caja(r, Color.Lerp(it.color, Color.white, 0.08f * b), 20);
+                Caja(new Rect(r.x + 6, r.y + 5, r.width - 12, r.height * 0.42f), new Color(1, 1, 1, 0.1f), 16);
+                var tinta = it.oscuro ? new Color(0.25f, 0.1f, 0.05f) : Color.white;
+                // Icono grande y tenue que se asoma por la orilla
+                GUI.BeginGroup(r);
+                Texto(new Rect(r.width - (grande ? 130 : 86), grande ? -26 : -18, 150, grande ? 170 : 130), it.icono, grande ? 150 : 104,
+                      new Color(tinta.r, tinta.g, tinta.b, 0.13f), TextAnchor.MiddleCenter, Fuentes.Titulo);
+                GUI.EndGroup();
+                // Círculo con el icono
+                float d = grande ? 64 : 40;
+                var c = new Rect(r.x + (grande ? 20 : 16), r.y + (r.height - d) / 2, d, d);
+                Caja(c, new Color(1, 1, 1, it.oscuro ? 0.5f : 0.22f), d / 2);
+                Texto(c, it.icono, grande ? 30 : 22, tinta, TextAnchor.MiddleCenter, Fuentes.Titulo);
+                float tx = c.xMax + (grande ? 16 : 12);
+                Texto(new Rect(tx, r.y + (grande ? 26 : 18), r.width - tx + r.x - 16, 32), it.nombre, grande ? 26 : 17, tinta, TextAnchor.MiddleLeft, Fuentes.Titulo);
+                Texto(new Rect(tx, r.y + (grande ? 60 : 50), r.width - tx + r.x - 16, 26), it.desc, grande ? 14 : 13,
+                      new Color(tinta.r, tinta.g, tinta.b, 0.82f), TextAnchor.MiddleLeft);
+                // Flechita que aparece al pasar el ratón
+                if (b > 0.02f && grande) Texto(new Rect(r.xMax - 50 + 6 * (1 - b), r.y, 30, r.height), "→", 24, new Color(tinta.r, tinta.g, tinta.b, b), TextAnchor.MiddleCenter, Fuentes.Titulo);
+            }
+            GUI.color = antes;
+            if (libre && entra > 0.9f && Estilo.Clic(r0)) { Sonidos.I?.Pop(); it.hacer(); return; }
+        }
     }
 
     void BotonesPrincipales(float x, float y, float ancho)
     {
-        if (Boton(new Rect(x, y - 20, ancho, 64), "Crear sala", "Tú eres el Galán · tus amigos entran con un código", new Color(0.85f, 0.15f, 0.4f)))
+        if (Boton(new Rect(x, y - 30, ancho, 64), "Crear sala", "Tú eres el Galán · tus amigos entran con un código", new Color(0.85f, 0.15f, 0.4f)))
             Red.I.CrearSala();
-        y += 56;
-        if (Boton(new Rect(x, y, ancho, 64), "Unirme con código", "Wingman, Chef, Mesero, DJ...: lo eliges en la sala", new Color(0.15f, 0.45f, 0.75f)))
+        if (Boton(new Rect(x, y + 46, ancho, 64), "Unirme con código", "Wingman, Chef, Mesero, DJ...: lo eliges en la sala", new Color(0.15f, 0.45f, 0.75f)))
         { pantalla = Pantalla.Unirse; codigo = ""; }
-        y += 76;
+        y += 126;
         float mitad = (ancho - 10) / 2;
         if (Boton(new Rect(x, y, mitad, 50), "Practicar solo", "", new Color(1, 1, 1, 0.14f)))
             Red.I.IniciarSolo();
@@ -178,10 +254,8 @@ public class MenuPrincipal : MonoBehaviour
     // Escribir el código de la sala (o una IP, para los que saben)
     void PantallaUnirse(float x, float y, float ancho)
     {
-        Caja(new Rect(x, y, ancho, 330), new Color(0.08f, 0.1f, 0.2f, 0.88f), 16);
-        Texto(new Rect(x + 24, y + 14, ancho - 48, 30), "<b>Código de la sala</b>", 22, Color.white, TextAnchor.MiddleLeft, Fuentes.Titulo);
-        Texto(new Rect(x + 24, y + 44, ancho - 48, 24), "Son los números que le salen al Galán. Tienen que estar en la misma red WiFi.", 14,
-              new Color(1, 1, 1, 0.65f), TextAnchor.MiddleLeft);
+        if (Ui.Panel(new Rect(x, y - 20, ancho, 380), "Unirme con código", "Los números que le salen al Galán · misma red WiFi", true)) { pantalla = Pantalla.Principal; return; }
+        y += 46;
 
         GUI.SetNextControlName("codigo");
         string antes = codigo;
@@ -196,7 +270,7 @@ public class MenuPrincipal : MonoBehaviour
         }
         if (GUI.GetNameOfFocusedControl() != "codigo" && GUI.GetNameOfFocusedControl() != "nombre" && codigo == "") GUI.FocusControl("codigo");
 
-        Texto(new Rect(x + 24, y + 162, 150, 40), "Tu nombre", 17, Color.white, TextAnchor.MiddleLeft);
+        Texto(new Rect(x + 24, y + 162, 150, 40), "Tu nombre", 17, Estilo.Tinta, TextAnchor.MiddleLeft, Fuentes.Titulo);
         GUI.SetNextControlName("nombre");
         string n = GUI.TextField(new Rect(x + 150, y + 162, ancho - 174, 40), Config.Nombre, 16, campoChico);
         if (n != Config.Nombre) Config.SetNombre(n);
@@ -204,13 +278,11 @@ public class MenuPrincipal : MonoBehaviour
         var e = Event.current;
         bool enter = e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter);
         bool puede = codigo.Trim().Length >= 4;
-        if (Boton(new Rect(x + 24, y + 250, ancho - 48 - 130, 58), puede ? "Entrar a la sala" : "Escribe el código", "", puede ? new Color(0.15f, 0.45f, 0.75f) : new Color(1, 1, 1, 0.1f)) && puede || enter && puede)
+        if (Ui.Boton(new Rect(x + 24, y + 226, ancho - 48, 58), puede ? "Entrar a la sala" : "Escribe el código", Ui.Tipo.Principal, null, false, puede && !PanelConfig.Abierto) || enter && puede)
         {
             if (enter) e.Use();
             Red.I.Unirse(codigo, RolJugador.Wingman);
         }
-        if (Boton(new Rect(x + ancho - 24 - 120, y + 250, 120, 58), "Volver", "", new Color(1, 1, 1, 0.14f)))
-            pantalla = Pantalla.Principal;
     }
 
     // ================= SALA DE ESPERA =================
@@ -232,8 +304,11 @@ public class MenuPrincipal : MonoBehaviour
         var info = host ? red.InfoLocal() : red.Info;
         bool conectando = !host && info == null;
 
+        // Regresar (cerrar la sala si eres el Galán; salir de ella si no)
+        if (!PanelConfig.Abierto && Ui.BotonRegresar(new Vector2(14, 12), host ? "Cerrar sala" : "Salir")) { red.VolverAlMenu(); return; }
+
         // ---- Izquierda: el código y quién está ----
-        float x = 60, ancho = Mathf.Min(520, W * 0.42f), y = 40;
+        float x = 60, ancho = Mathf.Min(520, W * 0.42f), y = 62;
         Caja(new Rect(x, y, ancho, 196), new Color(0.85f, 0.15f, 0.4f, 0.95f), 18);
         Texto(new Rect(x + 26, y + 14, ancho - 52, 26), "SALA DE ESPERA", 18, new Color(1, 0.9f, 0.6f), TextAnchor.MiddleLeft, Fuentes.Titulo);
         string cod = info != null ? info.codigo : "····";
@@ -267,7 +342,7 @@ public class MenuPrincipal : MonoBehaviour
         }
 
         // ---- Derecha: ajustes (Galán) o elegir rol (compañeros) ----
-        float x2 = x + ancho + 30, ancho2 = Mathf.Min(560, W - x2 - 50), y2 = 40;
+        float x2 = x + ancho + 30, ancho2 = Mathf.Min(560, W - x2 - 50), y2 = 62;
         Caja(new Rect(x2, y2, ancho2, H - y2 - 90), new Color(0.08f, 0.06f, 0.12f, 0.9f), 16);
         if (host) AjustesHost(x2, y2, ancho2, H);
         else ElegirRol(x2, y2, ancho2, H, info, yo);
@@ -371,30 +446,27 @@ public class MenuPrincipal : MonoBehaviour
         {
             estilo = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true };
             campo = new GUIStyle(GUI.skin.textField) { font = Fuentes.Titulo, fontStyle = FontStyle.Bold, fontSize = 30, alignment = TextAnchor.MiddleCenter };
-            campo.normal.textColor = campo.focused.textColor = campo.hover.textColor = Color.white;
+            campo.normal.textColor = campo.focused.textColor = campo.hover.textColor = Estilo.Vino;
             campo.fontSize = 40;
             campoChico = new GUIStyle(GUI.skin.textField) { font = Fuentes.Texto, fontSize = 18, alignment = TextAnchor.MiddleLeft };
-            campoChico.normal.textColor = campoChico.focused.textColor = campoChico.hover.textColor = Color.white;
+            campoChico.normal.textColor = campoChico.focused.textColor = campoChico.hover.textColor = Estilo.Tinta;
+            foreach (var c in new[] { campo, campoChico })
+            {
+                c.normal.background = c.focused.background = c.hover.background = Estilo.Blanco;
+                c.padding = new RectOffset(12, 12, 4, 4);
+            }
         }
     }
 
+    // Botones del kit (Ui). El color viejo dice el tipo; los transparentes son "Oscuro" (van sobre fondo oscuro).
     bool Boton(Rect r, string titulo, string sub, Color c)
     {
-        bool encima = r.Contains(Event.current.mousePosition) && !PanelConfig.Abierto;
-        var rr = encima ? new Rect(r.x + 8, r.y, r.width, r.height) : r;
-        Caja(new Rect(rr.x + 4, rr.y + 5, rr.width, rr.height), new Color(0, 0, 0, 0.35f), 14);
-        Caja(rr, encima ? Color.Lerp(c, Color.white, 0.18f) : c, 14);
-        if (sub == "")
-            Texto(rr, titulo, 20, Color.white, TextAnchor.MiddleCenter, Fuentes.Titulo);
-        else
-        {
-            Texto(new Rect(rr.x + 22, rr.y + 6, rr.width - 44, 30), titulo, 22, Color.white, TextAnchor.MiddleLeft, Fuentes.Titulo);
-            Texto(new Rect(rr.x + 22, rr.y + 34, rr.width - 44, 24), sub, 14, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleLeft);
-        }
-        if (PanelConfig.Abierto) return false;
-        bool clic = Estilo.Clic(r);
-        if (clic) Sonidos.I?.Pop();
-        return clic;
+        Ui.Tipo t = c.a < 0.5f ? Ui.Tipo.Oscuro
+                  : c.r > 0.9f && c.g > 0.5f ? Ui.Tipo.Secundario
+                  : c.g > 0.5f && c.r < 0.4f ? Ui.Tipo.Exito
+                  : c.b > 0.6f ? Ui.Tipo.Azul
+                  : Ui.Tipo.Principal;
+        return Ui.Boton(r, titulo, t, sub == "" ? null : sub, false, !PanelConfig.Abierto);
     }
 
     void Caja(Rect r, Color c, float radio) =>

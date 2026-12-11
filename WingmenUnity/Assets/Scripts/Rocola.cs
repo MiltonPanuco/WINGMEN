@@ -11,7 +11,7 @@ public class Rocola : MonoBehaviour
     const int Frecuencia = 32000;
     AudioSource fuente;
     readonly Dictionary<int, AudioClip> canciones = new Dictionary<int, AudioClip>();
-    int vezPuesta;
+    int vezPuesta; bool pausada;
     public bool Abierta { get; private set; }
 
     void Awake() { I = this; }
@@ -25,7 +25,7 @@ public class Rocola : MonoBehaviour
         fuente.minDistance = 5f;
         fuente.maxDistance = 32f;
         fuente.dopplerLevel = 0;
-        transform.position = Lugares.Rocola + Vector3.up * 1.2f;
+        transform.position = Lugares.CabinaDJ + Vector3.up * 1.2f;   // la música sale de las bocinas del DJ (ya no hay rocola)
     }
 
     void Update()
@@ -38,6 +38,9 @@ public class Rocola : MonoBehaviour
             fuente.Play();
         }
         fuente.volume = 0.6f * Config.Musica;
+        // En el menú de pausa la música se pausa
+        if (MenuPausa.Abierta && fuente.isPlaying) { fuente.Pause(); pausada = true; }
+        else if (!MenuPausa.Abierta && pausada) { fuente.UnPause(); pausada = false; }
         if (e != null && e.rayones != rayonesVistos)
         {
             if (rayonesVistos >= 0) { Sonidos.I?.Rayon(); rayandoHasta = Time.time + 0.45f; fuente.pitch = 0.6f; }
@@ -59,7 +62,7 @@ public class Rocola : MonoBehaviour
             if (Teclas.Abajo(KeyCode.E)) CambiarDisco(1);
         }
         if (Teclas.Abajo(KeyCode.Escape) || Teclas.Abajo(KeyCode.Space) ||
-            Lugares.DistPlano(Red.I.jugador.transform.position, dj ? Lugares.CabinaDJ : Lugares.Rocola) > 2.5f) Cerrar();
+            Lugares.DistPlano(Red.I.jugador.transform.position, Lugares.CabinaDJ) > 2.5f) Cerrar();
     }
 
     bool dj;            // la cabina del DJ: además de canciones, controla las luces y no se cierra al elegir
@@ -101,6 +104,16 @@ public class Rocola : MonoBehaviour
 
     // ================= INTERFAZ =================
     Texture2D blanco; GUIStyle estilo;
+    // Colores de cada disco (portada) según el género
+    static readonly Color[] Portadas =
+    {
+        new Color(0.85f, 0.2f, 0.2f), new Color(0.95f, 0.55f, 0.1f), new Color(0.2f, 0.35f, 0.75f),
+        new Color(0.15f, 0.6f, 0.35f), new Color(0.95f, 0.4f, 0.75f), new Color(0.55f, 0.4f, 0.25f),
+    };
+    float giroDisco;
+
+    // La consola del DJ: a la izquierda la tornamesa (con el disco que suena), en medio la caja de discos
+    // y a la derecha las luces del comedor. Abajo de la pantalla, para que se siga viendo el comedor.
     void OnGUI()
     {
         if (!Abierta) return;
@@ -108,54 +121,106 @@ public class Rocola : MonoBehaviour
         if (estilo == null) estilo = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true };
         float escala = Screen.height / 720f;
         GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
-        float W = Screen.width / escala;
-        var r = new Rect(W / 2 - 230, dj ? 60 : 150, 460, 90 + Mundo.Generos.Length * 52 + (dj ? 200 : 0));
-        GUI.DrawTexture(r, blanco, ScaleMode.StretchToFill, true, 0, new Color(0.35f, 0.1f, 0.5f, 0.96f), 0, 16);
-        Txt(new Rect(r.x, r.y + 12, r.width, 30), dj ? "<b>CABINA DEL DJ</b>  ·  tú mandas el ambiente" : "<b>ROCOLA</b>  ·  $0, la casa invita", 20, TextAnchor.MiddleCenter);
-        // Botón de salir siempre a la vista (en el celular no hay ESC ni ESPACIO)
-        // En la esquina, fuera del título
-        var salir = new Rect(r.xMax - 26, r.y - 14, 40, 40);
-        GUI.DrawTexture(salir, blanco, ScaleMode.StretchToFill, true, 0, salir.Contains(Event.current.mousePosition) ? new Color(1f, 0.35f, 0.4f) : new Color(0.85f, 0.15f, 0.3f), 0, 20);
-        Txt(salir, "<b>×</b>", 24, TextAnchor.MiddleCenter);
+        float W = Screen.width / escala, H = 720;
+        var ev = Event.current;
+        bool teclas = !Tactil.Activo;
+        var e = Mundo.I.Estado;
+        int suena = e.rocola;
+        bool rayando = Time.time < rayandoHasta;
+
+        var r = new Rect(W / 2 - 435, H - 316, 870, 296);
+        Ui.SombraSuave(r, 22, 0.9f);
+        Estilo.Rect(r, new Color(0.09f, 0.06f, 0.11f, 0.97f), 22);
+        Estilo.Rect(new Rect(r.x, r.y, r.width, 4), new Color(1f, 0.42f, 0.6f, 0.9f), 2);
+        Txt(new Rect(r.x + 24, r.y + 12, 300, 28), "<b>CABINA DEL DJ</b>", 15, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.55f));
+        // Cerrar
+        var salir = new Rect(r.xMax - 46, r.y + 10, 34, 34);
+        bool sobreSalir = salir.Contains(ev.mousePosition);
+        Estilo.Rect(salir, sobreSalir ? new Color(1f, 0.35f, 0.45f) : new Color(1, 1, 1, 0.1f), 17);
+        Txt(salir, "<b>×</b>", 20, TextAnchor.MiddleCenter);
         if (Estilo.Clic(salir)) { Cerrar(); return; }
-        if (dj)
+
+        // ---- Tornamesa ----
+        var plato = new Vector2(r.x + 148, r.y + 128);
+        const float R = 84;
+        Estilo.Rect(new Rect(plato.x - R - 12, plato.y - R - 12, (R + 12) * 2, (R + 12) * 2), new Color(1, 1, 1, 0.05f), 18);
+        giroDisco += (rayando ? Mathf.Sin(Time.time * 30f) * 900f : suena >= 0 ? 200f : 0f) * Time.unscaledDeltaTime * 0.5f;
+        Estilo.Rect(new Rect(plato.x - R, plato.y - R, R * 2, R * 2), new Color(0.04f, 0.03f, 0.05f), R);
+        for (float k = R - 8; k > 34; k -= 9) Estilo.Rect(new Rect(plato.x - k, plato.y - k, k * 2, k * 2), new Color(1, 1, 1, 0.035f), k, 1);
+        var m0 = GUI.matrix;
+        GUIUtility.RotateAroundPivot(giroDisco, plato * escala);
+        // brillo que gira (se nota que da vueltas)
+        Estilo.Rect(new Rect(plato.x - 3, plato.y - R + 6, 6, R - 40), new Color(1, 1, 1, 0.12f), 3);
+        var etiqueta = new Rect(plato.x - 32, plato.y - 32, 64, 64);
+        Estilo.Rect(etiqueta, suena >= 0 ? Portadas[suena % Portadas.Length] : new Color(0.3f, 0.3f, 0.3f), 32);
+        Estilo.Rect(new Rect(plato.x - 12, plato.y - 30, 24, 10), new Color(1, 1, 1, 0.35f), 5);
+        GUI.matrix = m0;
+        Estilo.Rect(new Rect(plato.x - 4, plato.y - 4, 8, 8), new Color(0.85f, 0.85f, 0.9f), 4);
+        // Brazo de la aguja
+        Estilo.Rect(new Rect(plato.x + R - 4, plato.y - R - 2, 8, 70), new Color(0.75f, 0.75f, 0.8f), 4);
+        Estilo.Rect(new Rect(plato.x + R - 10, plato.y - R - 8, 20, 20), new Color(0.6f, 0.6f, 0.65f), 10);
+        Txt(new Rect(r.x + 20, plato.y + R + 10, 256, 22), suena >= 0 ? (rayando ? "<b>¡ZIKI-ZIKI!</b>" : "Suena: <b>" + Mundo.Generos[suena] + "</b>") : "Sin disco", 13, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.8f));
+        // Anterior / rayar / siguiente
+        string[] tb = { "‹", "Rayar", "›" }; string[] kb = { "Q", "R", "E" };
+        float bx = r.x + 46;
+        for (int i = 0; i < 3; i++)
         {
-            // Las luces del comedor
-            string[] luces = { "Z  Normales", "X  Románticas", "C  De fiesta" };
-            int actual = Mundo.I.Estado.luces;
-            float y0 = r.y + 54 + Mundo.Generos.Length * 52 + 8;
-            Txt(new Rect(r.x + 24, y0, r.width - 48, 24), actual == 3 ? "<b>¡Se fue la luz!</b> Que alguien suba los fusibles (pasillo de los baños)" : "<b>Luces del comedor</b>", 14, TextAnchor.MiddleLeft, new Color(1f, 0.85f, 0.4f));
-            float bw = (r.width - 48 - 16) / 3f;
-            for (int i = 0; i < 3; i++)
-            {
-                var b = new Rect(r.x + 24 + i * (bw + 8), y0 + 30, bw, 44);
-                bool sel = actual == i, encima = b.Contains(Event.current.mousePosition);
-                GUI.DrawTexture(b, blanco, ScaleMode.StretchToFill, true, 0, sel ? new Color(1f, 0.45f, 0.7f) : encima ? new Color(1f, 0.85f, 0.3f) : new Color(1, 1, 1, 0.15f), 0, 10);
-                Txt(b, luces[i], 15, TextAnchor.MiddleCenter, encima && !sel ? Color.black : Color.white);
-                if (Estilo.Clic(b)) Luz(i);
-            }
-            // La tornamesa
-            float y1 = y0 + 84;
-            Txt(new Rect(r.x + 24, y1, r.width - 48, 24), "<b>Tornamesa</b>", 14, TextAnchor.MiddleLeft, new Color(1f, 0.85f, 0.4f));
-            string[] tb = { "Q  ◀ Disco", "R  ¡Rayar!", "E  Disco ▶" };
-            for (int i = 0; i < 3; i++)
-            {
-                var b = new Rect(r.x + 24 + i * (bw + 8), y1 + 30, bw, 44);
-                bool encima = b.Contains(Event.current.mousePosition);
-                GUI.DrawTexture(b, blanco, ScaleMode.StretchToFill, true, 0, encima ? new Color(1f, 0.85f, 0.3f) : i == 1 ? new Color(0.9f, 0.2f, 0.5f) : new Color(1, 1, 1, 0.15f), 0, 10);
-                Txt(b, tb[i], 15, TextAnchor.MiddleCenter, encima ? Color.black : Color.white);
-                if (Estilo.Clic(b)) { if (i == 1) Rayar(); else CambiarDisco(i == 0 ? -1 : 1); }
-            }
+            var b = new Rect(bx, r.yMax - 46, i == 1 ? 96 : 54, 34);
+            bool sobre = b.Contains(ev.mousePosition);
+            Estilo.Rect(b, i == 1 ? (sobre ? new Color(1f, 0.5f, 0.7f) : Estilo.Rosa) : new Color(1, 1, 1, sobre ? 0.22f : 0.1f), 17);
+            Txt(b, "<b>" + tb[i] + "</b>" + (teclas ? $"  <size=10><color=#ffffff88>{kb[i]}</color></size>" : ""), i == 1 ? 14 : 18, TextAnchor.MiddleCenter);
+            if (Estilo.Clic(b)) { if (i == 1) Rayar(); else CambiarDisco(i == 0 ? -1 : 1); }
+            bx = b.xMax + 6;
         }
+
+        // ---- Caja de discos ----
+        float cx0 = r.x + 300;
+        Txt(new Rect(cx0, r.y + 12, 300, 28), "<b>DISCOS</b>", 12, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.45f));
         for (int i = 0; i < Mundo.Generos.Length; i++)
         {
-            var b = new Rect(r.x + 24, r.y + 54 + i * 52, r.width - 48, 44);
-            bool encima = b.Contains(Event.current.mousePosition);
-            GUI.DrawTexture(b, blanco, ScaleMode.StretchToFill, true, 0, encima ? new Color(1f, 0.85f, 0.3f) : new Color(1, 1, 1, 0.15f), 0, 10);
-            Txt(b, $"<b>{i + 1}</b>   {Mundo.Generos[i]}", 17, TextAnchor.MiddleCenter, encima ? Color.black : Color.white);
+            var b = new Rect(cx0 + (i % 3) * 124, r.y + 48 + (i / 3) * 118, 114, 108);
+            bool sobre = b.Contains(ev.mousePosition), es = suena == i;
+            var col = Portadas[i % Portadas.Length];
+            float sube = sobre ? 4 : 0;
+            var bb = new Rect(b.x, b.y - sube, b.width, b.height);
+            if (es) Estilo.Rect(new Rect(bb.x - 3, bb.y - 3, bb.width + 6, bb.height + 6), Estilo.Rosa, 15);
+            Estilo.Rect(bb, col, 12);
+            // disco asomándose de la funda
+            Estilo.Rect(new Rect(bb.xMax - 46, bb.y + 10, 40, 40), new Color(0.05f, 0.04f, 0.06f, 0.85f), 20);
+            Estilo.Rect(new Rect(bb.xMax - 32, bb.y + 24, 12, 12), Color.Lerp(col, Color.white, 0.4f), 6);
+            Estilo.Rect(new Rect(bb.x, bb.yMax - 46, bb.width, 46), new Color(0, 0, 0, 0.35f), 12);
+            Txt(new Rect(bb.x + 10, bb.yMax - 46, bb.width - 16, 46), "<b>" + Mundo.Generos[i] + "</b>", 12, TextAnchor.MiddleLeft);
+            if (teclas) Txt(new Rect(bb.x + 8, bb.y + 6, 24, 20), $"<b>{i + 1}</b>", 12, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.8f));
+            if (es && !rayando)
+                for (int k = 0; k < 4; k++)   // ecualizador
+                {
+                    float h = 6 + Mathf.Abs(Mathf.Sin(Time.time * (5 + k * 1.7f) + k)) * 16;
+                    Estilo.Rect(new Rect(bb.x + 10 + k * 6, bb.y + 46 - h, 4, h), Color.white, 1);
+                }
             if (Estilo.Clic(b)) Elegir(i);
         }
-        Txt(new Rect(r.x, r.yMax - 28, r.width, 22), dj ? (Tactil.Activo ? "Atínale a su música y al ambiente. × para salir" : "Atínale a su música y al ambiente. ESC, ESPACIO o × para salir") : (Tactil.Activo ? "Si le atinas a la música que le gusta, sube la química. × cerrar" : "Si le atinas a la música que le gusta, sube la química. ESC o × cerrar"), 12, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.7f));
+
+        // ---- Luces del comedor ----
+        float lx = r.x + 690;
+        Txt(new Rect(lx, r.y + 12, 120, 28), "<b>LUCES</b>", 12, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.45f));
+        string[] luces = { "Normales", "Románticas", "Fiesta" }; string[] kl = { "Z", "X", "C" };
+        Color[] colLuz = { new Color(1f, 0.88f, 0.6f), new Color(1f, 0.35f, 0.5f), new Color(0.5f, 0.4f, 1f) };
+        int actual = e.luces;
+        for (int i = 0; i < 3; i++)
+        {
+            var b = new Rect(lx, r.y + 48 + i * 74, 160, 64);
+            bool sel = actual == i, sobre = b.Contains(ev.mousePosition);
+            var c = i == 2 && sel ? Color.HSVToRGB(Mathf.Repeat(Time.time * 0.6f, 1), 0.6f, 1) : colLuz[i];
+            Estilo.Rect(b, sel ? new Color(c.r, c.g, c.b, 0.28f) : new Color(1, 1, 1, sobre ? 0.12f : 0.06f), 14);
+            var foco = new Rect(b.x + 12, b.y + 20, 24, 24);
+            if (sel) Estilo.Rect(new Rect(foco.x - 6, foco.y - 6, 36, 36), new Color(c.r, c.g, c.b, 0.35f), 18);
+            Estilo.Rect(foco, sel ? c : new Color(c.r, c.g, c.b, 0.35f), 12);
+            Txt(new Rect(b.x + 44, b.y + 10, 112, 26), "<b>" + luces[i] + "</b>", 13, TextAnchor.MiddleLeft, sel ? Color.white : new Color(1, 1, 1, 0.75f));
+            if (teclas) Txt(new Rect(b.x + 44, b.y + 32, 112, 20), kl[i], 11, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.45f));
+            if (Estilo.Clic(b)) Luz(i);
+        }
+        if (actual == 3) Txt(new Rect(r.x, r.y - 34, r.width, 28), "<b>¡Se fue la luz!</b> Que alguien suba los fusibles (pasillo de los baños)", 14, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.4f));
+        else Txt(new Rect(r.x, r.y - 30, r.width, 24), "Atínale a la música que le gusta a la cita" + (teclas ? " · ESC o ESPACIO para salir" : ""), 12, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.75f));
     }
 
     void Txt(Rect r, string t, int tam, TextAnchor a, Color? c = null)

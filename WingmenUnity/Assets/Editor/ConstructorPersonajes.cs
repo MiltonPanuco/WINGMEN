@@ -228,16 +228,14 @@ public static partial class ConstructorEscena
         // Letreros de neón en la fachada
         var cupido = Imagen("Letrero Cupido", t, new Vector3(13.4f, 3.0f, -0.17f), new Vector2(3.2f, 0.8f), MatImagen("letrero_cupido", Tex("letrero_cupido"), 2.2f, 1));
         cupido.gameObject.AddComponent<Parpadeo>().color = new Color(2.2f, 2.2f, 2.2f, 1f);
-        Imagen("Letrero Nunca falla", t, new Vector3(12.1f, 2.05f, -0.12f), new Vector2(1.3f, 0.33f), MatImagen("letrero_nunca", Tex("letrero_nunca"), 1.6f, 1));
 
         // Adentro: pizarrón con el menú, empleado del mes y letrero del baño
         Imagen("Pizarron", t, new Vector3(0.17f, 1.75f, 7.3f), new Vector2(0.95f, 1.19f), MatImagen("pizarron", Tex("pizarron"), 0.85f), -90f);
-        Imagen("Empleado del mes", t, new Vector3(4.2f, 2.0f, 15.85f), new Vector2(0.5f, 0.62f), MatImagen("cuadro_empleado", Tex("cuadro_empleado"), 0.85f));
         // En el pasillo, en la pared de la cocina, viendo hacia las puertas de los baños
         Imagen("Letrero baño", t, new Vector3(19.0f, 1.75f, 8.13f), new Vector2(0.9f, 0.45f), MatImagen("letrero_bano", Tex("letrero_bano"), 0.85f), 180f);
 
         // La Van "disfrazada" (el rótulo se mueve con ella)
-        Imagen("Rotulo Van", van, new Vector3(5.5f, 0.75f, -1.553f) - Lugares.VanInicio, new Vector2(3.6f, 0.9f), MatImagen("van_rotulo", Tex("van_rotulo"), 1.0f, 1), 180f);
+        Imagen("Rotulo Van", van, new Vector3(5.5f, 0.75f, -1.553f) - VanBase, new Vector2(3.6f, 0.9f), MatImagen("van_rotulo", Tex("van_rotulo"), 1.0f, 1), 180f);
 
         // Un gato viendo la cita desde la banqueta
         var gato = Grupo("Gato", t);

@@ -138,54 +138,90 @@ public static partial class ConstructorEscena
 
         // Barra: frente de madera con paneles y zócalo, y bancos de verdad
         var barra = Mat("Barra", new Color(0.45f, 0.24f, 0.16f));
-        Caja("Cubierta barra", new Vector3(10.4f, 1.12f, 14.75f), new Vector3(7f, 0.06f, 0.95f), madera, t, false);
+        Caja("Cubierta barra", new Vector3(10.4f, 1.12f, 14.15f), new Vector3(7f, 0.06f, 0.95f), madera, t, false);
         for (float x = 7.5f; x < 13.4f; x += 0.97f)
-            Caja("Panel barra", new Vector3(x + 0.45f, 0.55f, 14.39f), new Vector3(0.8f, 0.7f, 0.03f), Mat("Panel barra", new Color(0.52f, 0.3f, 0.2f)), t, false);
-        Caja("Zoclo barra", new Vector3(10.4f, 0.06f, 14.38f), new Vector3(6.8f, 0.12f, 0.05f), madera, t, false);
+            Caja("Panel barra", new Vector3(x + 0.45f, 0.55f, 13.79f), new Vector3(0.8f, 0.7f, 0.03f), Mat("Panel barra", new Color(0.52f, 0.3f, 0.2f)), t, false);
+        Caja("Zoclo barra", new Vector3(10.4f, 0.06f, 13.78f), new Vector3(6.8f, 0.12f, 0.05f), madera, t, false);
         var cojin = Mat("Cojin banco", new Color(0.9f, 0.25f, 0.35f));
         foreach (var b in Lugares.Bancos) BancoBarra(t, b, cojin);
 
         CabinaDJ(t);
         CajaFusibles(t);
-        PuestoFlores(raiz);
     }
 
     // ================= LA CABINA DEL DJ =================
     static void CabinaDJ(Transform t)
     {
+        // Tarima en la esquina del fondo; el DJ se para atrás de la consola viendo al público (-z)
         var g = Grupo("Cabina DJ", t);
-        var c = Lugares.CabinaDJ;
+        var dj = Lugares.CabinaDJ;                       // donde se para el DJ (sobre la tarima)
         var negro = Mat("Negro mate", new Color(0.08f, 0.08f, 0.1f));
         var morado = Mat("Neon morado", new Color(0.65f, 0.25f, 1f), emision: 3f, contorno: 0);
-        var col = Caja("Mueble DJ", c + new Vector3(0, 0.5f, 0.15f), new Vector3(1.8f, 1f, 0.75f), negro, g);
-        Caja("Tira neon DJ", c + new Vector3(0, 0.85f, -0.23f), new Vector3(1.8f, 0.04f, 0.03f), morado, g, false);
-        Caja("Letrero DJ", c + new Vector3(0, 0.45f, -0.235f), new Vector3(0.7f, 0.3f, 0.02f), Mat("Letrero DJ", new Color(1f, 0.3f, 0.7f), emision: 2.2f, contorno: 0), g, false);
+        var rosa = Mat("Letrero DJ", new Color(1f, 0.3f, 0.7f), emision: 2.2f, contorno: 0);
         var gris = Mat("Gris tornamesa", new Color(0.3f, 0.3f, 0.34f));
+        var cromo = Mat("Cromo", new Color(0.85f, 0.85f, 0.9f), emision: 0.2f);
+        float x0 = dj.x, h = 0.2f;
+        // Tarima con orilla de neón
+        Caja("Tarima DJ", new Vector3(x0, h / 2, 14.9f), new Vector3(3.0f, h, 2.0f), Mat("Tarima", new Color(0.18f, 0.12f, 0.2f)), g);
+        Caja("Neon tarima", new Vector3(x0, h - 0.02f, 13.89f), new Vector3(3.0f, 0.04f, 0.03f), morado, g, false);
+        Caja("Escalon", new Vector3(x0 + 1.1f, h / 4, 13.75f), new Vector3(0.6f, h / 2, 0.3f), Mat("Tarima", Color.black), g);
+        // Consola (de frente al público) con su letrero
+        var cz = 14.45f;
+        Caja("Mueble DJ", new Vector3(x0, h + 0.5f, cz), new Vector3(1.7f, 1f, 0.6f), negro, g);
+        Caja("Tira neon DJ", new Vector3(x0, h + 0.88f, cz - 0.31f), new Vector3(1.7f, 0.04f, 0.03f), morado, g, false);
+        Caja("Letrero DJ", new Vector3(x0, h + 0.45f, cz - 0.31f), new Vector3(0.9f, 0.4f, 0.02f), rosa, g, false);
+        Rotulo(g, "DJ", new Vector3(x0, h + 0.45f, cz - 0.325f), Vector3.back, 0.04f, Color.white);
         var disco = Mat("Disco", new Color(0.05f, 0.05f, 0.06f));
         var etiqueta = Mat("Etiqueta disco", new Color(1f, 0.85f, 0.2f), emision: 0.5f);
-        foreach (var x in new[] { -0.55f, 0.55f })
+        float arriba = h + 1.03f;
+        foreach (var dx in new[] { -0.52f, 0.52f })
         {
-            Caja("Tornamesa", c + new Vector3(x, 1.03f, 0.15f), new Vector3(0.55f, 0.06f, 0.45f), gris, g, false);
-            var d = Cilindro("Disco", c + new Vector3(x - 0.04f, 1.07f, 0.15f), 0.4f, 0.01f, disco, g, false);
+            Caja("Tornamesa", new Vector3(x0 + dx, arriba, cz), new Vector3(0.5f, 0.06f, 0.42f), gris, g, false);
+            var d = Cilindro("Disco", new Vector3(x0 + dx, arriba + 0.04f, cz), 0.38f, 0.01f, disco, g, false);
             d.AddComponent<Girador>().gradosPorSegundo = 200f;
-            Cilindro("Etiqueta", c + new Vector3(x - 0.04f, 1.076f, 0.15f), 0.12f, 0.004f, etiqueta, g, false);
-            Caja("Brazo tornamesa", c + new Vector3(x + 0.18f, 1.09f, 0.1f), new Vector3(0.03f, 0.02f, 0.28f), Mat("Cromo", new Color(0.85f, 0.85f, 0.9f), emision: 0.2f), g, false);
+            Cilindro("Etiqueta", new Vector3(x0 + dx, arriba + 0.046f, cz), 0.12f, 0.004f, etiqueta, g, false);
+            // El brazo queda del lado del DJ (+z)
+            Caja("Brazo tornamesa", new Vector3(x0 + dx + 0.17f, arriba + 0.06f, cz + 0.06f), new Vector3(0.03f, 0.02f, 0.26f), cromo, g, false);
         }
-        Caja("Mezcladora", c + new Vector3(0, 1.04f, 0.15f), new Vector3(0.36f, 0.08f, 0.4f), negro, g, false);
+        Caja("Mezcladora", new Vector3(x0, arriba + 0.01f, cz), new Vector3(0.34f, 0.08f, 0.4f), negro, g, false);
         for (int i = 0; i < 6; i++)
-            Esfera("Perilla", c + new Vector3(-0.12f + (i % 3) * 0.12f, 1.09f, 0.05f + (i / 3) * 0.14f), 0.04f, Mat("Perilla " + i % 3, new[] { Estilo3(0), Estilo3(1), Estilo3(2) }[i % 3], emision: 1.5f), g, false);
-        // Bocinas a los lados y una laptop
-        foreach (var x in new[] { -1.15f, 1.15f })
+            Esfera("Perilla", new Vector3(x0 - 0.1f + (i % 3) * 0.1f, arriba + 0.06f, cz + 0.1f - (i / 3) * 0.14f), 0.035f, Mat("Perilla " + i % 3, new[] { Estilo3(0), Estilo3(1), Estilo3(2) }[i % 3], emision: 1.5f), g, false);
+        // Laptop de cara al DJ
+        var laptop = Caja("Laptop DJ", new Vector3(x0 + 0.95f, arriba + 0.15f, cz + 0.05f), new Vector3(0.34f, 0.22f, 0.02f), Mat("Pantalla DJ", new Color(0.3f, 0.9f, 1f), emision: 1.5f), g, false);
+        laptop.transform.rotation = Quaternion.Euler(15, 180, 0);
+        // Bocinas grandes en las esquinas de la tarima, viendo al público
+        foreach (var dx in new[] { -1.25f, 1.25f })
         {
-            Caja("Bocina", c + new Vector3(x, 0.6f, 0.3f), new Vector3(0.45f, 1.2f, 0.45f), negro, g);
-            Cilindro("Cono", c + new Vector3(x, 0.45f, 0.07f), 0.3f, 0.02f, gris, g, false).transform.rotation = Quaternion.Euler(90, 0, 0);
-            Cilindro("Tweeter", c + new Vector3(x, 0.9f, 0.07f), 0.12f, 0.02f, gris, g, false).transform.rotation = Quaternion.Euler(90, 0, 0);
+            Caja("Bocina", new Vector3(x0 + dx, h + 0.65f, 14.25f), new Vector3(0.45f, 1.3f, 0.45f), negro, g);
+            foreach (var (y, d) in new[] { (0.45f, 0.32f), (0.95f, 0.14f) })
+            {
+                Cilindro("Cono", new Vector3(x0 + dx, h + y, 14.02f), d, 0.02f, gris, g, false).transform.rotation = Quaternion.Euler(90, 0, 0);
+                Cilindro("Centro cono", new Vector3(x0 + dx, h + y, 14.01f), d * 0.35f, 0.02f, negro, g, false).transform.rotation = Quaternion.Euler(90, 0, 0);
+            }
         }
-        var laptop = Caja("Laptop DJ", c + new Vector3(0.62f, 1.2f, 0.38f), new Vector3(0.36f, 0.24f, 0.02f), Mat("Pantalla DJ", new Color(0.3f, 0.9f, 1f), emision: 1.5f), g, false);
-        laptop.transform.rotation = Quaternion.Euler(-15, 0, 0);
-        // Luz de colores de la cabina
-        Luz("Luz DJ", c + new Vector3(0, 2.4f, -0.4f), new Color(0.7f, 0.3f, 1f), 1.6f, 4f, g);
-        Rotulo(g, "DJ", c + new Vector3(0, 2.0f, 0.5f), Vector3.back, 0.05f, new Color(1f, 0.4f, 0.8f));
+        // Pared de luces atrás del DJ y truss con reflectores
+        var led = Mat("Pared LED", new Color(0.12f, 0.06f, 0.2f), emision: 0.6f, contorno: 0);
+        Caja("Pared LED", new Vector3(x0, 1.75f, 15.88f), new Vector3(2.9f, 2.1f, 0.04f), led, g, false);
+        var colores = new[] { new Color(1f, 0.25f, 0.6f), new Color(0.3f, 0.8f, 1f), new Color(0.7f, 0.3f, 1f), new Color(1f, 0.8f, 0.25f) };
+        for (int fila = 0; fila < 5; fila++)
+            for (int col = 0; col < 9; col++)
+                if ((fila + col) % 2 == 0)
+                    Esfera("Foco LED", new Vector3(x0 - 1.3f + col * 0.325f, 0.9f + fila * 0.42f, 15.85f), 0.12f, Mat("Foco LED " + (fila + col) % 4, colores[(fila + col) % 4], emision: 2.5f, contorno: 0), g, false);
+        Cilindro("Truss", new Vector3(x0, 3.05f, 14.3f), 0.08f, 3f, gris, g, false).transform.rotation = Quaternion.Euler(0, 0, 90);
+        for (int i = 0; i < 4; i++)
+        {
+            var px = x0 - 1.1f + i * 0.73f;
+            var r = Cilindro("Reflector", new Vector3(px, 2.88f, 14.25f), 0.16f, 0.22f, negro, g, false);
+            r.transform.rotation = Quaternion.Euler(-35, 0, 0);
+            var lente = Cilindro("Lente", new Vector3(px, 2.81f, 14.16f), 0.13f, 0.02f, Mat("Foco LED " + i, colores[i], emision: 2.5f, contorno: 0), g, false);
+            lente.transform.rotation = Quaternion.Euler(-35, 0, 0);
+        }
+        // Bola disco que gira sobre la pista
+        Cilindro("Cadena bola", new Vector3(x0, 3.25f, 12.9f), 0.01f, 0.5f, cromo, g, false);
+        var bola = Esfera("Bola disco", new Vector3(x0, 2.85f, 12.9f), 0.38f, Mat("Bola disco", new Color(0.9f, 0.92f, 1f), emision: 0.9f), g, false);
+        bola.AddComponent<Girador>().gradosPorSegundo = 40f;
+        // Luz de colores de la cabina (hacia el público)
+        Luz("Luz DJ", new Vector3(x0, 2.6f, 13.6f), new Color(0.7f, 0.3f, 1f), 1.6f, 4.5f, g);
     }
 
     static Color Estilo3(int i) => i == 0 ? new Color(1f, 0.3f, 0.4f) : i == 1 ? new Color(0.3f, 1f, 0.6f) : new Color(0.3f, 0.7f, 1f);

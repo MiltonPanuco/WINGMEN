@@ -608,12 +608,12 @@ public class Red : MonoBehaviour
                 break;
             case RolJugador.Mesero:
                 van.Preparar(null);
-                jugador.Teletransportar(Lugares.EsperaMeseros[1] + new Vector3(0.6f, 0, 0), Quaternion.Euler(0, -90, 0));
+                jugador.Teletransportar(Lugares.EsperaMeseros[0] + new Vector3(0, 0, 1.0f), Quaternion.Euler(0, -90, 0));
                 Interaccion.I.PonerUniforme();
                 break;
             case RolJugador.DJ:
                 van.Preparar(null);
-                jugador.Teletransportar(Lugares.CabinaDJ + new Vector3(0, 0, -1.2f), Quaternion.identity);
+                jugador.Teletransportar(Lugares.CabinaDJ + new Vector3(0, 0.1f, 0), Quaternion.LookRotation(Vector3.back));
                 break;
             default:
                 van.Preparar(null);
@@ -827,7 +827,7 @@ public class Red : MonoBehaviour
         // Con Modo Ninguno, el menú lo dibuja MenuPrincipal.
     }
 
-    // Recuadro chico arriba a la derecha: el código de sala y qué está haciendo cada quien del equipo.
+    // Recuadro chico abajo a la izquierda: el código de sala y qué está haciendo cada quien del equipo.
     void EstadoHost()
     {
         float escala = Screen.height / 720f;
@@ -854,10 +854,12 @@ public class Red : MonoBehaviour
         txt += (txt != "" ? "\n" : "") + (CodigoSala != "" ? "Código de sala: <size=20><b>" + CodigoSala + "</b></size>"
                                                          : "Tu IP: " + string.Join("  ", IPsLocales()));
         float alto = 18 * (lineas.Count + 1) + (CodigoSala != "" ? 18 : 10);
-        GUI.color = new Color(0, 0, 0, 0.6f); GUI.DrawTexture(new Rect(W - 350, 10, 340, alto), blanco); GUI.color = Color.white;
+        // Abajo a la izquierda, arriba del micrófono (arriba a la derecha van las metas y el audífono; abajo a la derecha las teclas)
+        var caja = new Rect(16, 720 - 84 - alto - (string.IsNullOrEmpty(error) ? 0 : 36), 300, alto);
+        Estilo.Rect(caja, new Color(0.08f, 0.03f, 0.08f, 0.62f), 12);
         estilo.alignment = TextAnchor.MiddleCenter;
-        Texto(new Rect(W - 350, 10, 340, alto), txt, 13, Color.white);
-        if (!string.IsNullOrEmpty(error)) Texto(new Rect(W - 350, 10 + alto, 340, 36), error, 12, new Color(1f, 0.6f, 0.6f));
+        Texto(caja, txt, 13, Color.white);
+        if (!string.IsNullOrEmpty(error)) Texto(new Rect(caja.x, caja.yMax, caja.width, 36), error, 12, new Color(1f, 0.6f, 0.6f));
     }
 
     static string[] ips;

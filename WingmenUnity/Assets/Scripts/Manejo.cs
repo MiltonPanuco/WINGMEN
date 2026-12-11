@@ -36,9 +36,15 @@ public class Manejo : MonoBehaviour
         return Mathf.Abs(l.x) < MitadLargo && Mathf.Abs(l.z) < MitadAncho && l.y < 3f;
     }
 
-    public void Subir()
+    // Las puertas de la cabina por fuera (lado = +1 la de la banqueta, -1 la de la calle), en coordenadas de la Van
+    public Vector3 PuertaCabina(int lado) => carroceria.position + carroceria.rotation * new Vector3(3.05f, 0.05f, lado * 2.05f);
+    int puertaUsada;   // 0 = se subió adentro (al volante); ±1 = por la puerta de la cabina
+
+    public void Subir() => Subir(0);
+    public void Subir(int puerta)
     {
         if (Manejando) return;
+        puertaUsada = puerta;
         long c = Mundo.I.Conductor;
         if (c >= 0 && Unity.Netcode.NetworkManager.Singleton && c != (long)Unity.Netcode.NetworkManager.Singleton.LocalClientId) return;
         Manejando = true;
@@ -56,8 +62,10 @@ public class Manejo : MonoBehaviour
         var j = Red.I.jugador;
         // Afuera, por la puerta de atrás. Antes te dejaba parado junto al volante (adentro), donde lo más
         // cercano otra vez era "Manejar la Van": cada E te volvía a subir y parecía que no te podías bajar.
-        var afuera = carroceria.position + carroceria.rotation * new Vector3(-3.4f, 0.05f, 0);
-        j.Teletransportar(afuera, Quaternion.LookRotation(-carroceria.right));
+        // Si se subió por la puerta de la cabina, se baja por esa misma
+        var afuera = puertaUsada != 0 ? PuertaCabina(puertaUsada) : carroceria.position + carroceria.rotation * new Vector3(-3.4f, 0.05f, 0);
+        var mira = puertaUsada != 0 ? carroceria.rotation * new Vector3(0, 0, puertaUsada) : -carroceria.right;
+        j.Teletransportar(afuera, Quaternion.LookRotation(mira));
         Debug.Log($"WINGMEN-VAN: te bajaste del volante; quedaste en {afuera} (¿adentro de la Van? {Adentro(afuera)})");
         j.enabled = true;
         Sonidos.I?.Pop();

@@ -59,7 +59,7 @@ public static class Retratos
             cam.targetTexture = rt;
             cam.nearClipPlane = 0.05f; cam.farClipPlane = 6f;
             var mir = cabeza.GetComponent<Mirada>();
-            if (mir) { mir.Preset("feliz"); mir.objetivo = cam.transform; }
+            if (mir) { mir.Preset("feliz"); mir.objetivo = cam.transform; mir.siempreTeVe = true; }
             camaras.Add(cam);
             i++;
         }

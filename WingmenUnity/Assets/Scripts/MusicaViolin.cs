@@ -21,7 +21,7 @@ public class MusicaViolin : MonoBehaviour
 
     void Update()
     {
-        bool toca = caminante && caminante.animo == Animo.Violin;
+        bool toca = caminante && caminante.animo == Animo.Violin && !MenuPausa.Abierta;
         if (toca && !fuente.isPlaying) fuente.Play();
         else if (!toca && fuente.isPlaying) fuente.Stop();
     }

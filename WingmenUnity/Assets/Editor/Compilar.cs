@@ -119,7 +119,7 @@ public static class Compilar
             scenes = new[] { "Assets/Scenes/Restaurante.unity" },
             locationPathName = Salida,
             target = BuildTarget.StandaloneWindows64,
-            options = BuildOptions.None,
+            options = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-limpio") >= 0 ? BuildOptions.CleanBuildCache : BuildOptions.None,
         };
         var reporte = BuildPipeline.BuildPlayer(opciones);
         if (reporte == null) { if (Application.isBatchMode) EditorApplication.Exit(1); return; }

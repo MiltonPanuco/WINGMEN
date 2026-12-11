@@ -49,8 +49,11 @@ public class Gente : MonoBehaviour
     // ================= TRANSEÚNTES =================
     class Paseante
     {
-        public Caminante c; public Vector3[] ruta; public float[] esperas; public float velocidad, desfase, vuelta;
-        public float[] tramos; public Transform perro;
+        public Caminante c; public Transform perro;
+        public int desde, hacia, antes = -1; public float avance, largo, velocidad, esperaHasta;
+        public Vector3 pos; public bool nino, corredor; public float siguientePulso;
+        public Vector3 desvio;   // cada quien camina un poco a la izquierda o a la derecha de la línea
+        public int vino = -1; public float vinoHasta;   // de qué tienda o lugar viene (para lo que platica al saludarlo)
     }
     readonly List<Paseante> paseantes = new List<Paseante>();
     readonly List<GameObject> creados = new List<GameObject>();
@@ -94,10 +97,10 @@ public class Gente : MonoBehaviour
             var m = new Mesa { indice = i };
             var r = new System.Random(semilla * 97 + i * 7919);
             // Al empezar, casi todas las mesas ya tienen gente (algunas a medio cenar)
-            float t = r.NextDouble() < 0.78 ? -(float)(r.NextDouble() * 150) : (float)(r.NextDouble() * 40);
+            float t = r.NextDouble() < 0.6 ? -(float)(r.NextDouble() * 150) : (float)(r.NextDouble() * 40);
             while (t < 6 * 3600f)
             {
-                var turno = new Turno { personas = r.NextDouble() < 0.8 ? 2 : 1, semilla = r.Next() };
+                var turno = new Turno { personas = r.NextDouble() < 0.6 ? 2 : 1, semilla = r.Next() };
                 float camina = 14f;
                 turno.llega = t; turno.sienta = t + camina;
                 turno.levanta = turno.sienta + 80f + (float)r.NextDouble() * 160f;
@@ -219,38 +222,80 @@ public class Gente : MonoBehaviour
     static float YawSilla(Mesa m, int j) => j == 0 ? 90f : -90f;
 
     // ================= TRANSEÚNTES =================
+    // Las banquetas del barrio son una red de puntos. En cada punto cada quien escoge al azar a dónde sigue
+    // (nunca de regreso si puede evitarlo), a veces se para, entra a una tienda, se sienta a ver el celular...
+    // Algunos corren. En el parque hay niños que van de juego en juego. Nadie se cruza por donde está la Van.
+    static readonly Vector3[] Nodos =
+    {
+        /* 0*/ new Vector3(-20.5f, 0, -1.5f), /* 1*/ new Vector3(-14.3f, 0, -1.5f), /* 2*/ new Vector3(-2f, 0, -1.5f), /* 3*/ new Vector3(13.4f, 0, -1.5f),
+        /* 4*/ new Vector3(22f, 0, -1.5f), /* 5*/ new Vector3(30.3f, 0, -1.5f), /* 6*/ new Vector3(36f, 0, -1.5f),
+        /* 7*/ new Vector3(-14.3f, 0, -10.2f), /* 8*/ new Vector3(0f, 0, -10.2f), /* 9*/ new Vector3(13.4f, 0, -10.2f), /*10*/ new Vector3(22.5f, 0, -10.6f),
+        /*11*/ new Vector3(30.3f, 0, -10.2f), /*12*/ new Vector3(30.3f, 0, -22f), /*13*/ new Vector3(30.3f, 0, -33.3f), /*14*/ new Vector3(8f, 0, -33.3f),
+        /*15*/ new Vector3(-14.3f, 0, -33.3f), /*16*/ new Vector3(-14.3f, 0, -24f), /*17*/ new Vector3(-14.3f, 0, -16f),
+        /*18*/ new Vector3(13f, 0, -12.6f), /*19*/ new Vector3(10f, 0, -15.6f), /*20*/ new Vector3(15.4f, 0, -21f), /*21*/ new Vector3(10f, 0, -26.4f), /*22*/ new Vector3(4.6f, 0, -21f),
+        /*23*/ new Vector3(9f, 0, -31.4f),
+        /*24*/ new Vector3(24.5f, 0, -22.4f), /*25*/ new Vector3(24.5f, 0, -25.9f), /*26*/ new Vector3(23.6f, 0, -28.2f),          // gasolinera y su tiendita
+        /*27*/ new Vector3(8f, 0, -43.0f), /*28*/ new Vector3(7.2f, 0, -45.7f),                                            // abarrotes Don Chuy
+        /*29*/ new Vector3(-24.0f, 0, -16f), /*30*/ new Vector3(-26.0f, 0, -15.0f),                                          // flores de Doña Lupe
+        /*31*/ new Vector3(-20f, 0, -43.0f), /*32*/ new Vector3(33f, 0, -43.0f),                                             // banqueta del otro lado de la calle de atrás
+    };
+    static readonly int[,] Aristas =
+    {
+        {0,1},{1,2},{2,3},{3,4},{4,5},{5,6},
+        {1,7},{3,9},{5,11},                                   // cruces de la avenida
+        {7,8},{8,9},{9,10},{10,11},{11,12},{12,13},{13,14},{14,15},{15,16},{16,17},{17,7},
+        {9,18},{18,19},{19,20},{20,21},{21,22},{22,19},{21,23},{23,14},   // el parque
+        {12,24},{24,25},{25,26},                              // gasolinera
+        {14,27},{27,28},{27,31},{27,32},                      // Don Chuy (cruzando la calle de atrás)
+        {17,29},{29,30},                                      // Doña Lupe (cruzando la calle oeste)
+    };
+    // Puntos donde uno se queda un rato (tiendas, puestos, la fuente)
+    static readonly int[] Paradas = { 10, 26, 28, 30, 19, 21, 24 };
+    static List<int>[] vecinos;
+
+    // Juegos del parque para los niños (alrededor de la fuente en (10, -21))
+    static readonly Vector3[] Juegos =
+    {
+        new Vector3(16.5f, 0, -25.8f), new Vector3(15.2f, 0, -25.8f), new Vector3(4.9f, 0, -27.4f), new Vector3(5.2f, 0, -15.6f),
+        new Vector3(17.5f, 0, -17.8f), new Vector3(20.1f, 0, -17.8f), new Vector3(17.7f, 0, -20.6f), new Vector3(2.6f, 0, -22.4f),
+    };
+
     void CrearPaseantes(System.Random r)
     {
-        // Rutas cerradas por las banquetas del barrio (con paradas: la taquería, el parque, la tienda)
-        var rutas = new List<(Vector3[] puntos, float[] esperas)>
+        if (vecinos == null)
         {
-            (new[] { new Vector3(-19f, 0, -0.9f), new Vector3(36f, 0, -0.9f), new Vector3(36f, 0, -1.2f), new Vector3(-19f, 0, -1.2f) }, new[] { 2f, 0f, 3f, 0f }),
-            (new[] { new Vector3(-14.3f, 0, -10.3f), new Vector3(30.3f, 0, -10.3f), new Vector3(30.3f, 0, -33.3f), new Vector3(-14.3f, 0, -33.3f) }, new[] { 0f, 0f, 0f, 0f }),
-            (new[] { new Vector3(30.3f, 0, -33.3f), new Vector3(30.3f, 0, -10.3f), new Vector3(22.5f, 0, -10.6f), new Vector3(-14.3f, 0, -10.3f), new Vector3(-14.3f, 0, -33.3f) }, new[] { 0f, 0f, 12f, 0f, 0f }),
-            (Circulo(new Vector3(10f, 0, -21f), 5.2f, 10), null),
-            (Circulo(new Vector3(10f, 0, -21f), 6.8f, 12), null),
-            (new[] { new Vector3(-14.3f, 0, -10.3f), new Vector3(22.5f, 0, -10.6f), new Vector3(30.3f, 0, -10.3f), new Vector3(30.3f, 0, -22f), new Vector3(24.5f, 0, -22f), new Vector3(30.3f, 0, -22f), new Vector3(30.3f, 0, -10.3f) }, new[] { 0f, 9f, 0f, 0f, 6f, 0f, 0f }),
-        };
-        int n = 14;
+            vecinos = new List<int>[Nodos.Length];
+            for (int k = 0; k < Nodos.Length; k++) vecinos[k] = new List<int>();
+            for (int k = 0; k < Aristas.GetLength(0); k++) { vecinos[Aristas[k, 0]].Add(Aristas[k, 1]); vecinos[Aristas[k, 1]].Add(Aristas[k, 0]); }
+        }
+        int n = 9;   // antes 16: con menos gente el juego va más ligero
         for (int i = 0; i < n; i++)
         {
-            var (puntos, esperas) = rutas[i % rutas.Count];
-            if (r.NextDouble() < 0.5) { puntos = (Vector3[])puntos.Clone(); System.Array.Reverse(puntos); if (esperas != null) { esperas = (float[])esperas.Clone(); System.Array.Reverse(esperas); } }
             var p = Munecos.Construir(transform, "Transeunte", Munecos.Azar(r));
             var c = p.raiz.gameObject.AddComponent<Caminante>();
             c.suave = false;
-            c.Iniciar(p, puntos[0], 0);
-            var ps = new Paseante { c = c, ruta = puntos, esperas = esperas ?? new float[puntos.Length], velocidad = 1.0f + (float)r.NextDouble() * 0.5f };
-            ps.tramos = new float[puntos.Length];
-            ps.vuelta = 0;
-            for (int k = 0; k < puntos.Length; k++)
-            {
-                ps.tramos[k] = Vector3.Distance(puntos[k], puntos[(k + 1) % puntos.Length]) / ps.velocidad + ps.esperas[k];
-                ps.vuelta += ps.tramos[k];
-            }
-            ps.desfase = (float)r.NextDouble() * ps.vuelta;
-            if (i % 5 == 2) ps.perro = Perro(p.raiz, r);
+            int nodo = r.Next(Nodos.Length);
+            c.Iniciar(p, Nodos[nodo], 0);
+            var ps = new Paseante { c = c, desde = nodo, hacia = nodo, pos = Nodos[nodo], corredor = i % 6 == 3 };
+            ps.corredor = i % 4 == 3;
+            ps.velocidad = ps.corredor ? 2.6f + (float)r.NextDouble() * 0.8f : 0.9f + (float)r.NextDouble() * 0.6f;
+            ps.desvio = new Vector3((float)r.NextDouble() - 0.5f, 0, (float)r.NextDouble() - 0.5f) * 0.7f;
+            ps.esperaHasta = Time.time + (float)r.NextDouble() * 3f;
+            if (i % 5 == 2 && !ps.corredor) ps.perro = Perro(p.raiz, r);
             paseantes.Add(ps);
+            creados.Add(p.raiz.gameObject);
+        }
+        // Niños en los juegos del parque
+        for (int i = 0; i < 3; i++)
+        {
+            var look = Munecos.Azar(r);
+            var p = Munecos.Construir(transform, "Niño", look);
+            p.raiz.localScale = Vector3.one * 0.62f;
+            var c = p.raiz.gameObject.AddComponent<Caminante>();
+            c.suave = false;
+            var j = Juegos[i * 2 % Juegos.Length];
+            c.Iniciar(p, j, 0);
+            paseantes.Add(new Paseante { c = c, nino = true, pos = j, velocidad = 2.2f + (float)r.NextDouble() * 0.8f, esperaHasta = Time.time + 2f + i, hacia = -1 });
             creados.Add(p.raiz.gameObject);
         }
     }
@@ -284,34 +329,105 @@ public class Gente : MonoBehaviour
 
     void ActualizarPaseantes(float ahora)
     {
+        float dt = Time.deltaTime;
+        Vector3? van = Red.I && Red.I.van && Red.I.van.carroceria ? Red.I.van.carroceria.position : (Vector3?)null;
         foreach (var p in paseantes)
         {
-            float t = Mathf.Repeat(ahora + p.desfase, p.vuelta);
-            int k = 0;
-            while (k < p.tramos.Length - 1 && t > p.tramos[k]) { t -= p.tramos[k]; k++; }
-            var a = p.ruta[k]; var b = p.ruta[(k + 1) % p.ruta.Length];
-            float camina = p.tramos[k] - p.esperas[k];
-            Vector3 dir = (b - a).normalized;
-            if (t < p.esperas[k])
+            if (p.nino) { MoverNino(p, ahora, dt); continue; }
+            Vector3 dir;
+            if (ahora < p.esperaHasta)
             {
-                p.c.objetivo = a;
                 p.c.animo = Animo.Parado;
-                // Parado en la taquería (o donde sea) mira hacia el puesto
-                if (Mathf.Abs(a.x - 22.5f) < 0.5f) dir = Vector3.back;
+                dir = Quaternion.Euler(0, p.c.yaw, 0) * Vector3.forward;
             }
             else
             {
-                p.c.objetivo = Vector3.Lerp(a, b, camina > 0 ? (t - p.esperas[k]) / camina : 1);
-                p.c.animo = Animo.Caminando;
+                if (p.hacia == p.desde || p.avance >= p.largo) Siguiente(p);
+                var a = Nodos[p.desde] + p.desvio; var b = Nodos[p.hacia] + p.desvio;
+                dir = (b - a).normalized;
+                float vel = p.velocidad * (0.92f + 0.08f * Mathf.Sin(ahora * 0.7f + p.desvio.x * 9f));
+                var nueva = Vector3.Lerp(a, b, p.largo > 0 ? Mathf.Clamp01((p.avance + vel * dt) / p.largo) : 1);
+                // La Van (o lo que esté estacionado en la calle) no se atraviesa: se esperan a que se quite
+                bool enCalle = Lugares.EnLaCalle(nueva, -0.6f);
+                bool auto = Trafico.I && enCalle && (Trafico.I.Choca(nueva, 0.45f) || (!Lugares.EnLaCalle(p.pos, -0.6f) && Trafico.I.Viene(nueva)));
+                if (auto) { p.c.animo = Animo.Parado; p.esperaHasta = ahora + 0.5f; }
+                else if (van.HasValue && Lugares.DistPlano(nueva, van.Value) < 3.4f && enCalle)
+                {
+                    p.c.animo = Animo.Parado;
+                    p.esperaHasta = ahora + 1.5f;
+                }
+                else
+                {
+                    p.avance += vel * dt;
+                    p.pos = nueva;
+                    p.c.animo = Animo.Caminando;
+                }
+                if (p.avance >= p.largo)
+                {
+                    // ¿Se queda un rato? En tiendas y puestos casi siempre; en la banqueta a veces (ver el celular, platicar)
+                    bool parada = System.Array.IndexOf(Paradas, p.hacia) >= 0;
+                    if (!p.corredor && (parada ? Random.value < 0.8f : Random.value < 0.12f))
+                    {
+                        p.esperaHasta = ahora + (parada ? Random.Range(4f, 12f) : Random.Range(1.5f, 4f));
+                        if (parada) { p.vino = p.hacia; p.vinoHasta = p.esperaHasta + 45f; }
+                    }
+                }
             }
-            if (dir.sqrMagnitude > 0.01f) p.c.yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            p.c.objetivo = p.pos;
+            if (dir.sqrMagnitude > 0.01f && p.c.animo == Animo.Caminando) p.c.yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
             if (p.perro)
             {
                 var atras = p.c.objetivo - Quaternion.Euler(0, p.c.yaw, 0) * new Vector3(-0.6f, 0, 0.3f);
-                p.perro.position = Vector3.Lerp(p.perro.position, atras + Vector3.up * Mathf.Abs(Mathf.Sin(ahora * 9f)) * 0.04f, Time.deltaTime * 6f);
-                p.perro.rotation = Quaternion.Slerp(p.perro.rotation, Quaternion.Euler(0, p.c.yaw, 0), Time.deltaTime * 5f);
+                p.perro.position = Vector3.Lerp(p.perro.position, atras + Vector3.up * Mathf.Abs(Mathf.Sin(ahora * 9f)) * 0.04f, dt * 6f);
+                p.perro.rotation = Quaternion.Slerp(p.perro.rotation, Quaternion.Euler(0, p.c.yaw, 0), dt * 5f);
             }
         }
+    }
+
+    // Escoge al azar el siguiente tramo; casi nunca se regresa por donde vino
+    void Siguiente(Paseante p)
+    {
+        int llego = p.hacia;
+        var v = vecinos[llego];
+        int sig = v[Random.Range(0, v.Count)];
+        if (v.Count > 1 && sig == p.desde && Random.value < 0.85f)
+            for (int k = 0; k < 4 && sig == p.desde; k++) sig = v[Random.Range(0, v.Count)];
+        p.desde = llego; p.hacia = sig; p.avance = 0;
+        p.largo = Vector3.Distance(Nodos[p.desde], Nodos[p.hacia]);
+        // Cambia un poquito de carril en cada tramo
+        p.desvio = Vector3.ClampMagnitude(p.desvio + new Vector3(Random.Range(-0.2f, 0.2f), 0, Random.Range(-0.2f, 0.2f)), 0.45f);
+    }
+
+    // Niños: corren de un juego a otro y, ya ahí, lo usan (el columpio, el sube y baja, el carrusel, los caballitos)
+    void MoverNino(Paseante p, float ahora, float dt)
+    {
+        p.c.objetivo = p.pos;
+        if (ahora < p.esperaHasta)
+        {
+            // Jugando (o esperando su turno): de vez en cuando le da otro empujón al juego
+            p.c.animo = Animo.Parado;
+            if (p.antes == 1 && ahora > p.siguientePulso) { p.siguientePulso = ahora + Random.Range(1.2f, 2.4f); Cosa.PulsoCerca(p.pos, 2.2f); }
+            return;
+        }
+        if (p.antes == 1 || p.hacia < 0)
+        {
+            int otro = Random.Range(0, Juegos.Length);
+            if (otro == p.hacia) otro = (otro + 1) % Juegos.Length;
+            p.hacia = otro; p.antes = 0;
+        }
+        var d = Juegos[p.hacia] - p.pos; d.y = 0;
+        if (d.magnitude < 0.15f)
+        {
+            p.antes = 1;
+            p.esperaHasta = ahora + Random.Range(4f, 10f);
+            p.siguientePulso = ahora + 0.4f;
+            p.c.animo = Animo.Parado;
+            return;
+        }
+        p.pos += Vector3.ClampMagnitude(d, p.velocidad * dt);
+        p.c.objetivo = p.pos;
+        p.c.animo = Animo.Caminando;
+        p.c.yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
     }
 
     // ================= SALUDAR =================
@@ -328,6 +444,19 @@ public class Gente : MonoBehaviour
         "¿No ha visto un perrito café? Ah no, aquí está.", "Qué frío hace, ¿no?", "Esa camioneta lleva horas ahí estacionada, ¿eh?",
         "¿Viene del restaurante? Dicen que ahí se aparece una tarotista.", "Voy tarde, voy tarde.", "¡Qué onda, compa!",
     };
+
+    // Lo que dicen según de dónde vienen (los números son los puntos de Nodos)
+    static readonly Dictionary<int, string[]> FrasesLugar = new Dictionary<int, string[]>
+    {
+        [10] = new[] { "Los tacos de aquí están de lujo, pruebe los de pastor.", "Ya me llené de tacos, ahora sí a dormir.", "Le pusieron harta salsa verde, ¡pica sabroso!" },
+        [24] = new[] { "Ya cargué gasolina. Está carísima, ¿eh?", "Le pedí que me revisara las llantas y ni caso.", "Lleno, por favor... bueno, 200 pesos." },
+        [26] = new[] { "En la tiendita ya no había hielo.", "Fui por unas papitas y salí con medio súper.", "La muchacha de la tiendita anda bien dormida." },
+        [28] = new[] { "Don Chuy me fió otra vez, qué buena gente.", "En los abarrotes ya llegaron los chocolates rellenos.", "Fui por tortillas y Don Chuy me contó toda su vida." },
+        [30] = new[] { "Le llevo unas rosas a mi señora, a ver si se le pasa el coraje.", "Doña Lupe arma unos ramos preciosos.", "¿Verdad que estos girasoles están bonitos?" },
+        [19] = new[] { "Vine a echar una moneda a la fuente. Pedí un deseo.", "Qué bonito se ve el parque de noche.", "Aquí en la fuente me declaré, hace años." },
+        [21] = new[] { "Los niños no se quieren ir de los columpios.", "Vine a pasear al perro, pero él me pasea a mí.", "Ya no hay bancas libres en el parque." },
+    };
+    static readonly string[] FrasesNino = { "¡Empújame en el columpio!", "¡Te echo carreras a la resbaladilla!", "Mi mamá dice que no hable con extraños.", "¡Ya gané, ya gané!" };
 
     bool PuedoSaludar(out Transform cam)
     {
@@ -362,6 +491,10 @@ public class Gente : MonoBehaviour
             saludoListo = Time.time + 0.6f;
             bool mesa = cercano.animo == Animo.SentadoMesa || cercano.animo == Animo.Comiendo;
             var lista = mesa ? FrasesMesa : FrasesCalle;
+            // ¿Viene de una tienda? Entonces platica de eso
+            foreach (var p in paseantes)
+                if (p.c == cercano && p.vino >= 0 && Time.time < p.vinoHasta && FrasesLugar.TryGetValue(p.vino, out var deAhi)) { lista = deAhi; break; }
+            if (!mesa && paseantes.Exists(p => p.c == cercano && p.nino)) lista = FrasesNino;
             Decir(cercano.transform, lista[Random.Range(0, lista.Length)], 3.5f);
             Sonidos.I?.Ding();
         }
@@ -409,13 +542,13 @@ public class Gente : MonoBehaviour
         }
         if (cercano)
         {
-            var p = cam.WorldToScreenPoint(cercano.transform.position + Vector3.up * 1.9f);
+            var p = cam.WorldToScreenPoint(cercano.transform.position + Vector3.up * 1.95f);
             if (p.z > 0)
             {
-                var r = new Rect(p.x - 70 * esc, Screen.height - p.y - 30 * esc, 140 * esc, 26 * esc);
-                GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(0, 0, 0, 0.7f), 0, 8 * esc);
-                var s = new GUIStyle(estilo); s.normal.textColor = Color.white; s.fontSize = Mathf.RoundToInt(13 * esc);
-                GUI.Label(r, "E  saludar", s);
+                var antes = GUI.matrix;
+                GUI.matrix = Matrix4x4.Scale(new Vector3(esc, esc, 1));
+                Estilo.Accion(p.x / esc, (Screen.height - p.y) / esc - 30, "Saludar", true);
+                GUI.matrix = antes;
             }
         }
     }

@@ -217,6 +217,18 @@ public class Voz : MonoBehaviour
         GUI.matrix = Matrix4x4.Scale(new Vector3(escala, escala, 1));
         float H = 720, W = Screen.width / escala;
 
+        // Lo normal: el icono del micrófono abajo a la izquierda (sin letreros), y a su lado quién del equipo está hablando
+        bool enEstacion = Red.I && ((Red.I.van && Red.I.van.EnConsola) || (Laptop.I && Laptop.I.Sentado));
+        bool eligiendo = Red.I && Red.I.cita && Red.I.cita.Eligiendo;
+        if (!enEstacion && !eligiendo)
+        {
+            var ic = Estilo.Microfono(46, H - 46, Nivel * 12f, Silenciado, EstadoActual == Estado.SinMicro || Problema != null);
+            if (Tactil.Activo) Tactil.Zona(ic, "V");
+            float xs = ic.xMax + 10;
+            foreach (var a in altavoces.Values)
+                if (a && a.Sonando) xs += Estilo.Etiqueta(xs, H - 58, "» " + a.Nombre, Estilo.Turquesa, Color.white, 12) + 6;
+            return;
+        }
         string txt;
         if (EstadoActual == Estado.SinMicro) txt = "<color=#FF8080>No hay micrófono</color> <size=11>(solo escuchas · F1)</size>";
         else if (Problema != null) txt = "<color=#FF8080>Micrófono sin señal</color> <size=11>[F1 para revisarlo]</size>";

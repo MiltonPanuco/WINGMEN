@@ -163,6 +163,16 @@ public static class Estilo
     // Una tecla dibujada (se hunde cuando 'activa')
     // Clic con el mouse o toque con el dedo sobre r (al apretar, no al soltar). En el celular solo
     // cuenta el dedo: el teléfono además lo convierte en mouse, y así no se apretaría dos veces.
+    // Las fichas de controles (WASD, SHIFT, V, F1...) sólo se muestran los primeros segundos de juego
+    // o mientras mantienes H. En el celular siempre, porque ahí son los botones.
+    static float inicioAyuda = -1f;
+    public static bool Ayuda(float segundos = 45f)
+    {
+        if (Tactil.Activo) return true;
+        if (inicioAyuda < 0) inicioAyuda = Time.unscaledTime;
+        return Time.unscaledTime - inicioAyuda < segundos || Input.GetKey(KeyCode.H);
+    }
+
     public static bool Clic(Rect r)
     {
         var e = Event.current;
@@ -200,6 +210,143 @@ public static class Estilo
         Tecla(x, y, tecla, resaltada);
         Tactil.Zona(fondo, tecla);   // en el celular también se puede tocar el texto, no solo la tecla
         return total;
+    }
+
+    // Acción que se puede hacer (lo que antes era "E  texto" en negro): pastilla clara, chiquita y sin la tecla.
+    // cx = centro. En el celular la pastilla misma se toca (manda la E).
+    public static Rect Accion(float cx, float y, string texto, bool flotante = false)
+    {
+        int tam = flotante ? 13 : 14;
+        float w = Ancho(texto, tam, true) + (flotante ? 30 : 36), h = flotante ? 24 : 28;
+        var r = new Rect(cx - w / 2, y, w, h);
+        Rect(new Rect(r.x, r.y + 2, r.width, r.height), new Color(0, 0, 0, 0.18f), h / 2);
+        Rect(r, new Color(1f, 0.98f, 0.95f, 0.93f), h / 2);
+        float d = flotante ? 6 : 7;
+        Rect(new Rect(r.x + 10, r.y + h / 2 - d / 2, d, d), Rosa, d / 2);
+        Texto(new Rect(r.x + 10 + d + 5, r.y, w - 20 - d, h), texto, tam, Tinta, TextAnchor.MiddleLeft, true);
+        if (flotante)   // piquito hacia abajo, como globo
+            Rect(new Rect(cx - 3, r.yMax - 1, 6, 5), new Color(1f, 0.98f, 0.95f, 0.93f), 1);
+        Tactil.Zona(r, "E");
+        return r;
+    }
+
+    // Icono de micrófono (Material Icons, Apache 2.0) en un círculo: se llena de verde de abajo hacia arriba con la voz;
+    // apagado, el icono tachado en rojo. (cx, cy) = centro. Devuelve el rectángulo del círculo.
+    static Texture2D icoMic, icoMicOff;
+    public static Rect Microfono(float cx, float cy, float nivel, bool apagado, bool problema = false)
+    {
+        if (!icoMic) { icoMic = Resources.Load<Texture2D>("Iconos/mic"); icoMicOff = Resources.Load<Texture2D>("Iconos/mic_off"); }
+        const float R = 26;
+        var c = new Rect(cx - R, cy - R, R * 2, R * 2);
+        Rect(new Rect(c.x, c.y + 2, c.width, c.height), new Color(0, 0, 0, 0.22f), R);
+        Rect(c, new Color(1f, 0.98f, 0.95f, 0.95f), R);
+        var ico = new Rect(cx - 17, cy - 17, 34, 34);
+        if (apagado || problema)
+        {
+            if (icoMicOff) GUI.DrawTexture(ico, icoMicOff, ScaleMode.ScaleToFit, true, 0, Rojo, 0, 0);
+            return c;
+        }
+        if (!icoMic) return c;
+        GUI.DrawTexture(ico, icoMic, ScaleMode.ScaleToFit, true, 0, new Color(0.55f, 0.48f, 0.52f), 0, 0);
+        // Relleno verde: la misma figura, recortada desde abajo según el volumen
+        float k = Mathf.Clamp01(nivel);
+        if (k > 0.02f)
+        {
+            // la cápsula ocupa de 0.08 a 0.62 del alto del icono: el relleno va de 0.62 hacia arriba
+            float frac = Mathf.Lerp(0.38f, 0.92f, k);
+            var antes = GUI.color;
+            GUI.color = new Color(0.18f, 0.72f, 0.36f);
+            GUI.DrawTextureWithTexCoords(new Rect(ico.x, ico.yMax - ico.height * frac, ico.width, ico.height * frac), icoMic, new Rect(0, 0, 1, frac));
+            GUI.color = antes;
+        }
+        return c;
+    }
+
+    // HUD compacto: la tarjeta de la cita y las metas se pliegan a una tira de iconos (se guarda entre partidas)
+    static int compacto = -1;
+    public static bool Compacto
+    {
+        get { if (compacto < 0) compacto = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-wingmen-compacto") >= 0 ? 1 : PlayerPrefs.GetInt("hud_compacto", 0); return compacto == 1; }
+        set { compacto = value ? 1 : 0; PlayerPrefs.SetInt("hud_compacto", compacto); }
+    }
+    // Botoncito redondo para plegar / desplegar
+    public static bool BotonPlegar(Rect r, bool oscuro = false)
+    {
+        bool sobre = r.Contains(Event.current.mousePosition);
+        Rect(r, oscuro ? new Color(1, 1, 1, sobre ? 0.3f : 0.16f) : new Color(0, 0, 0, sobre ? 0.14f : 0.07f), r.width / 2);
+        var c = oscuro ? Crema : Tinta;
+        Rect(new Rect(r.center.x - 5, r.center.y - 1, 10, 2), c, 1);
+        if (Compacto) Rect(new Rect(r.center.x - 1, r.center.y - 5, 2, 10), c, 1);
+        if (Clic(r)) { Compacto = !Compacto; return true; }
+        return false;
+    }
+    // Un dato en la tira compacta: puntito de color, valor
+    public static float DatoCompacto(float x, float y, Color c, string valor, string icono = null)
+    {
+        // icono: "♥" se dibuja grande; letras (P, S, RF) chiquitas y en color
+        bool corazon = icono == "♥";
+        float wi = icono == null ? 16 : corazon ? 18 : Ancho(icono, 11, true) + 4;
+        float w = AnchoDato(valor, icono);
+        if (icono == null) Rect(new Rect(x + 8, y + 10, 10, 10), c, 5);
+        else Texto(new Rect(x + 6, y, wi, 30), icono, corazon ? 15 : 11, c, TextAnchor.MiddleCenter, true);
+        Texto(new Rect(x + 8 + wi, y, w, 30), valor, 14, Tinta, TextAnchor.MiddleLeft, true);
+        return w;
+    }
+    public static float AnchoDato(string valor, string icono) =>
+        (icono == null ? 16 : icono == "♥" ? 18 : Ancho(icono, 11, true) + 4) + Ancho(valor, 14, true) + 14;
+    // Dónde terminan las metas (arriba a la derecha) para acomodar lo que va debajo
+    public static float MetasAbajo { get; private set; }
+    static int metasCuadro;
+    public static float MetasAbajoAhora => Time.frameCount - metasCuadro <= 2 ? MetasAbajo : 0;
+
+    // Metas del equipo, arriba a la derecha: tarjeta clara con avance (3 rayitas) y cada meta con su palomita redonda
+    public static void Metas(float W, string[] textos, bool[] hechas)
+    {
+        if (textos == null || textos.Length == 0) return;
+        const float ancho = 258;
+        int ok = 0; for (int i = 0; i < textos.Length; i++) if (hechas != null && i < hechas.Length && hechas[i]) ok++;
+        if (Compacto)
+        {
+            // Pastilla: "METAS 1/3" con sus puntitos y el botón para abrir
+            float wc = 150 + textos.Length * 14;
+            var p = new Rect(W - wc - 16, 16, wc, 32);
+            Rect(new Rect(p.x, p.y + 2, p.width, p.height), new Color(0, 0, 0, 0.18f), 16);
+            Rect(p, new Color(1f, 0.98f, 0.95f, 0.93f), 16);
+            Texto(new Rect(p.x + 14, p.y, 60, p.height), "METAS", 12, Morado, TextAnchor.MiddleLeft, true);
+            for (int i = 0; i < textos.Length; i++)
+            {
+                bool h = hechas != null && i < hechas.Length && hechas[i];
+                var d = new Rect(p.x + 66 + i * 14, p.y + 11, 10, 10);
+                Rect(d, h ? Verde : new Color(0.55f, 0.45f, 0.5f), 5, h ? 0 : 1.5f);
+            }
+            Texto(new Rect(p.x + 70 + textos.Length * 14, p.y, 40, p.height), $"{ok}/{textos.Length}", 12, Tinta, TextAnchor.MiddleLeft, true);
+            BotonPlegar(new Rect(p.xMax - 28, p.y + 5, 22, 22));
+            MetasAbajo = p.yMax; metasCuadro = Time.frameCount;
+            return;
+        }
+        var altos = new float[textos.Length]; float total = 46;
+        for (int i = 0; i < textos.Length; i++) { altos[i] = Mathf.Max(24, Alto(textos[i], 13, ancho - 52) + 6); total += altos[i]; }
+        var r = new Rect(W - ancho - 16, 16, ancho, total + 6);
+        MetasAbajo = r.yMax; metasCuadro = Time.frameCount;
+        Rect(new Rect(r.x, r.y + 3, r.width, r.height), new Color(0, 0, 0, 0.2f), 14);
+        Rect(r, new Color(1f, 0.98f, 0.95f, 0.94f), 14);
+        Texto(new Rect(r.x + 16, r.y + 10, 150, 18), "METAS", 12, Morado, TextAnchor.MiddleLeft, true);
+        BotonPlegar(new Rect(r.xMax - 32, r.y + 8, 22, 22));
+        Texto(new Rect(r.xMax - 96, r.y + 10, 54, 18), $"{ok}/{textos.Length}", 12, ok == textos.Length ? Verde : new Color(0.5f, 0.42f, 0.46f), TextAnchor.MiddleRight, true);
+        // Avance en rayitas
+        float seg = (r.width - 32 - (textos.Length - 1) * 4) / textos.Length;
+        for (int i = 0; i < textos.Length; i++)
+            Rect(new Rect(r.x + 16 + i * (seg + 4), r.y + 32, seg, 4), i < ok ? Verde : new Color(0, 0, 0, 0.1f), 2);
+        float y = r.y + 44;
+        for (int i = 0; i < textos.Length; i++)
+        {
+            bool h = hechas != null && i < hechas.Length && hechas[i];
+            var c = new Rect(r.x + 16, y + altos[i] / 2 - 8, 16, 16);
+            if (h) { Rect(c, Verde, 8); Texto(c, "✓", 11, Color.white, TextAnchor.MiddleCenter, true); }
+            else Rect(c, new Color(0.55f, 0.45f, 0.5f), 8, 1.5f);
+            Texto(new Rect(r.x + 40, y, r.width - 52, altos[i]), textos[i], 13, h ? new Color(0.45f, 0.5f, 0.45f) : Tinta, TextAnchor.MiddleLeft, !h);
+            y += altos[i];
+        }
     }
 
     // Pastilla de color con texto (etiquetas, nombres)

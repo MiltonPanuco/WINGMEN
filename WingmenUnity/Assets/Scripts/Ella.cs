@@ -82,6 +82,7 @@ public class Ella : MonoBehaviour
         Poner(caraRostro, pj.rostro >= 0 && pj.rostro < rostros.Length ? rostros[pj.rostro] : null);
         mirada = cabeza.GetComponentInChildren<Mirada>();
         if (!mirada && partes != null && partes.cabeza) mirada = partes.cabeza.GetComponent<Mirada>();
+        if (mirada) mirada.siempreTeVe = true;
         if (caraRostro) { var lp = caraRostro.transform.localPosition; lp.z = Munecos.TamCabeza.z / 2 + 0.05f; caraRostro.transform.localPosition = lp; }
     }
     Mirada mirada;

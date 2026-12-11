@@ -18,6 +18,7 @@ public class Cosa : MonoBehaviour
     public string textoPrendida = "";       // lo que dice cuando está prendida (abierta, encendida...)
     public Vector3 punto;                   // dónde hay que pararse cerca (en el piso)
     public float alcance = 1.5f;
+    public string sonido = "";              // "descarga", "papel", "secador", "agua": sonido propio en vez del de siempre
 
     [Header("Bisagra, columpio, sube y baja, resorte, carrusel")]
     public Transform pieza, pieza2;        // pieza2: otra que se mueve igual (las dos puertas del refri)
@@ -27,7 +28,8 @@ public class Cosa : MonoBehaviour
     [Header("Luz")]
     public Light luz;
     public Renderer foco;
-    public bool prendidaAlInicio;           // luz o agua que empieza prendida: la primera E la apaga
+    public Renderer[] focosExtra;           // otros focos que se prenden y apagan junto con el principal
+    public bool prendidaAlInicio;           // luz, agua o puerta que empieza prendida/abierta: la primera E la apaga/cierra
 
     [Header("Agua")]
     public GameObject[] mostrar;            // se ven sólo con el agua abierta (el agua de la fuente)
@@ -45,6 +47,7 @@ public class Cosa : MonoBehaviour
     int visto = int.MinValue;
     float ang, vel;
     Quaternion rot0, rot2;
+    Vector3 escala0 = Vector3.one;
     ParticleSystem agua;
     MaterialPropertyBlock mpb;
     Color emision0;
@@ -56,7 +59,7 @@ public class Cosa : MonoBehaviour
         get
         {
             bool non = (Cuenta(id) & 1) == 1;
-            return (tipo == Tipo.Luz || tipo == Tipo.Agua) && prendidaAlInicio ? !non : non;
+            return (tipo == Tipo.Luz || tipo == Tipo.Agua || tipo == Tipo.Bisagra) && prendidaAlInicio ? !non : non;
         }
     }
     public string Texto => EsPulso || tipo == Tipo.Asiento || string.IsNullOrEmpty(textoPrendida) || !Prendida ? texto : textoPrendida;
@@ -64,7 +67,7 @@ public class Cosa : MonoBehaviour
     void Awake()
     {
         Todas.Add(this);
-        if (pieza) rot0 = pieza.localRotation;
+        if (pieza) { rot0 = pieza.localRotation; escala0 = pieza.localScale; }
         if (pieza2) rot2 = pieza2.localRotation;
         if (luz) luz0 = luz.intensity;
         if (foco) { mpb = new MaterialPropertyBlock(); emision0 = foco.sharedMaterial.HasProperty("_EmissionColor") ? foco.sharedMaterial.GetColor("_EmissionColor") : Color.black; }
@@ -117,6 +120,7 @@ public class Cosa : MonoBehaviour
                     foco.GetPropertyBlock(mpb);
                     mpb.SetColor("_EmissionColor", p ? emision0 : emision0 * 0.05f);
                     foco.SetPropertyBlock(mpb);
+                    if (focosExtra != null) foreach (var fe in focosExtra) if (fe) fe.SetPropertyBlock(mpb);
                 }
                 break;
             }
@@ -153,9 +157,24 @@ public class Cosa : MonoBehaviour
                 break;
             case Tipo.Chillido:
                 vel = Mathf.MoveTowards(vel, 0f, 4f * dt);
-                if (pieza) pieza.localScale = Vector3.one * (1f + 0.25f * Mathf.Sin(vel * 30f) * vel);
+                if (pieza) pieza.localScale = escala0 * (1f + 0.25f * Mathf.Sin(vel * 30f) * vel);
                 break;
         }
+    }
+
+    // Decoración (los niños del parque): mueve el juego más cercano solo en esta computadora, sin mandar nada
+    public static void PulsoCerca(Vector3 p, float radio)
+    {
+        Cosa mejor = null; float md = radio * radio;
+        foreach (var c in Todas)
+        {
+            if (!c.EsPulso || c.tipo == Tipo.Chillido) continue;
+            float d = (c.Punto - new Vector3(p.x, 0, p.z)).sqrMagnitude;
+            var b = c.transform.position; float d2 = (new Vector3(b.x, 0, b.z) - new Vector3(p.x, 0, p.z)).sqrMagnitude;
+            d = Mathf.Min(d, d2);
+            if (d < md) { md = d; mejor = c; }
+        }
+        if (mejor) mejor.Empujon();
     }
 
     void Empujon()
@@ -176,6 +195,13 @@ public class Cosa : MonoBehaviour
         var son = Sonidos.I;
         var yo = Red.I && Red.I.jugador ? Red.I.jugador.transform.position : transform.position;
         if (!son || (yo - Punto).sqrMagnitude > 100f) return;
+        switch (sonido)
+        {
+            case "descarga": Bano.I.SonarDescarga(); return;
+            case "secador": Bano.I.SonarSecador(); return;
+            case "agua": Bano.I.SonarAgua(); return;
+            case "papel": son.Papel(); return;
+        }
         switch (tipo)
         {
             case Tipo.Chillido: son.Blip(2.6f); break;

@@ -29,7 +29,7 @@ public class JugadorFPS : MonoBehaviour
         Sentado = false;
         cc.enabled = false;
         transform.SetPositionAndRotation(inicioPos, inicioRot);
-        camara.localPosition = new Vector3(0, 1.6f, 0);
+        camara.localPosition = new Vector3(0, 1.55f, 0);
         camara.localRotation = Quaternion.identity;
         pitch = velY = 0;
         cc.enabled = true;
@@ -43,7 +43,7 @@ public class JugadorFPS : MonoBehaviour
         var yaw = Quaternion.Euler(0, rot.eulerAngles.y, 0);
         transform.SetPositionAndRotation(pos, yaw);
         inicioPos = pos; inicioRot = yaw;
-        camara.localPosition = new Vector3(0, 1.6f, 0);
+        camara.localPosition = new Vector3(0, 1.55f, 0);
         camara.localRotation = Quaternion.identity;
         pitch = velY = 0;
         cc.enabled = true;
@@ -136,7 +136,7 @@ public class JugadorFPS : MonoBehaviour
         Sentado = false;
         cc.enabled = false;
         transform.SetPositionAndRotation(pos, Quaternion.Euler(0, rot.eulerAngles.y, 0));
-        camara.localPosition = new Vector3(0, 1.6f, 0);
+        camara.localPosition = new Vector3(0, 1.55f, 0);
         camara.localRotation = Quaternion.identity;
         pitch = velY = 0;
         cc.enabled = true;

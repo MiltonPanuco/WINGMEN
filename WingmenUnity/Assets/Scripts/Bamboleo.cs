@@ -13,6 +13,7 @@ public class Bamboleo : MonoBehaviour
     Vector3 escalaCuerpo, posCabeza;
     Quaternion rotCabeza;
     Transform camara;
+    bool curioso; float hastaMirar, siguienteMirada;   // solo algunos voltean, y por poquito
 
     void Start()
     {
@@ -21,6 +22,8 @@ public class Bamboleo : MonoBehaviour
         if (cuerpo) escalaCuerpo = cuerpo.localScale;
         if (cabeza) { posCabeza = cabeza.localPosition; rotCabeza = cabeza.localRotation; }
         if (Camera.main) camara = Camera.main.transform;
+        curioso = Random.value < 0.4f;
+        siguienteMirada = Time.time + Random.Range(2f, 8f);
     }
 
     void Update()
@@ -34,7 +37,9 @@ public class Bamboleo : MonoBehaviour
 
         // Si pasas cerca, te voltean a ver (es lo que en el juego sube la sospecha).
         Quaternion objetivo = rotCabeza * Quaternion.Euler(0, Mathf.Sin(t * 0.37f) * 25f, Mathf.Sin(t * 0.5f) * 5f);
-        if (voltea && camara && Vector3.Distance(camara.position, cabeza.position) < 3f)
+        bool cerca = voltea && curioso && camara && Vector3.Distance(camara.position, cabeza.position) < 3f;
+        if (cerca && Time.time > siguienteMirada && hastaMirar < Time.time) { hastaMirar = Time.time + Random.Range(1.2f, 2.5f); siguienteMirada = hastaMirar + Random.Range(6f, 14f); }
+        if (cerca && Time.time < hastaMirar)
         {
             Vector3 d = camara.position - cabeza.position;
             if (d.sqrMagnitude > 0.01f) objetivo = Quaternion.LookRotation(d);
