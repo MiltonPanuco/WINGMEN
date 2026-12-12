@@ -271,9 +271,13 @@ public static partial class ConstructorEscena
             float k = 1f / farol.transform.lossyScale.x;
             f.transform.localScale = new Vector3(0.2f, 0.1f, 0.2f) * k;
             f.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            var c = NuevaCosa(farol, Cosa.Tipo.Luz, "Prender el farol", "Apagar el farol", 1.1f, new Vector3(p.x, 0, p.z));
+            var c = NuevaCosa(farol, Cosa.Tipo.Luz, "Prender el farol", "Apagar el farol", 1.7f, new Vector3(p.x, 0, p.z));
             c.foco = f.GetComponent<Renderer>();
             c.prendidaAlInicio = true;
+            // Charco de luz en el piso: se apaga con el farol (así se nota aunque el farol no tenga luz de verdad)
+            var charco = Imagen("Charco de luz", t, new Vector3(punta.x, 0.035f, punta.z), new Vector2(conLuz ? 3.2f : 4.2f, conLuz ? 3.2f : 4.2f), MatImagen("charco_luz", Tex("charco_luz"), 1.6f, 0));
+            charco.transform.rotation = Quaternion.Euler(90f, 0, 0);
+            c.mostrar = new[] { charco.gameObject };
             if (conLuz) c.luz = Luz("Farol", punta - Vector3.up * 0.15f, new Color(1f, 0.8f, 0.45f), 2.5f, 12f, t);
             var poste = new GameObject("Choque farol").AddComponent<BoxCollider>();
             poste.transform.SetParent(t, false);

@@ -176,7 +176,8 @@ public class Mundo : MonoBehaviour
                 for (int k = 0; k < Antojos.Mostrador.Length; k++) if (Cerca(quien, Antojos.Mostrador[k], 2.2f)) { t = k; break; }
                 if (t < 0) return;
                 string r = cita.Comprar(quien, t, int.Parse(p[1]));
-                if (r != "") AvisoA(quien, r);
+                if (r != "" && t >= 1) AvisoTienda(t, r);   // lo dice el tendero, en un globo sobre su cabeza
+                else if (r != "") AvisoA(quien, r);
                 break;
             }
             case "votar":
@@ -225,6 +226,22 @@ public class Mundo : MonoBehaviour
 
     // Un aviso para el equipo (por ahora todos lo ven; lo que importa es que le llegue a quien lo pidió)
     void AvisoA(ulong quien, string texto) => AvisoEquipo(texto);
+
+    // Lo que dice un tendero: viaja como aviso que empieza con "@tienda|" y cada quien lo ve en el globo
+    void AvisoTienda(int tienda, string texto)
+    {
+        Estado.aviso = $"@{tienda}|{texto}"; Estado.avisoId++;
+        Antojos.Hablar(tienda, texto);
+    }
+
+    // Si el aviso es de un tendero, lo pone en su globo y regresa true
+    public static bool AvisoDeTienda(string aviso)
+    {
+        if (string.IsNullOrEmpty(aviso) || aviso[0] != '@') return false;
+        int bar = aviso.IndexOf('|');
+        if (bar > 1 && int.TryParse(aviso.Substring(1, bar - 1), out int t)) Antojos.Hablar(t, aviso.Substring(bar + 1));
+        return true;
+    }
 
     public void AvisoEquipo(string texto)
     {
@@ -374,6 +391,6 @@ public class Mundo : MonoBehaviour
         Personal.I?.Leer(e);
         Extras.Leer(e);
         Progreso.PuestaRemota = e.ropaGalan ?? "";
-        if (e.avisoId != avisoVisto) { avisoVisto = e.avisoId; if (e.aviso != "") van.Aviso(e.aviso); }
+        if (e.avisoId != avisoVisto) { avisoVisto = e.avisoId; if (e.aviso != "" && !AvisoDeTienda(e.aviso)) van.Aviso(e.aviso); }
     }
 }

@@ -507,6 +507,9 @@ public class Gente : MonoBehaviour
     }
 
     // ================= CADA CUADRO =================
+    // Mientras se elige la cita no se ven los globos de la gente (esa pantalla tapa el juego)
+    static bool EnPausa => Red.I && Red.I.cita && Red.I.cita.Eligiendo;
+
     void Update()
     {
         float ahora = Reloj;
@@ -525,7 +528,7 @@ public class Gente : MonoBehaviour
     void OnGUI()
     {
         var cam = Camera.main;
-        if (!cam) return;
+        if (!cam || EnPausa) return;
         float esc = Screen.height / 720f;
         if (estilo == null) estilo = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true, richText = true };
         estilo.fontSize = Mathf.RoundToInt(15 * esc);

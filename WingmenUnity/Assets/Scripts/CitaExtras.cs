@@ -460,11 +460,11 @@ public partial class CitaManager
     void PintarTutorial(float W, float H)
     {
         if (tutoPaso < 0 || Time.time > tutoHasta) return;
-        float w = 380, alto = Estilo.Alto(Tutorial[tutoPaso], 16, w - 40) + 56;
+        float w = 380, alto = Estilo.Alto(Estilo.SinTeclas(Tutorial[tutoPaso]), 16, w - 40) + 56;
         var r = new Rect(W - w - 18, 96, w, alto);
         Estilo.Tarjeta(r, Estilo.Mostaza, 8, 5, 2.5f);
         Estilo.Texto(new Rect(r.x + 18, r.y + 8, r.width - 36, 24), $"TUTORIAL  {tutoPaso + 1}/{Tutorial.Length}", 13, Estilo.Vino, TextAnchor.MiddleLeft, true);
-        Estilo.Texto(new Rect(r.x + 18, r.y + 34, r.width - 36, alto - 44), Tutorial[tutoPaso], 16, Estilo.Tinta, TextAnchor.UpperLeft, false);
+        Estilo.Texto(new Rect(r.x + 18, r.y + 34, r.width - 36, alto - 44), Estilo.SinTeclas(Tutorial[tutoPaso]), 16, Estilo.Tinta, TextAnchor.UpperLeft, false);
         float f = Mathf.Clamp01((tutoHasta - Time.time) / 9f);
         Estilo.Rect(new Rect(r.x + 10, r.yMax - 8, (r.width - 20) * f, 3), Estilo.Vino, 1);
     }

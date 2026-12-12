@@ -17,6 +17,18 @@ public class Antojo
 public static class Antojos
 {
     // 0 barra del restaurante, 1 Abarrotes Don Chuy, 2 tiendita de la gasolinera, 3 puesto de flores
+    // Quién atiende cada tienda y cómo se llama su muñeco en la escena ("Tendero " + local)
+    public static readonly string[] Tenderos = { "", "Don Chuy", "Rocío", "Doña Lupe" };
+    public static readonly string[] Locales = { "", "Abarrotes Don Chuy", "Tiendita 24 horas", "Flores Doña Lupe" };
+
+    // Lo que dice el tendero sale en un globo sobre su cabeza (para todos los que estén cerca)
+    public static void Hablar(int tienda, string texto)
+    {
+        if (tienda < 1 || tienda >= Locales.Length || !Gente.I) return;
+        var t = GameObject.Find("Tendero " + Locales[tienda]);
+        if (t) Gente.I.Decir(t.transform, $"<b>{Tenderos[tienda]}:</b> {texto}", 4.5f + texto.Length * 0.03f);
+    }
+
     public static readonly string[] Tiendas = { "la barra del restaurante", "Abarrotes Don Chuy", "la tiendita de la gasolinera", "el puesto de flores de Doña Lupe" };
     public static readonly Vector3[] Mostrador =
     {
@@ -111,11 +123,13 @@ public partial class CitaManager
         if (estado != Estado.Cita) return "Ahorita no hay cita.";
         if (item < 0 || item >= Antojos.Lista.Length || tienda < 0) return "";
         int precio = Antojos.Lista[item].precios[tienda];
-        if (precio <= 0) return $"En {Antojos.Tiendas[tienda]} no venden {Antojos.Lista[item].nombre}.";
-        if (EnMano(quien) >= 0) return "Ya traes algo en las manos.";
-        if (dinero < precio) return $"No alcanza: en la cartera del Galán quedan ${dinero}.";
+        bool tendero = tienda >= 1;   // en las tiendas de la calle contesta quien atiende
+        if (precio <= 0) return tendero ? $"Uy, aquí no vendemos {Antojos.Lista[item].nombre}. Búsquele en otro lado." : $"En {Antojos.Tiendas[tienda]} no venden {Antojos.Lista[item].nombre}.";
+        if (EnMano(quien) >= 0) return tendero ? "Ya trae algo en las manos, joven. Primero entréguelo." : "Ya traes algo en las manos.";
+        if (dinero < precio) return tendero ? $"Son ${precio} y nomás trae ${dinero}... aquí no fío, ¿eh?" : $"No alcanza: en la cartera del Galán quedan ${dinero}.";
         dinero -= precio; cuenta += precio; gastoHasta = Time.time + 2.5f; gastoUltimo = precio;
         antojosEnMano[quien] = item;
+        if (tendero) return $"¡Ahí tiene {Antojos.Lista[item].articulo} {Antojos.Lista[item].nombre}! Son ${precio}. Córrale, que lo esperan.";
         return $"Compraste {Antojos.Lista[item].articulo} {Antojos.Lista[item].nombre} (-${precio}). ¡Llévalo a la mesa!";
     }
 

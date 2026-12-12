@@ -2,19 +2,29 @@
 
 > El juego se llamaba **WINGMEN**. El nuevo nombre viene del rótulo falso de la Van: "Flores y Plomería, Hnos. López: destapamos su corazón".
 
-Juego cooperativo online de comedia en 3D y primera persona para 2 a 6 jugadores. Un jugador tiene una cita a ciegas y el resto del equipo lo ayuda en secreto desde una camioneta y desde dentro del restaurante. Si hay suficientes jugadores, uno de ellos es un saboteador.
+Juego cooperativo online de comedia en 3D y primera persona para 2 a 6 jugadores. Un jugador tiene una cita a ciegas y el resto del equipo lo ayuda en secreto desde una camioneta y desde dentro del restaurante. En cada cita alguien sabotea a escondidas: un jugador o un NPC.
 
-> **Cambios frente a la v1:** pasa de web a juego 3D en Unity; la conversación funciona con opciones y contrarreloj, sin IA; el Galán es fijo; el Saboteador solo aparece desde 4 jugadores; se agregan los medidores de sospecha y cansancio; la victoria pasa a ser una segunda cita; se definen la acusación, la duración y la rejugabilidad.
+> **Cambios frente a la v1:** pasa de web a juego 3D en Unity; la conversación funciona con opciones y contrarreloj; el Galán es fijo; se agregan los medidores de sospecha y cansancio; la victoria pasa a ser una segunda cita; se definen la duración y la rejugabilidad.
+
+> **Actualización (diciembre 2026, v1.3):** este documento ya describe lo que hay en el juego. Lo que cambió respecto al plan original:
+> - **18 citas** en lugar de 3 (fichas en [personajes.md](personajes.md)).
+> - **Puestos fijos por rol** elegidos en la sala: Galán, Wingman, Ayudante, Chef, Mesero, DJ y Cliente de la barra.
+> - El **Saboteador** pasó a ser el **Impostor**: existe en cualquier partida, puede ser un jugador o un NPC, y se vota al final.
+> - El Galán también puede **hablar al micrófono**, y ella contesta **con voz**.
+> - **Antojos**: ella pide cosas que el equipo compra en las tiendas del barrio.
+> - El mapa creció: calle con tráfico, tiendas, gasolinera y parque.
+> - Hay versión para **celular** (Android e iPhone) con controles táctiles.
+> - Los personajes son de **recortes de papel**.
 
 ## 1. Resumen
 
 - **Género:** cooperativo de comedia con rol oculto, en primera persona, con chat de voz por proximidad.
-- **Plataforma:** PC (Steam) primero. Consolas solo si el juego funciona bien.
-- **Jugadores:** 2 a 6. El Saboteador aparece desde 4.
-- **Vibes:** cooperativos caóticos con amigos: gráficos estilizados low-poly, voz por proximidad, física torpe y mucho grito. El arte, los personajes y el estilo visual son propios de Flores y Plomería.
+- **Plataforma:** Windows, Android e iPhone (con controles táctiles y soporte para control). Steam y consolas, más adelante.
+- **Jugadores:** 2 a 6, en una sala con código de 6 números. Por ahora solo en la misma red WiFi (falta configurar Relay para jugar por internet). También hay modo **Practicar** para uno solo.
+- **Vibes:** cooperativos caóticos con amigos: caricatura de barrio mexicano, personajes de **recortes de papel** (piezas planas con orilla blanca y caras dibujadas), voz por proximidad y mucho grito. El arte, los personajes y el estilo visual son propios de Flores y Plomería.
 - **Objetivo del equipo:** que ella termine la noche contenta, **le dé su número al Galán y acepte una segunda cita**.
 - **Victoria perfecta (secreta):** si la química está al máximo, ella propone seguir la noche por un postre en otro lado.
-- **Cómo se pierde:** ella se va (paciencia en cero o red flags llenas), descubre la operación (sospecha llena) o gana el Saboteador.
+- **Cómo se pierde:** ella se va (paciencia en cero o red flags llenas) o descubre la operación (sospecha llena: se arma el escándalo y sale en la primera plana). Al final, el equipo gana puntos extra si adivina quién era el Impostor.
 - **Duración:** 15 a 20 minutos por partida.
 
 ## 2. Escenario
@@ -27,7 +37,7 @@ Camioneta polarizada estacionada afuera del restaurante:
 
 - Monitores con las **cámaras del restaurante**.
 - **Audio en vivo** de la mesa de la cita.
-- **Laptop del Detective** con el expediente y sus minijuegos.
+- **Laptop del Ayudante** con el expediente.
 - **Radio** para hablar con el audífono del Galán.
 - **Hielera** con café y bebidas energéticas.
 - **Binoculares** para ver la mesa por la ventana sin depender de las cámaras.
@@ -40,11 +50,18 @@ La Van está estacionada **frente a la ventana**: desde ahí se ve la mesa de la
 - **Mesa de la cita** junto a la ventana. Ella se sienta **mirando hacia la puerta y el pasillo**, así que ve a todo el que entra.
 - **Mesas con NPCs** y un par de mesas libres para que un jugador se siente como "cliente".
 - **Barra** con bancos: otro lugar para espiar haciéndose pasar por cliente. De ahí salen las bebidas.
-- **Rocola** (la música que el Saboteador puede cambiar).
+- **Cabina del DJ** con tornamesa: de ahí salen la música y las luces (ya no hay rocola física).
 - **Baños M y H** con un pasillo donde se hace la fila. **Ella no ve el pasillo:** es el punto de reunión secreto.
 - **Cocina** con uniformes de mesero, un chef NPC y una **puerta trasera** al callejón.
 - **Cuarto de luces y fusibles** dentro de la cocina.
 - **4 cámaras** en las esquinas del comedor.
+
+### El barrio
+
+- **Avenida con tráfico**, cruces con cebras y semáforos. Los peatones esperan a los autos y los autos frenan por los peatones.
+- **Tiendas a las que se entra:** Abarrotes Don Chuy, la Tiendita 24 horas y Flores Doña Lupe. Ahí se compran los antojos de ella.
+- **Gasolinera** y **parque** con fuente y juegos (columpios, sube y baja, carrusel) que se pueden usar.
+- Muchas cosas se usan con E: puertas, llaves de agua, luces, los juegos del parque, los baños.
 
 ### Dos rutas para entrar
 
@@ -57,15 +74,20 @@ Ir de la Van al baño y regresar deja el puesto vacío **22 a 30 segundos**.
 
 ## 3. Puestos
 
-El Galán es fijo toda la partida. Los demás puestos son herramientas en un lugar del mapa: cualquier jugador puede llegar y usarlas, y cambiarse de puesto le toma el tiempo de caminar de un lugar a otro.
+El Galán es el anfitrión de la partida y es fijo. Los demás eligen su rol en la sala de espera. Aun así, las estaciones (consola de la Van, laptop, cocina y cabina del DJ) las puede usar cualquiera que llegue a ellas, y cambiarse de lugar le toma el tiempo de caminar.
 
-| Puesto | Dónde | Qué hace |
+| Rol | Dónde | Qué hace |
 | --- | --- | --- |
-| **Galán** (fijo) | Mesa de la cita | Es el único que habla con ella y elige las respuestas. No ve el expediente. |
-| **Wingman** | Van (radio) o restaurante | Le pasa información y consejos al Galán por el audífono. |
-| **Detective** | Van (laptop) | Desbloquea el expediente con minijuegos y vigila las cámaras y el rastro de señal. |
-| **Mesero** | Restaurante | Lleva pedidos y dispara eventos: postre, copa que se cae, cambio de mesa. |
-| **Saboteador** (secreto, desde 4 jugadores) | Cualquier lugar | Parece del equipo, pero gana si la cita fracasa. Nunca le toca ser Galán. |
+| **Galán** (fijo) | Mesa de la cita | Es el único que habla con ella: elige respuestas o le habla al micrófono. No ve el expediente. |
+| **Wingman** | La Van | Ve la cita por las cámaras y le sopla al Galán por el audífono. Puede manejar la Van. |
+| **Ayudante** | Van (laptop) y calle | Descifra el expediente y hace los mandados de los antojos. |
+| **Chef** | Cocina | Cocina lo de la cita con recetas: lavar, picar, cocinar al punto, emplatar y dejar en el pase. |
+| **Mesero** | Comedor | Solo él le lleva los platillos a la cita. |
+| **DJ** | Cabina | Música y luces. Un buen rayón le da risa a ella; muchos la cansan. |
+| **Cliente de la barra** | Barra | Espía de cerca sin levantar sospechas, mientras no se pegue a la mesa. |
+| **Impostor** (secreto) | Cualquier lugar | Un jugador o un NPC que sabotea a escondidas. Ver la sección 6. |
+
+En el restaurante también trabajan NPCs (cocineros y meseros) que hacen lo que no haga nadie del equipo.
 
 ### Reglas de movimiento
 
@@ -75,19 +97,28 @@ El Galán es fijo toda la partida. Los demás puestos son herramientas en un lug
 
 ### Con 2 y 3 jugadores
 
-- **2 jugadores:** Galán + un ayudante que hace de Wingman, Detective y Mesero a la vez, corriendo entre la Van y el restaurante.
-- **3 jugadores:** Galán + dos ayudantes. El caos lo ponen eventos aleatorios y NPCs (un ex que aparece, un violinista insistente).
+- **2 jugadores:** Galán + Wingman, que corre entre la Van, la cocina y las tiendas.
+- **3 o más:** se reparten los roles. El caos lo ponen los eventos (el ex, el mariachi, el vendedor de rosas, el apagón) y el Impostor.
 
-## 4. La conversación (sin IA)
+### Ajustes de la sala
+
+El anfitrión puede prender o apagar el Impostor, los antojos y los eventos, y elegir:
+- **Dificultad:** fácil, media o difícil. Cambia los segundos, el dinero y cuánto pesan los aciertos y los errores.
+- **Tiempo:** normal, relajado (+5 s) o apurado (−2 s).
+- **Dinero:** normal, generoso (+$400) o codo (−$300).
+
+## 4. La conversación
 
 Es el centro del juego. Funciona por rondas:
 
 1. Ella dice algo o pregunta algo ("¿y qué música te gusta?").
 2. Al Galán le salen **3 o 4 respuestas** y tiene **10 segundos** para elegir (7 en la fase 3). Si se acaba el tiempo, contesta algo incómodo y baja la paciencia.
-3. **La respuesta correcta depende del expediente**, que el Galán no ve. La información tiene que pasar del Detective al Wingman y del Wingman al Galán por el audífono.
+3. **La respuesta correcta depende del expediente**, que el Galán no ve. La información tiene que pasar de la laptop (Ayudante) al Wingman y del Wingman al Galán por el audífono.
 4. El Galán puede usar un **comodín** ("jaja, buena pregunta…") para ganar 5 segundos, a cambio de un poco de paciencia.
 5. Hay respuestas **graciosas o absurdas**: suman poca química pero dan risa, y a veces ella las ama si en su expediente dice que le gusta el humor raro.
 6. La respuesta elegida aparece en un globo de texto. **Leerla en voz alta es opcional**, pero los amigos lo oyen por proximidad y ahí está la gracia.
+7. **Con micrófono:** el Galán puede decir su respuesta en voz alta. El juego la entiende (Whisper, en la computadora) y la clasifica como uno de los tipos de respuesta. Ella contesta **con voz**, y su boca sigue el volumen.
+8. **Iniciativa (tecla I o diciéndolo):** sin que ella pregunte, el Galán puede contar un chiste, decir una adivinanza, contar una anécdota, echarle un cumplido o proponer un brindis. Cómo le cae depende de su humor y su expediente. Repetir lo mismo cansa.
 
 ### Ritmo
 
@@ -180,9 +211,13 @@ Cada alerta es un **minijuego de 5 a 10 segundos** en la pantalla del celular (e
 
 - **Su mamá le marca.** Si cuelga, nada pasa; si contesta, pierde tiempo, pero a algunas personajes les parece tierno.
 - **Su ex le escribe.** Si ella alcanza a ver la pantalla, red flag.
-- **El Saboteador** puede mandar **alertas falsas** desde su celular hackeado: chambas que parecen reales pero no pagan nada y solo hacen que el Galán se distraiga.
+- *(Idea, no está en el juego)* **El Impostor** podría mandar **alertas falsas** desde su celular hackeado: chambas que parecen reales pero no pagan nada y solo hacen que el Galán se distraiga.
 
-**Modo improvisación con IA (futuro, opcional):** el Galán habla libremente por micrófono y una IA responde como ella. Solo después de que el juego base funcione. La IA nunca decide los medidores directamente: clasifica lo que se dijo y el juego aplica las reglas.
+**Modo improvisación con IA (programado, sin publicar):** el Galán habla libremente y una IA responde como ella. La IA nunca decide los medidores directamente: clasifica lo que se dijo y el juego aplica las reglas. El código ya está en el juego (`IaCita.cs`) y en `ServidorIA`, pero el servidor no está publicado ni tiene clave, así que por ahora no funciona.
+
+### Antojos
+
+A media cita a ella se le antoja algo: chocolates rellenos, flores, helado, papitas con limón, un peluche, mentas, un globo de corazón o un refresco de vidrio. Alguien del equipo tiene que salir a comprarlo a la tienda correcta (cada tienda vende cosas distintas y a distinto precio) y llevárselo.
 
 ## 5. Ella
 
@@ -203,14 +238,27 @@ Cada alerta es un **minijuego de 5 a 10 segundos** en la pantalla del celular (e
 
 ### Personajes y rejugabilidad
 
-- **3 personajes** al inicio, cada una con su personalidad, voz, banco de diálogos y una regla especial: **Valeria** (sarcástica, detecta mentiras), **Renata** (chef con prisa, juzga lo que pides) y **Mariana** (dulce, pero nota todo lo raro). Fichas completas en [personajes.md](personajes.md).
+- **18 citas**, cada una con su personalidad, voz, paciencia, tiempo para contestar, gusto por el humor y lo cursi, una regla especial y dos preguntas propias: Valeria, Renata, Mariana, Sofía, Lupita, Daniela, Ximena, Camila, Paola, Fernanda, Andrea, Gaby, Jimena, Karla, Natalia, Esperanza, Teresa y Yuridia. Fichas completas en [personajes.md](personajes.md).
+- En cada cita salen al azar **preguntas generales** (rompehielos, "¿qué prefieres?", adivinanzas, preguntas profundas), así que dos citas con la misma persona no se sienten igual.
 - **El expediente se arma al azar** en cada partida a partir de una lista de rasgos (le gusta el sushi o lo odia, es fan del rock o del reguetón, su ex era músico o contador). Así no se lo aprenden de memoria.
 
-## 6. El Saboteador
+## 6. El Impostor (antes "Saboteador")
 
-Solo existe con 4 o más jugadores, y nunca es el Galán.
+### Cómo funciona ahora
 
-**Herramientas:**
+- Se prende o se apaga en los ajustes de la sala, y funciona con **cualquier número de jugadores**.
+- Puede ser **un jugador del equipo** (le llega un aviso secreto) o **un NPC**: Toño el mesero, Beto el cocinero, Doña Lupe la de las flores o el señor de la barra. Siempre hay sospechosos NPC en la lista, para que nunca sea obvio. Nunca es el Galán.
+- **Sabotajes sutiles**, que cualquiera podría haber hecho "sin querer":
+  - echarle **chile de más** al próximo platillo;
+  - poner **la música que ella odia**;
+  - **bajar los fusibles**;
+  - **susurrarle al Galán un mal consejo** por el audífono, como si fuera el Wingman (tecla G, o una ficha en el celular).
+- Con poca gente es más difícil vigilar, así que el Impostor espera más entre sabotajes.
+- **Votación al final**, antes del periódico: todos votan quién fue (el Galán con las teclas de números). Si le atinan, puntos para el equipo.
+
+### Ideas del diseño original que no están en el juego
+
+Se quedan como ideas para después. **Herramientas:**
 
 - **Mentir:** su arma principal. Puede pasarle información falsa al Galán por la radio o al Wingman.
 - **Celular hackeado:**
@@ -233,6 +281,8 @@ Solo existe con 4 o más jugadores, y nunca es el Galán.
 - Solo se puede acusar **2 veces por partida**.
 
 ## 7. Vejiga y cansancio
+
+> **Todavía no está en el juego.** Los baños existen y se usan (lavarse, secarse, jalarle, la fila), pero no hay medidores de vejiga ni de cansancio. Queda como diseño para después.
 
 Los dos medidores se jalan en sentido contrario: si tomas bebidas aguantas despierto pero vas más al baño, y si no tomas nada no vas al baño pero te cansas.
 
@@ -258,24 +308,30 @@ Los dos medidores se jalan en sentido contrario: si tomas bebidas aguantas despi
 
 | Fase | Duración aprox. | Qué pasa |
 | --- | --- | --- |
-| **1. Llegada** | 3 a 4 min | Casi todos en la Van. El Detective empieza a desbloquear el expediente. Preguntas fáciles. |
-| **2. Cena** | 6 a 8 min | Alguien entra al restaurante, empiezan los eventos y el Saboteador ataca. Las bebidas ya pasan factura. |
-| **3. Postre** | 4 a 6 min | Caos total: baños, interferencias, preguntas trampa y la despedida, donde se decide si da su número. |
+| **1. Llegada** | 3 a 4 min | El Wingman y el Ayudante en la Van empiezan a descifrar el expediente. Preguntas fáciles. |
+| **2. Cena** | 6 a 8 min | Ella pide de la carta, el Chef cocina, el Mesero sirve, empiezan los eventos, los antojos y los sabotajes del Impostor. |
+| **3. Postre** | 4 a 6 min | Caos total: preguntas trampa, la cuenta y la despedida, donde se decide si da su número. |
 
-**Evaluación final:** pantalla de resultados con los medidores, momentos destacados (el peor comentario, el accidente, quién era el Saboteador) y una calificación de la cita.
+**Evaluación final:** votación del Impostor y luego un **periódico** con la nota de la noche: medidores, momentos memorables (el peor comentario, el platillo quemado, quién era el Impostor) y puntos por rol. Si ella descubrió al equipo, el escándalo sale en la primera plana.
 
 ## 9. Notas técnicas
 
 ### Stack
 
-- **Motor:** Unity 6 (versión LTS), programado en C#. Render pipeline URP.
-- **Arte:** low-poly estilizado. Al inicio con packs de modelos (Synty, Kenney) y después con arte propio.
-- **Multijugador:** anfitrión-cliente (un jugador hospeda la partida). Candidatos: **FishNet** o **Netcode for GameObjects**, con **Steam** para conexión e invitaciones (Facepunch.Steamworks).
-- **Voz por proximidad:** candidatos **Dissonance** o **Vivox**. Se necesita un canal de radio aparte, donde se aplica la interferencia del Saboteador.
-- **Diálogos:** archivos de datos (ScriptableObjects o JSON) con preguntas, respuestas y etiquetas de rasgos, para escribir contenido sin tocar código.
-- **Sin servidor propio** mientras no exista el modo con IA.
+Así está hecho hoy:
 
-### Modelo de datos (borrador)
+- **Motor:** Unity 6 (6000.6), C#, URP con un sombreado de caricatura propio. La escena la arma código del editor (`ConstructorEscena.Construir`).
+- **Arte:**
+  - Personajes de **recortes de papel** hechos por código (`Munecos.cs`), con caras dibujadas.
+  - Escenario con modelos CC0 de **KayKit** (restaurante, muebles, ciudad) y **Tiny Treats** (baño, parque, juegos), con material de caricatura.
+- **Multijugador:** anfitrión-cliente con **Netcode for GameObjects**. El Galán es el anfitrión y manda el estado del mundo a todos. Para unirse hay un código de sala de 6 números (incluye la IP de la casa) y búsqueda en la red local. **Falta Relay** para jugar por internet: hay que vincular el proyecto a Unity Cloud.
+- **Voz:** chat de voz propio por proximidad, con filtro de radio para el audífono. El micrófono del Galán se entiende con Whisper, dentro de la computadora.
+- **Voz de ella:** voces de Windows (texto a voz). En el celular, solo subtítulos.
+- **Diálogos:** en código C# (`Datos.cs`, `DatosExtra.cs`), con preguntas, respuestas y tipos.
+- **Celular:** controles táctiles (joystick, arrastrar para mirar, fichas que se tocan) y fuente Inter.
+- **IA:** `ServidorIA` está escrito, pero no publicado.
+
+### Modelo de datos (borrador original)
 
 - `Partida`: fase, tiempo restante, medidores de ella, dinero del Galán, cuenta acumulada, estado.
 - `Alerta`: texto, minijuego, pago, duración, si es falsa o trampa.
@@ -295,11 +351,14 @@ Los dos medidores se jalan en sentido contrario: si tomas bebidas aguantas despi
 
 ## 10. Siguientes pasos
 
-1. **Aprender lo básico de Unity:** instalarlo, moverse en el editor, una escena simple.
-2. **Un jugador:** caminar en primera persona por un restaurante low-poly.
-3. **La cita:** sentarse a la mesa y conversar con opciones, contrarreloj y los cuatro medidores.
-4. **Multijugador mínimo:** Galán y Wingman conectados, con radio de voz.
-5. **La Van:** cámaras, laptop del Detective y expediente al azar.
-6. **Baño, vejiga, cansancio y Mesero.**
-7. **Saboteador, acusación y pantalla de resultados.**
-8. **Contenido:** 3 personajes completos y pruebas con amigos.
+Ya hecho: restaurante y barrio, la cita con sus medidores, multijugador con roles, la Van, el expediente, la cocina, el DJ, el Impostor, el periódico final, las 18 citas y la versión para celular.
+
+Lo que sigue:
+
+1. **Relay:** vincular el proyecto a Unity Cloud para jugar por internet, no solo en el mismo WiFi.
+2. **Probar en teléfonos reales** (Android e iPhone).
+3. **Probar a mano:** control de Xbox, la voz con filtro de radio, la Van y el DJ.
+4. **Publicar `ServidorIA`** si se quiere el modo con IA.
+5. **Vejiga y cansancio** (sección 7), si se quieren.
+6. **Más contenido:** citas hombres o de cualquier género, personaje secreto.
+7. **Instalador y firma del exe**, y después Steam.

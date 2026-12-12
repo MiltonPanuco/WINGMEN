@@ -137,7 +137,7 @@ public static class Munecos
     // ================= ESTILO DE PAPEL =================
     // Los muñecos son recortes de cartulina: cada pieza es plana (poco fondo), con textura de papel y una orilla
     // blanca de recorte en lugar del contorno negro. (Los demás objetos que usan Pieza/Toon no cambian.)
-    public const float Plano = 0.38f;
+    public const float Plano = 0.55f;
     static Texture2D grano;
     static Texture2D Grano => grano ? grano : (grano = Resources.Load<Texture2D>("Papel/grano"));
     public static readonly Color OrillaPapel = new Color(0.99f, 0.97f, 0.92f);
@@ -220,7 +220,6 @@ public static class Munecos
         if (conCara && !string.IsNullOrEmpty(look.cara) && BuscarCara != null)
             Calcomania("Cara", p.cabeza, Imagen(BuscarCara("npc_" + look.cara)));
         PonerPeinado(p.cabeza, look);
-        if (!go.GetComponent<Papel>()) go.AddComponent<Papel>();
         return p;
     }
 

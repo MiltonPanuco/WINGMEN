@@ -200,6 +200,18 @@ public static class Estilo
     // Tecla + lo que hace (una "ficha" de controles). Regresa el ancho total.
     public static float Ficha(float x, float y, string tecla, string accion, bool resaltada = false, bool aLaDerecha = false)
     {
+        if (Tactil.Activo && !EsNumero(tecla))
+        {
+            // En el celular no se dibuja la tecla (ahí se toca): sólo la pastilla con lo que hace
+            float w = Ancho(accion, 15, true) + 32, h = 30;
+            if (aLaDerecha) x -= w;
+            var r = new Rect(x, y - 3, w, h);
+            Rect(new Rect(r.x, r.y + 2, r.width, r.height), new Color(0, 0, 0, 0.22f), h / 2);
+            Rect(r, resaltada ? new Color(Vino.r, Vino.g, Vino.b, 0.95f) : new Color(1f, 0.98f, 0.95f, 0.93f), h / 2);
+            Texto(r, accion, 15, resaltada ? Mostaza : Tinta, TextAnchor.MiddleCenter, true);
+            Tactil.Zona(r, tecla);
+            return w;
+        }
         float wTexto = Ancho(accion, 14, true) + 18;
         float wTecla = Mathf.Max(26, Ancho(tecla, 14, true) + 14);
         float total = wTecla + 6 + wTexto;
@@ -210,6 +222,20 @@ public static class Estilo
         Tecla(x, y, tecla, resaltada);
         Tactil.Zona(fondo, tecla);   // en el celular también se puede tocar el texto, no solo la tecla
         return total;
+    }
+
+    static bool EsNumero(string t) => t.Length > 0 && char.IsDigit(t[0]);
+
+    // Texto con instrucciones de teclado; en el celular, la versión sin teclas (ahí todo se toca)
+    public static string T(string teclado, string tactil) => Tactil.Activo ? tactil : teclado;
+
+    // Consejos y avisos escritos para teclado: en el celular se quitan las teclas (ahí todo es tocar un botón)
+    public static string SinTeclas(string t)
+    {
+        if (!Tactil.Activo || string.IsNullOrEmpty(t)) return t;
+        t = t.Replace("con WASD", "con el joystick").Replace("Mantén TAB para verlo", "Tócalo para verlo")
+             .Replace("con las flechas", "deslizando el dedo").Replace("presiona E", "toca el botón").Replace("con 1-4", "tocando una respuesta");
+        return System.Text.RegularExpressions.Regex.Replace(t, @" con (E|F|I|M|B|L|ESPACIO|ENTER|TAB|SHIFT)\b", " con su botón");
     }
 
     // Acción que se puede hacer (lo que antes era "E  texto" en negro): pastilla clara, chiquita y sin la tecla.

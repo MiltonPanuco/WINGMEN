@@ -695,7 +695,7 @@ public partial class CitaManager : MonoBehaviour
         yield return Decir(pj.nombre, resp[rng.Next(resp.Length)], 1.8f);
         if (estado != Estado.Cita) yield break;
         iniOcupado = false;
-        Fuera = true; enExcusado = -1; fueraDesde = Time.time; fueraSiguiente = Time.time + 45f; fueraAvisado = vistoEnVan = false; vistoAfuera = 0;
+        Fuera = true; fueraDesde = Time.time; fueraSiguiente = Time.time + 45f; fueraAvisado = vistoEnVan = false; vistoAfuera = 0;
         jugador.Levantar(asientoGalan.position + new Vector3(0.2f, 0.1f, 0.9f), Quaternion.LookRotation(Vector3.forward));
         ella.Expresar(Expresion.Neutral, 0);
         ellaMirando = false;
@@ -740,32 +740,10 @@ public partial class CitaManager : MonoBehaviour
             if (estado != Estado.Cita) return;
         }
 
-        // En el baño: sentarse en el excusado (ESPACIO para pararse)
+        // El baño (excusados, puertas, lavabos) lo atiende Interaccion, que elige lo que tienes enfrente
         if (Bano.Ocupado) return;
-        if (enExcusado >= 0)
-        {
-            if (Teclas.Abajo(KeyCode.E)) Bano.Jalarle();
-            if (Teclas.Abajo(KeyCode.Space))
-            {
-                jugador.Levantar(Lugares.Inodoros[enExcusado] + new Vector3(0, 0.1f, -0.9f), Quaternion.LookRotation(Vector3.back));
-                enExcusado = -1; Sonidos.I?.Pop();
-            }
-            return;
-        }
-        if (Bano.Cerca(pos, out _, out var hacerBano) && Teclas.Abajo(KeyCode.E)) { hacerBano(); return; }
-        int wc = Lugares.InodoroCerca(pos);
-        if (wc >= 0 && Teclas.Abajo(KeyCode.E))
-        {
-            var w = Lugares.Inodoros[wc];
-            jugador.Levantar(w + Vector3.up * 0.1f, Quaternion.LookRotation(Vector3.back));
-            jugador.Sentar(w + Vector3.up * 1.05f, w + new Vector3(0, 1.05f, -3f));
-            enExcusado = wc; Sonidos.I?.Pop();
-            return;
-        }
-
         if (CercaDelAsiento() && Teclas.Abajo(KeyCode.E)) StartCoroutine(Regresar());
     }
-    int enExcusado = -1;
 
     IEnumerator Regresar()
     {
@@ -1296,7 +1274,7 @@ public partial class CitaManager : MonoBehaviour
 
     void Aviso(string texto, Color color)
     {
-        avisos.Add((texto, color, Time.time + 4f));
+        avisos.Add((Estilo.SinTeclas(texto), color, Time.time + 4f));
         if (avisos.Count > 5) avisos.RemoveAt(0);
     }
 
@@ -1315,6 +1293,8 @@ public partial class CitaManager : MonoBehaviour
         float W = Screen.width / escala, H = AltoVirtual;
 
         if (estado == Estado.Lobby) return;
+        // Elegir cita es una pantalla aparte: se dibuja encima de todo lo del juego (globos, subtítulos, letreros)
+        GUI.depth = estado == Estado.Eligiendo ? -9 : 0;
         if (estado == Estado.Eligiendo) { PintarEleccion(W, H); return; }
 
         if (Time.time < destelloHasta)
@@ -1926,12 +1906,8 @@ public partial class CitaManager : MonoBehaviour
         Estilo.Texto(new Rect(r.x + 66, r.y + 36, r.width - 74, 34), tarde ? "¡Ya tardaste! Te espera" : "Regresa antes de 45 s", 13, Estilo.Tinta, TextAnchor.UpperLeft, true);
 
         Texto(new Rect(W / 2 - 4, H / 2 - 10, 20, 20), "+", 18, Color.white);
-        string queBano = null;
         (string tecla, string que)? accion = Bano.Ocupado ? null
-                      : enExcusado >= 0 ? ("ESPACIO", "Pararte  ·  E jalarle")
-                      : Bano.Cerca(jugador.transform.position, out queBano, out _) ? ("E", queBano)
-                      : CercaDelAsiento() ? ("E", "Sentarte otra vez con ella")
-                      : Lugares.InodoroCerca(jugador.transform.position) >= 0 ? ("E", "Sentarte en el excusado") : ((string, string)?)null;
+                      : CercaDelAsiento() ? ("E", "Sentarte otra vez con ella") : ((string, string)?)null;
         if (accion.HasValue)
         {
             float w = Estilo.Ancho(accion.Value.que, 14, true) + Estilo.Ancho(accion.Value.tecla, 14, true) + 50;

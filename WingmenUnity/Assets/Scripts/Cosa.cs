@@ -115,6 +115,7 @@ public class Cosa : MonoBehaviour
             {
                 bool p = Prendida;
                 if (luz) luz.intensity = Mathf.MoveTowards(luz.intensity, p ? luz0 : 0f, luz0 * 6f * dt);
+                if (mostrar != null) foreach (var g in mostrar) if (g && g.activeSelf != p) g.SetActive(p);
                 if (foco)
                 {
                     foco.GetPropertyBlock(mpb);

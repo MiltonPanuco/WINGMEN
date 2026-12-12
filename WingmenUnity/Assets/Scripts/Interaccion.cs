@@ -18,7 +18,7 @@ public class Interaccion : MonoBehaviour
     bool enExcusado;   // sentado en el excusado: E le jala
     public bool HayOpcion => actual.HasValue;
 
-    struct Opcion { public string texto; public System.Action hacer; public float dist; }
+    struct Opcion { public string texto; public System.Action hacer; public float dist; public Vector3? mira; }
     Opcion? actual;
     GameObject platoEnMano; int platoPuesto = -1;
     string toast = ""; float toastHasta; int avisoVisto;
@@ -85,7 +85,7 @@ public class Interaccion : MonoBehaviour
         if (!Activo) return;
         var e = Mundo.I.Estado;
         if (R.UltimaFoto != null && R.UltimaFoto.fase == 0 && (Teclas.Abajo(KeyCode.L) || Mando.Boton(Mando.B.Y) || pruebaListo)) { pruebaListo = false; R.AlternarListo(); }
-        if (e.avisoId != avisoVisto) { avisoVisto = e.avisoId; if (e.aviso != "") { toast = e.aviso; toastHasta = Time.time + 5f; } }
+        if (e.avisoId != avisoVisto) { avisoVisto = e.avisoId; if (e.aviso != "" && e.aviso[0] != '@') { toast = e.aviso; toastHasta = Time.time + 5f; } }
 
         // El platillo que llevo en las manos (en primera persona)
         int carga = Personal.I.Carga(MiId);
@@ -153,14 +153,30 @@ public class Interaccion : MonoBehaviour
             System.Action hacer = cosa.tipo == Cosa.Tipo.Asiento
                 ? () => SentarseEn(cosa.asiento, cosa.altoOjos, cosa.mirar, cosa.pararse)
                 : (System.Action)cosa.Pedir;
-            lista.Add(new Opcion { texto = cosa.Texto, hacer = hacer, dist = d + 0.3f });
+            // Para saber si la tienes enfrente: la pieza que se mueve (la puerta) o el foco, no el lugar donde te paras
+            var mira = cosa.pieza ? cosa.pieza.position : cosa.foco ? cosa.foco.transform.position : cosa.transform.position;
+            lista.Add(new Opcion { texto = cosa.Texto, hacer = hacer, dist = d + 0.3f, mira = mira });
         }
     }
 
+    // Gana lo más cerca, pero contando hacia dónde ves: lo que tienes enfrente le gana a lo que tienes a la espalda
+    // (en el baño, con la puerta cerrada, la puerta está enfrente y la taza atrás).
     static Opcion? Mejor(List<Opcion> lista)
     {
-        Opcion? mejor = null;
-        foreach (var o in lista) if (!mejor.HasValue || o.dist < mejor.Value.dist) mejor = o;
+        Opcion? mejor = null; float mejorP = 0;
+        var cam = Camara.Activa;
+        foreach (var o in lista)
+        {
+            float p = o.dist;
+            if (cam && o.mira.HasValue)
+            {
+                var v = o.mira.Value - cam.position; v.y = 0;
+                var f = cam.forward; f.y = 0;
+                if (v.sqrMagnitude > 0.01f && f.sqrMagnitude > 0.01f)
+                    p += (1f - Vector3.Dot(v.normalized, f.normalized)) * 0.75f;
+            }
+            if (!mejor.HasValue || p < mejorP) { mejor = o; mejorP = p; }
+        }
         return mejor;
     }
 
@@ -172,7 +188,7 @@ public class Interaccion : MonoBehaviour
         {
             if (!cond) return;
             float d = Lugares.DistPlano(pos, lugar);
-            if (d < alcance && Mathf.Abs(pos.y - lugar.y) < 1.5f) lista.Add(new Opcion { texto = texto, hacer = hacer, dist = d });
+            if (d < alcance && Mathf.Abs(pos.y - lugar.y) < 1.5f) lista.Add(new Opcion { texto = texto, hacer = hacer, dist = d, mira = lugar + Vector3.up * 0.8f });
         }
         var van = R.van;
         int carga = Personal.I.Carga(MiId);
@@ -246,13 +262,12 @@ public class Interaccion : MonoBehaviour
             var a = Antojos.Lista[est.antojo];
             int precio = a.precios[tienda];
             if (precio > 0) Si(true, Antojos.Mostrador[tienda], 2f, $"Comprar {a.nombre} (${precio})", () => { Mundo.I.Accion("comprar " + est.antojo); Sonidos.I?.Pop(); });
+            else if (tienda >= 1) Si(true, Antojos.Mostrador[tienda], 2f, $"Preguntar por {a.nombre}", () => { Antojos.Hablar(tienda, $"¿{a.nombre}? No, joven, aquí no hay. Búsquele en: {Antojos.Donde(est.antojo)}."); Sonidos.I?.Pop(); });
             else Si(true, Antojos.Mostrador[tienda], 2f, $"Aquí no venden {a.nombre}", () => Toast($"Busca {a.nombre} en: {Antojos.Donde(est.antojo)}"));
         }
         else if (tienda >= 1 && traigo < 0)
         {
             // Sin antojo: se platica con quien atiende
-            string[] quien = { "", "Don Chuy", "Rocío", "Doña Lupe" };
-            string[] local = { "", "Abarrotes Don Chuy", "Tiendita 24 horas", "Flores Doña Lupe" };
             string[][] frases =
             {
                 new string[0],
@@ -264,13 +279,10 @@ public class Interaccion : MonoBehaviour
                 new[] { "Las rosas rojas nunca fallan, joven.", "¿Para la muchacha? Le armo un ramito bonito.", "Los girasoles son para alegrar, las rosas para enamorar.",
                         "Nunca le regale crisantemos a una cita: esos son para los difuntos.", "Si no sabe qué le gusta, pregúntele por su color favorito. Así no falla." },
             };
-            Si(true, Antojos.Mostrador[tienda], 2f, $"Platicar con {quien[tienda]}", () =>
+            Si(true, Antojos.Mostrador[tienda], 2f, $"Platicar con {Antojos.Tenderos[tienda]}", () =>
             {
                 var f = frases[tienda];
-                string frase = f[platica++ % f.Length];
-                Dialogo(quien[tienda], frase);
-                var tendero = GameObject.Find("Tendero " + local[tienda]);
-                if (tendero && Gente.I) Gente.I.Decir(tendero.transform, frase, 5f);
+                Antojos.Hablar(tienda, f[platica++ % f.Length]);   // en un globo sobre su cabeza, no abajo
                 Sonidos.I?.Pop();
             });
         }
@@ -278,9 +290,7 @@ public class Interaccion : MonoBehaviour
         var banco = Lugares.Bancos[Lugares.BancoCliente];
         Si(!llevo && (R.MiRol == RolJugador.Cliente || !(Gente.I && Gente.I.clienteBarra && Gente.I.clienteBarra.activeSelf)), banco, 1.2f, "Sentarte en la barra", SentarseEnBarra);
 
-        Opcion? mejor = null;
-        foreach (var o in lista) if (!mejor.HasValue || o.dist < mejor.Value.dist) mejor = o;
-        return mejor;
+        return Mejor(lista);
     }
 
     (string texto, string tipo)? sabotaje;
@@ -357,7 +367,7 @@ public class Interaccion : MonoBehaviour
         Sonidos.I?.Pop();
     }
 
-    void Toast(string t) { toast = t; toastHasta = Time.time + 5f; }
+    void Toast(string t) { toast = Estilo.SinTeclas(t); toastHasta = Time.time + 5f; }
     // Lo que te contesta alguien con quien platicas (abajo, como subtítulo con su nombre)
     string dialogoQuien = "", dialogoTexto = ""; float dialogoHasta; int platica;
     void Dialogo(string quien, string texto) { dialogoQuien = quien; dialogoTexto = texto; dialogoHasta = Time.time + 4f + texto.Length * 0.04f; }
@@ -395,6 +405,12 @@ public class Interaccion : MonoBehaviour
         {
             if (Personal.I.ChefPaso > 0) PintarComanda(W, H);
             if (Time.time < toastHasta) PintarToast(W);
+            if (EnBarra)
+            {
+                var fs = enExcusado ? new[] { ("ESPACIO", "Pararte"), ("E", "Jalarle") } : new[] { ("ESPACIO", "Pararte") };
+                float yy = H - 40;
+                for (int i = fs.Length - 1; i >= 0; i--) { Estilo.Ficha(W - 18, yy, fs[i].Item1, fs[i].Item2, false, true); yy -= 30; }
+            }
             return;   // el resto del HUD es de la cita
         }
         if (sabotaje.HasValue)
@@ -518,7 +534,7 @@ public class Interaccion : MonoBehaviour
         }
         if (introLista == null || introPaso >= introLista.Length) return;
         if (Time.time > introHasta) { introPaso++; introHasta = Time.time + SegundosConsejo; if (introPaso >= introLista.Length) return; }
-        string texto = introLista[introPaso];
+        string texto = Estilo.SinTeclas(introLista[introPaso]);
         float w = 440, alto = Estilo.Alto(texto, 16, w - 36) + 54;
         var r = new Rect(W / 2 - w / 2, H - 200 - alto, w, alto);
         Estilo.Tarjeta(r, Estilo.Mostaza, 8, 5, 2.5f);
