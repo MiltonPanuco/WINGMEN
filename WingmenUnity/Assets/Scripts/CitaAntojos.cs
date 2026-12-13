@@ -27,6 +27,7 @@ public static class Antojos
         if (tienda < 1 || tienda >= Locales.Length || !Gente.I) return;
         var t = GameObject.Find("Tendero " + Locales[tienda]);
         if (t) Gente.I.Decir(t.transform, $"<b>{Tenderos[tienda]}:</b> {texto}", 4.5f + texto.Length * 0.03f);
+        else Debug.LogWarning("WINGMEN: no encontré al tendero de " + Locales[tienda]);
     }
 
     public static readonly string[] Tiendas = { "la barra del restaurante", "Abarrotes Don Chuy", "la tiendita de la gasolinera", "el puesto de flores de Doña Lupe" };

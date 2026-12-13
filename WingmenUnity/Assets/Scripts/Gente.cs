@@ -527,7 +527,9 @@ public class Gente : MonoBehaviour
 
     void OnGUI()
     {
-        var cam = Camera.main;
+        // La cámara del jugador (Camera.main puede ser otra cámara de la escena y los globos salían fuera de lugar)
+        var ct = Camara.Activa;
+        var cam = ct ? ct.GetComponent<Camera>() : Camera.main;
         if (!cam || EnPausa) return;
         float esc = Screen.height / 720f;
         if (estilo == null) estilo = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true, richText = true };

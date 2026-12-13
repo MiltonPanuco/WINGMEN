@@ -80,6 +80,7 @@ public static partial class ConstructorEscena
         CocinaRealista(raiz);
         Fachada(raiz);
         LocalesDeAfuera(raiz);
+        Lotes(raiz);
         var partesVan = Van(raiz);
         Chistes(raiz, partesVan.carroceria);
         TraficoModelos(raiz);

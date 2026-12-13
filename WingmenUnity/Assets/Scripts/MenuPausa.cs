@@ -14,7 +14,7 @@ public class MenuPausa : MonoBehaviour
     {
         var r = Red.I;
         if (r == null) return true;
-        return PanelConfig.Abierto || (Rocola.I && Rocola.I.Abierta) || (r.van && (r.van.EnConsola || r.van.Escribiendo)) ||
+        return PanelConfig.Abierto || MiniCocina.Abierta || (Rocola.I && Rocola.I.Abierta) || (r.van && (r.van.EnConsola || r.van.Escribiendo)) ||
                (Laptop.I && Laptop.I.Sentado) || (Manejo.I && Manejo.I.Manejando) || (r.cita && r.cita.PanelAbierto) ||
                (r.cita && r.cita.Votando) || PanelProgreso.Abierto;
     }

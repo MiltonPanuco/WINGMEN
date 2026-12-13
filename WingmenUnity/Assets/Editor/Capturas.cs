@@ -57,6 +57,34 @@ public static class Capturas
         Debug.Log("WINGMEN: capturas guardadas en " + carpeta);
     }
 
+    // Pruebas: -wingmen-fotos "nombre:px,py,pz,mx,my,mz;..." -wingmen-carpeta C:/ruta  (fotos libres, sin abrir el juego)
+    public static void Lista()
+    {
+        var args = System.Environment.GetCommandLineArgs();
+        string Arg(string k) { int i = System.Array.IndexOf(args, k); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        EditorSceneManager.OpenScene("Assets/Scenes/Restaurante.unity");
+        string carpeta = Arg("-wingmen-carpeta");
+        Directory.CreateDirectory(carpeta);
+        var go = new GameObject("CamaraCaptura");
+        var cam = go.AddComponent<Camera>();
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.05f, 0.06f, 0.12f);
+        cam.fieldOfView = 60f; cam.nearClipPlane = 0.05f; cam.farClipPlane = 400f;
+        cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+        // Para las fotos desde arriba: un "sol" que ilumine todo el barrio (la escena es de noche)
+        var sol = new GameObject("Sol prueba").AddComponent<Light>();
+        sol.type = LightType.Directional; sol.intensity = 1.6f; sol.transform.rotation = Quaternion.Euler(60, 30, 0);
+        sol.enabled = false;
+        foreach (var f in Arg("-wingmen-fotos").Split(';'))
+        {
+            var partes = f.Split(':');
+            var v = System.Array.ConvertAll(partes[1].Split(','), float.Parse);
+            sol.enabled = v[1] > 15f;
+            Foto(cam, carpeta, partes[0], new Vector3(v[0], v[1], v[2]), new Vector3(v[3], v[4], v[5]), v[1] > 15f);
+        }
+        Object.DestroyImmediate(go); Object.DestroyImmediate(sol.gameObject);
+    }
+
     static void Foto(Camera cam, string carpeta, string nombre, Vector3 pos, Vector3 mirar, bool sinTecho = false)
     {
         GameObject techo = GameObject.Find("Techo");

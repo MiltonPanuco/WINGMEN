@@ -34,12 +34,12 @@ public static partial class ConstructorEscena
         // Lavabos con su mueble, espejo redondo, jabonera, patito y basurero
         var lavabos = new[]
         {
-            (pos: new Vector3(15.45f, 0, 12.5f), yaw: 90f, lado: 'x', plano: 15.1f, espejo: new Vector3(15.12f, 1.42f, 12.5f)),
-            (pos: new Vector3(21.6f, 0, 10.8f), yaw: 0f, lado: 'z', plano: 10.5f, espejo: new Vector3(21.6f, 1.42f, 10.52f)),
+            (pos: new Vector3(15.45f, 0, 12.5f), yaw: 90f, lado: 'x', plano: 15.1f, espejo: new Vector3(15.12f, 1.68f, 12.5f)),
+            (pos: new Vector3(21.6f, 0, 10.8f), yaw: 0f, lado: 'z', plano: 10.5f, espejo: new Vector3(21.6f, 1.68f, 10.52f)),
         };
         foreach (var l in lavabos)
         {
-            var mueble = ModeloAlto("Bano/cabinet_bathroom", l.pos, l.yaw, 1.14f, t);   // más alto (antes quedaba muy bajito)
+            var mueble = ModeloAlto("Bano/cabinet_bathroom", l.pos, l.yaw, 1.36f, t);   // a la altura de la cintura (antes quedaba muy bajito)
             AlMuro(mueble, l.lado, l.plano);
             Choque(mueble, choques);
             var espejo = ModeloAlto("Bano/mirror", l.espejo, l.yaw, 0.85f, t);
@@ -167,7 +167,7 @@ public static partial class ConstructorEscena
             hoja.transform.position = bis.position + new Vector3(0.44f, 1.05f, 0);
             Caja("Jaladera", bis.position + new Vector3(0.8f, 1.05f, -0.03f), new Vector3(0.03f, 0.14f, 0.03f), cromo, bis, false);
             Caja("Jaladera", bis.position + new Vector3(0.8f, 1.05f, 0.03f), new Vector3(0.03f, 0.14f, 0.03f), cromo, bis, false);
-            var cp = NuevaCosa(bis.gameObject, Cosa.Tipo.Bisagra, "Abrir la puerta", "Cerrar la puerta", 1.0f, new Vector3(w.x - 0.1f, 0, zf - 0.55f));
+            var cp = NuevaCosa(bis.gameObject, Cosa.Tipo.Bisagra, "Abrir la puerta", "Cerrar la puerta", 1.0f, new Vector3(w.x - 0.1f, 0, zf));   // en la línea de la puerta: se alcanza desde adentro y desde afuera
             cp.pieza = bis; cp.eje = Vector3.up; cp.angulo = 90f; cp.prendidaAlInicio = true;
         }
 

@@ -31,6 +31,38 @@ public class Interaccion : MonoBehaviour
         var a = System.Environment.GetCommandLineArgs();
         int i = System.Array.IndexOf(a, "-wingmen-usar");
         if (i >= 0 && i + 1 < a.Length) StartCoroutine(PruebaUsar(a[i + 1]));
+        i = System.Array.IndexOf(a, "-wingmen-cocina");
+        if (i >= 0 && i + 1 < a.Length) StartCoroutine(PruebaCocina(a[i + 1]));
+    }
+
+    // Pruebas: -wingmen-cocina demo -> el Chef saca una comanda y la cocina entera con los minijuegos jugando solos
+    System.Collections.IEnumerator PruebaCocina(string arg)
+    {
+        while (Time.realtimeSinceStartup < 8f || !(Activo || GalanPaseando)) yield return null;
+        MiniCocina.Demo = true;
+        R.jugador.Teletransportar(Lugares.Refri + new Vector3(0, 0, -1f), Quaternion.identity);
+        yield return new WaitForSeconds(0.5f);
+        Mundo.I.Accion("chef_comanda");
+        float fin = Time.realtimeSinceStartup + 90f;
+        while (Time.realtimeSinceStartup < fin)
+        {
+            yield return new WaitForSeconds(0.4f);
+            int paso = Personal.I.ChefPaso;
+            if (MiniCocina.Abierta || paso == 0) continue;
+            if (paso == 4)
+            {
+                R.jugador.Teletransportar(Lugares.PaseCocina + new Vector3(0.9f, 0, 0), Quaternion.Euler(0, -90, 0));
+                yield return new WaitForSeconds(0.4f);
+                Mundo.I.Accion("chef_pase");
+                Debug.Log("WINGMEN-COCINA: platillo al pase");
+                yield break;
+            }
+            var donde = paso == 5 ? Lugares.Tarja : paso == 2 || paso == 3 ? Lugares.Estufas[0] : Lugares.TablaPicar;
+            R.jugador.Teletransportar(donde + new Vector3(-0.9f, 0, 0), Quaternion.Euler(0, 90, 0));
+            yield return new WaitForSeconds(0.3f);
+            MiniCocina.Abrir(paso == 5 ? MiniCocina.Tipo.Lavar : paso == 1 ? MiniCocina.Tipo.Picar : paso == 6 ? MiniCocina.Tipo.Emplatar : MiniCocina.Tipo.Estufa);
+            Debug.Log($"WINGMEN-COCINA: t={Time.realtimeSinceStartup:0} paso {paso} abro {MiniCocina.Actual}");
+        }
     }
 
     System.Collections.IEnumerator PruebaUsar(string arg)
@@ -55,7 +87,7 @@ public class Interaccion : MonoBehaviour
     static bool Activo => R && R.Modo == ModoJuego.Wingman && R.RolAsignado && R.MiRol != RolJugador.Galan && !R.EnSala;
     static ulong MiId => Unity.Netcode.NetworkManager.Singleton ? Unity.Netcode.NetworkManager.Singleton.LocalClientId : 0;
 
-    bool Ocupado => MenuPausa.Abierta || Bano.Ocupado || R.van.EnConsola || (Laptop.I && Laptop.I.Sentado) || (Manejo.I && (Manejo.I.Manejando || Time.time - Manejo.I.BajoEn < 0.35f)) || (Rocola.I && Rocola.I.Abierta) || PanelConfig.Abierto || R.van.Escribiendo || CitaManager.GalanEscribiendo;
+    bool Ocupado => MiniCocina.Abierta || MenuPausa.Abierta || Bano.Ocupado || R.van.EnConsola || (Laptop.I && Laptop.I.Sentado) || (Manejo.I && (Manejo.I.Manejando || Time.time - Manejo.I.BajoEn < 0.35f)) || (Rocola.I && Rocola.I.Abierta) || PanelConfig.Abierto || R.van.Escribiendo || CitaManager.GalanEscribiendo;
 
     // El Galán, cuando se levanta de la mesa (al "baño"), también puede meterse a la cocina, a la Van,
     // a la laptop o a la cabina del DJ. Lo demás de su paseo (el baño, regresar a la silla) lo lleva la cita.
@@ -67,6 +99,8 @@ public class Interaccion : MonoBehaviour
         // O: plegar o desplegar la tarjeta de la cita y las metas (para que no tapen)
         if (R && Teclas.Abajo(KeyCode.O) && !CitaManager.GalanEscribiendo && !(R.van && R.van.Escribiendo) && !PanelConfig.Abierto && !MenuPausa.Abierta)
             Estilo.Compacto = !Estilo.Compacto;
+        // Cocinando (minijuego): mientras esté abierto no se hace nada más
+        if (MiniCocina.Abierta) { MiniCocina.Actualizar(); actual = null; return; }
         if (GalanPaseando)
         {
             if (EnBarra)
@@ -130,11 +164,11 @@ public class Interaccion : MonoBehaviour
             var per = Personal.I;
             si(per.ChefPaso == 0, Lugares.Refri, 1.6f, per.ComandasCita > 0 ? $"Sacar ingredientes ({per.ComandasCita} comanda{(per.ComandasCita == 1 ? "" : "s")})" : "Cocinar algo (sin comandas)", () => Mundo.I.Accion("chef_comanda"));
             var rec = Recetas.De(per.ChefItem);
-            si(per.ChefPaso == 5, Lugares.Tarja, 1.6f, $"{rec.lavar} ({per.ChefPicadas}/{Personal.LavadasNecesarias})", () => Mundo.I.Accion("chef_lavar"));
-            si(per.ChefPaso == 1, Lugares.TablaPicar, 1.6f, $"{rec.picar} ({per.ChefPicadas}/{Personal.PicadasNecesarias})", () => Mundo.I.Accion("chef_picar"));
-            si(per.ChefPaso == 2, Lugares.Estufas[0], 1.7f, rec.cocinar, () => Mundo.I.Accion("chef_estufa"));
-            si(per.ChefPaso == 3, Lugares.Estufas[0], 1.7f, rec.punto, () => Mundo.I.Accion("chef_estufa"));
-            si(per.ChefPaso == 6, Lugares.TablaPicar, 1.6f, $"{rec.emplatar}: {rec.adornos[Mathf.Clamp(per.ChefPicadas, 0, rec.adornos.Length - 1)].ToLower()}", () => Mundo.I.Accion("chef_emplatar"));
+            si(per.ChefPaso == 5, Lugares.Tarja, 1.6f, $"{rec.lavar} ({per.ChefPicadas}/{Personal.LavadasNecesarias})", () => MiniCocina.Abrir(MiniCocina.Tipo.Lavar));
+            si(per.ChefPaso == 1, Lugares.TablaPicar, 1.6f, $"{rec.picar} ({per.ChefPicadas}/{Personal.PicadasNecesarias})", () => MiniCocina.Abrir(MiniCocina.Tipo.Picar));
+            si(per.ChefPaso == 2, Lugares.Estufas[0], 1.7f, rec.cocinar, () => MiniCocina.Abrir(MiniCocina.Tipo.Estufa));
+            si(per.ChefPaso == 3, Lugares.Estufas[0], 1.7f, rec.punto, () => MiniCocina.Abrir(MiniCocina.Tipo.Estufa));
+            si(per.ChefPaso == 6, Lugares.TablaPicar, 1.6f, $"{rec.emplatar}: {rec.adornos[Mathf.Clamp(per.ChefPicadas, 0, rec.adornos.Length - 1)].ToLower()}", () => MiniCocina.Abrir(MiniCocina.Tipo.Emplatar));
             si(per.ChefPaso == 4, Lugares.PaseCocina, 1.6f, "Dejar en el pase", () => Mundo.I.Accion("chef_pase"));
         }
         si(true, Lugares.CabinaDJ, 1.6f, "Ponerte en la cabina de DJ", () => Rocola.I.Abrir(true));
@@ -388,6 +422,15 @@ public class Interaccion : MonoBehaviour
 
     void OnGUI()
     {
+        if (MiniCocina.Abierta && (Activo || GalanPaseando))
+        {
+            GUI.depth = -6;   // encima del HUD de la cita
+            float k = Screen.height / 720f;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1));
+            MiniCocina.Pintar(Screen.width / k, 720f);
+            return;
+        }
+        GUI.depth = 0;
         if (!(Activo || GalanPaseando) || Ocupado) return;
         if (!blanco) { blanco = new Texture2D(1, 1); blanco.SetPixel(0, 0, Color.white); blanco.Apply(); }
         if (estilo == null) estilo = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true };

@@ -77,8 +77,8 @@ public static class Lugares
     // Lavabos (dónde te paras y dónde sale el agua), secadores, la banca del pasillo y las plantas
     public static readonly (Vector3 parado, Vector3 llave)[] Lavabos =
     {
-        (new Vector3(15.95f, 0, 12.5f), new Vector3(15.3f, 1.07f, 12.5f)),
-        (new Vector3(21.6f, 0, 11.3f), new Vector3(21.6f, 1.07f, 10.68f)),
+        (new Vector3(15.95f, 0, 12.5f), new Vector3(15.3f, 1.28f, 12.5f)),
+        (new Vector3(21.6f, 0, 11.3f), new Vector3(21.6f, 1.28f, 10.68f)),
     };
     public static readonly (Vector3 parado, Vector3 aparato)[] Secadores =
     {

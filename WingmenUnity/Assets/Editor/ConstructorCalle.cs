@@ -96,10 +96,9 @@ public static partial class ConstructorEscena
         Repisa(chuy, new Vector3(3.1f, 0.06f, -2.6f), -90, 1.9f);
         Repisa(chuy, new Vector3(-1.2f, 0.06f, -5.3f), 0, 1.9f);
         Repisa(chuy, new Vector3(1.2f, 0.06f, -5.3f), 0, 1.9f);
-        // Huacales con verdura en el aparador y un refri de refrescos
-        string[] huacales = { "crate_tomatoes", "crate_carrots", "crate_onions", "crate_potatoes", "crate_lettuce" };
-        for (int i = 0; i < huacales.Length; i++)
-            ModeloAlto("Cocina/" + huacales[i], chuy.TransformPoint(new Vector3(-3f + i * 0.55f + (i > 1 ? 3.6f : 0), 0.06f, -0.65f)), chuy.eulerAngles.y + 8 * i, 0.4f, chuy);
+        // Fachada propia (letrero pintado, cortinas, botanas) y anaqueles que se ven desde la calle
+        QuitarHijo(chuy, "Letrero local"); QuitarHijo(chuy, "Rotulo ABARROTES DON CHUY");
+        FachadaChuy(chuy);
         ModeloAlto("Cocina/fridge_B", chuy.TransformPoint(new Vector3(2.5f, 0.06f, -4.6f)), chuy.eulerAngles.y, 1.9f, chuy);
         foreach (var (n, x) in new[] { ("jar_A_large", -1.6f), ("jar_B_large", -1.2f), ("jar_D_large", -0.8f), ("ketchup", 0.3f), ("mustard", 0.45f) })
             ModeloAlto("Cocina/" + n, chuy.TransformPoint(new Vector3(x, 1.04f, -3.6f)), chuy.eulerAngles.y, n.StartsWith("jar") ? 0.28f : 0.2f, chuy);
@@ -120,6 +119,8 @@ public static partial class ConstructorEscena
             Cubeta(lupe, lupe.TransformPoint(lp), colores[i % colores.Length]);
         }
         // (las cubetas de afuera estorbaban en la banqueta: se quitaron)
+        QuitarHijo(lupe, "Letrero local"); QuitarHijo(lupe, "Rotulo FLORES DOÑA LUPE");
+        FachadaLupe(lupe);
         // Globos de corazón amarrados al mostrador
         foreach (var (dx, col) in new[] { (-0.2f, new Color(1f, 0.15f, 0.3f)), (0.05f, new Color(1f, 0.4f, 0.6f)), (0.25f, new Color(0.95f, 0.15f, 0.25f)) })
         {
@@ -137,7 +138,8 @@ public static partial class ConstructorEscena
         for (int i = 0; i < 3; i++)
             ModeloAlto("Cocina/fridge_B", oxo.TransformPoint(new Vector3(-3.0f, 0.06f, -1.2f - i * 1.1f)), oxo.eulerAngles.y + 90, 1.9f, oxo);
         Repisa(oxo, new Vector3(-0.4f, 0.06f, -5.3f), 0, 1.9f);
-        Repisa(oxo, new Vector3(3.1f, 0.06f, -1.6f), -90, 1.9f);
+        QuitarHijo(oxo, "Letrero local"); QuitarHijo(oxo, "Rotulo TIENDITA 24 HORAS");
+        FachadaTiendita(oxo);
     }
 
     static void Cubeta(Transform g, Vector3 p, Color col)
@@ -184,8 +186,26 @@ public static partial class ConstructorEscena
         foreach (var x in new[] { -2.8f, 0f, 2.8f })
             foreach (var z in new[] { -1.6f, 1.6f })
                 Caja("Panel luz", c + new Vector3(x, 3.91f, z), new Vector3(1.4f, 0.02f, 0.6f), luzTecho, g, false);
-        Rotulo(g, "GAS", c + new Vector3(0, 4.1f, 3.05f), Vector3.forward, 0.05f, Color.white);
-        Rotulo(g, "GAS", c + new Vector3(4.25f, 4.1f, 0), Vector3.right, 0.05f, Color.white);
+        // Faldón más alto con franjas y una línea de luz por abajo (antes era una tabla blanca lisa)
+        Caja("Faldon gasolinera", c + new Vector3(0, 4.45f, 0), new Vector3(8.5f, 0.45f, 6.1f), blanco, g, false);
+        Caja("Franja roja techo", c + new Vector3(0, 4.62f, 0), new Vector3(8.54f, 0.08f, 6.14f), rojo, g, false);
+        Caja("Linea luz techo", c + new Vector3(0, 3.9f, 0), new Vector3(8.5f, 0.05f, 6.1f), Mat("Neon verde", new Color(0.4f, 1f, 0.6f), emision: 2.2f, contorno: 0), g, false);
+        Rotulo(g, "GAS  ·  SERVICIO CUPIDO", c + new Vector3(0, 4.3f, 3.1f), Vector3.forward, 0.032f, Color.white);
+        Rotulo(g, "SERVICIO CUPIDO", c + new Vector3(4.3f, 4.3f, 0), Vector3.right, 0.032f, Color.white);
+        Rotulo(g, "♥", c + new Vector3(-3.6f, 4.42f, 3.1f), Vector3.forward, 0.05f, new Color(1f, 0.35f, 0.55f));
+        // Rayas en el piso: carriles y flechas
+        var pintura = Mat("Pintura piso", new Color(0.95f, 0.95f, 0.85f), emision: 0.15f, contorno: 0);
+        foreach (var x in new[] { -4.2f, 0f, 4.2f })
+            Caja("Raya carril", c + new Vector3(x, 0.065f, -0.5f), new Vector3(0.12f, 0.01f, 6.5f), pintura, g, false);
+        foreach (var x in new[] { -1.1f, 1.1f })
+        {
+            Caja("Flecha", c + new Vector3(x, 0.065f, -0.8f), new Vector3(0.14f, 0.01f, 1.2f), pintura, g, false);
+            foreach (var s in new[] { -1f, 1f })
+                Caja("Punta flecha", c + new Vector3(x + s * 0.17f, 0.065f, -0.12f), new Vector3(0.12f, 0.01f, 0.55f), pintura, g, false).transform.rotation = Quaternion.Euler(0, s * -35f, 0);
+        }
+        var amarillo = Mat("Amarillo seguridad", new Color(1f, 0.8f, 0.1f));
+        var negroP = Mat("Metal oscuro", new Color(0.15f, 0.13f, 0.17f));
+        int numero = 1;
         // Dos islas con dos bombas cada una
         foreach (var x in new[] { -2.2f, 2.2f })
         {
@@ -197,6 +217,11 @@ public static partial class ConstructorEscena
                 Caja("Bomba", b + new Vector3(0, 0.8f, 0), new Vector3(0.6f, 1.6f, 0.75f), blanco, g);
                 Caja("Bomba franja", b + new Vector3(0, 1.45f, 0), new Vector3(0.62f, 0.3f, 0.77f), verde, g, false);
                 Caja("Bomba base", b + new Vector3(0, 0.1f, 0), new Vector3(0.64f, 0.2f, 0.79f), gris, g, false);
+                // Número de la bomba arriba
+                Caja("Numero bomba", b + new Vector3(0, 1.82f, 0), new Vector3(0.3f, 0.3f, 0.3f), rojo, g, false);
+                foreach (var lado in new[] { -1f, 1f })
+                    Rotulo(g, (numero).ToString(), b + new Vector3(lado * 0.16f, 1.83f, 0), lado > 0 ? Vector3.right : Vector3.left, 0.02f, Color.white);
+                numero++;
                 foreach (var lado in new[] { -1f, 1f })
                 {
                     Caja("Pantalla bomba", b + new Vector3(lado * 0.31f, 1.1f, 0), new Vector3(0.02f, 0.22f, 0.42f), Mat("Pantalla bomba", new Color(0.3f, 0.95f, 0.6f), emision: 1.4f, contorno: 0), g, false);
@@ -208,12 +233,36 @@ public static partial class ConstructorEscena
                 }
             }
         }
+        // Postes amarillos en las puntas de las islas, bote de basura y cubeta con jalador
+        foreach (var x in new[] { -2.2f, 2.2f })
+        {
+            foreach (var z in new[] { -2.45f, 2.45f })
+            {
+                Cilindro("Poste isla", c + new Vector3(x, 0.55f, z), 0.18f, 0.9f, amarillo, g);
+                Cilindro("Franja poste", c + new Vector3(x, 0.75f, z), 0.19f, 0.12f, negroP, g, false);
+            }
+            Cilindro("Bote basura", c + new Vector3(x + 0.35f, 0.55f, 0), 0.38f, 0.7f, Mat("Bote verde", new Color(0.15f, 0.45f, 0.3f)), g);
+            Cilindro("Cubeta", c + new Vector3(x - 0.38f, 0.38f, 0), 0.3f, 0.36f, Mat("Cubeta azul", new Color(0.2f, 0.45f, 0.85f)), g, false);
+            var jal = Cilindro("Jalador", c + new Vector3(x - 0.38f, 0.75f, 0.05f), 0.03f, 0.8f, negroP, g, false);
+            jal.transform.rotation = Quaternion.Euler(12, 0, 0);
+        }
+        // Exhibidor de aceites junto a la tienda
+        var ex = c + new Vector3(-3.6f, 0, -4.3f);
+        Caja("Exhibidor aceite", ex + new Vector3(0, 0.6f, 0), new Vector3(1.2f, 1.2f, 0.4f), rojo, g);
+        for (int n = 0; n < 2; n++)
+            for (int k = 0; k < 6; k++)
+                Caja("Aceite", ex + new Vector3(-0.5f + k * 0.2f, 0.95f - n * 0.4f, 0.24f), new Vector3(0.14f, 0.26f, 0.1f), Mat(k % 2 == 0 ? "Aceite amarillo" : "Aceite azul", k % 2 == 0 ? new Color(1f, 0.8f, 0.15f) : new Color(0.15f, 0.35f, 0.8f)), g, false);
+        Rotulo(g, "ACEITES", ex + new Vector3(0, 1.32f, 0.21f), Vector3.forward, 0.01f, Color.white);
+        // Llantas apiladas junto al aire
+        for (int k = 0; k < 3; k++)
+            Cilindro("Llanta", c + new Vector3(3.3f, 0.14f + k * 0.26f, -3.9f), 0.7f, 0.25f, Mat("Llanta", new Color(0.08f, 0.08f, 0.09f)), g, k == 0);
+
         // Poste de precios junto a la banqueta
         var poste = new Vector3(29.2f, 0, -17.2f);
         Caja("Poste precios", poste + new Vector3(0, 2.2f, 0), new Vector3(0.25f, 4.4f, 0.25f), gris, g);
         Caja("Anuncio precios", poste + new Vector3(0, 4.6f, 0), new Vector3(0.2f, 1.9f, 1.5f), blanco, g, false);
         Caja("Anuncio franja", poste + new Vector3(0, 5.35f, 0), new Vector3(0.22f, 0.4f, 1.52f), verde, g, false);
-        foreach (var (y, txt, col) in new[] { (4.9f, "MAGNA  23.99", new Color(0.1f, 0.6f, 0.3f)), (4.45f, "PREMIUM  25.49", new Color(0.85f, 0.15f, 0.2f)), (4.0f, "DIESEL  25.10", new Color(0.15f, 0.15f, 0.2f)) })
+        foreach (var (y, txt, col) in new[] { (4.9f, "REGULAR  23.99", new Color(0.1f, 0.6f, 0.3f)), (4.45f, "PREMIUM  25.49", new Color(0.85f, 0.15f, 0.2f)), (4.0f, "DIESEL  25.10", new Color(0.15f, 0.15f, 0.2f)) })
         {
             Rotulo(g, txt, poste + new Vector3(0.12f, y, 0), Vector3.right, 0.014f, col);
             Rotulo(g, txt, poste + new Vector3(-0.12f, y, 0), Vector3.left, 0.014f, col);
@@ -222,6 +271,10 @@ public static partial class ConstructorEscena
         Rotulo(g, "GAS", poste + new Vector3(-0.12f, 5.35f, 0), Vector3.left, 0.03f, Color.white);
         // Aire y agua, y una cubeta con jalador
         Caja("Aire y agua", c + new Vector3(4.0f, 0.6f, -3.8f), new Vector3(0.4f, 1.2f, 0.35f), rojo, g);
+        Caja("Letrero aire", c + new Vector3(4.0f, 1.35f, -3.8f), new Vector3(0.45f, 0.3f, 0.4f), blanco, g, false);
+        Rotulo(g, "AIRE", c + new Vector3(4.0f, 1.37f, -3.58f), Vector3.forward, 0.008f, new Color(0.85f, 0.15f, 0.2f));
+        var mang = Cilindro("Manguera aire", c + new Vector3(4.0f, 0.55f, -3.55f), 0.04f, 0.8f, negroP, g, false);
+        mang.transform.rotation = Quaternion.Euler(70, 0, 0);
         Luz("Luz gasolinera", c + new Vector3(0, 3.6f, 0), new Color(0.9f, 1f, 0.95f), 2.2f, 10f, g);
     }
 
@@ -234,7 +287,9 @@ public static partial class ConstructorEscena
         var laton = Mat("Laton", new Color(0.85f, 0.65f, 0.25f), emision: 0.2f);
         var negro = Mat("Metal oscuro", new Color(0.15f, 0.13f, 0.17f));
         // Zoclo de azulejo vino, cornisa crema arriba y pilastras en las orillas del comedor
-        Caja("Zoclo", new Vector3(7.5f, 0.3f, -0.13f), new Vector3(15f, 0.6f, 0.06f), vino, g, false);
+        // Zoclo de la fachada, cortado en la puerta (antes pasaba por enfrente de la entrada como una tabla)
+        Caja("Zoclo", new Vector3(6.35f, 0.3f, -0.13f), new Vector3(12.7f, 0.6f, 0.06f), vino, g, false);
+        Caja("Zoclo", new Vector3(14.55f, 0.3f, -0.13f), new Vector3(0.9f, 0.6f, 0.06f), vino, g, false);
         Caja("Cornisa", new Vector3(13f, 3.42f, -0.16f), new Vector3(26.2f, 0.18f, 0.12f), crema, g, false);
         Caja("Cornisa 2", new Vector3(13f, 3.28f, -0.12f), new Vector3(26.1f, 0.08f, 0.06f), crema, g, false);
         foreach (var x in new[] { 0.15f, 11.95f, 14.85f })

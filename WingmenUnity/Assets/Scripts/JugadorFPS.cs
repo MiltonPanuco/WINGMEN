@@ -69,7 +69,7 @@ public class JugadorFPS : MonoBehaviour
     {
         var r = Red.I;
         if (r == null) return false;
-        return PanelProgreso.Abierto || r.EnSala || CitaManager.EnPeriodico || CitaManager.GalanEscribiendo ||
+        return MiniCocina.Abierta || PanelProgreso.Abierto || r.EnSala || CitaManager.EnPeriodico || CitaManager.GalanEscribiendo ||
                (r.cita && r.cita.enabled && (r.cita.Eligiendo || r.cita.PanelAbierto || r.cita.Votando)) || (Rocola.I && Rocola.I.Abierta);
     }
 
